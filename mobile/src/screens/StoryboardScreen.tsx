@@ -30,6 +30,7 @@ import BookChips from '../components/BookChips';
 import CharacterCard from '../components/CharacterCard';
 import FoggedSheet from '../components/FoggedSheet';
 import { EvidenceWall } from '../components/EvidenceWall';
+import SequenceReel from '../components/SequenceReel';
 
 type Props = NativeStackScreenProps<SignedInStackParamList, 'Storyboard'>;
 
@@ -72,8 +73,10 @@ export default function StoryboardScreen({ route, navigation }: Props) {
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
   const [book, setBook] = useState(route.params.book ?? 0);
-  // The wall is for seeing; Rearrange is the drag list, for changing the order.
-  const [arranging, setArranging] = useState(false);
+  // Three ways to look at one book: the WALL (where notes hang), the REEL (the notes in order on a
+  // strip of film, each with its card -- 2026-12-08) and REARRANGE (the drag list, for the order).
+  const [view, setView] = useState<'wall' | 'reel' | 'arrange'>('wall');
+  const arranging = view === 'arrange';
   const { width: winWidth, height: winHeight } = useWindowDimensions();
   // With no book asked for, open on the one the writer last wrote in -- the storyboard is
   // most often consulted about the book in progress.
@@ -98,13 +101,10 @@ export default function StoryboardScreen({ route, navigation }: Props) {
       headerRight: () => (
         <View style={styles.headerRight}>
           <AssistantButton projectId={projectId} />
-          <Pressable onPress={() => setArranging((a) => !a)} hitSlop={10}>
-            <Text style={styles.headerToggle}>{arranging ? 'Wall' : 'Rearrange'}</Text>
-          </Pressable>
         </View>
       ),
     });
-  }, [navigation, arranging, styles, projectId]);
+  }, [navigation, styles, projectId]);
 
   useEffect(() => {
     const unsub = navigation.addListener('focus', () => fetch(projectId));
@@ -286,6 +286,14 @@ export default function StoryboardScreen({ route, navigation }: Props) {
         </View>
       )}
 
+      <View style={styles.views}>
+        {(['wall', 'reel', 'arrange'] as const).map((v) => (
+          <Pressable key={v} onPress={() => setView(v)} style={[styles.viewChip, view === v && styles.viewChipOn]} hitSlop={4}>
+            <Text style={[styles.viewText, view === v && styles.viewTextOn]}>{v === 'wall' ? 'Wall' : v === 'reel' ? 'Reel' : 'Rearrange'}</Text>
+          </Pressable>
+        ))}
+      </View>
+
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
       {items.length === 0 ? (
@@ -298,6 +306,18 @@ export default function StoryboardScreen({ route, navigation }: Props) {
             </Text>
           )}
         </View>
+      ) : view === 'reel' ? (
+        <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 100 }}>
+          <SequenceReel
+            events={items}
+            cast={cast}
+            threads={bookThreads}
+            links={links}
+            chapterLabel={chapterLabel}
+            onOpen={onNoteOpen}
+            onEdit={onEventPress}
+          />
+        </ScrollView>
       ) : !arranging ? (
         // Gesture-handler scroll views, so a note's long-press drag takes over from them cleanly.
         <GHScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 100 }}>
@@ -1036,7 +1056,11 @@ function makeStyles(colors: ThemeColors) {
     castChipText: { color: '#2a2119', fontFamily: FONTS.hand, fontSize: 18 , paddingRight: 4 },
     wallNote: { color: colors.textFaint, fontFamily: FONTS.body, fontSize: 12, lineHeight: 17, paddingHorizontal: 16, paddingBottom: 6 },
     headerRight: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-    headerToggle: { color: colors.gold, fontFamily: FONTS.hand, fontSize: 20 , paddingRight: 4 },
+    views: { flexDirection: 'row', gap: 6, paddingHorizontal: 14, paddingVertical: 6 },
+    viewChip: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 14, borderWidth: 1, borderColor: colors.borderDim },
+    viewChipOn: { borderColor: colors.gold, backgroundColor: withOpacity(colors.gold, 0.14) },
+    viewText: { color: colors.textDim, fontFamily: FONTS.hand, fontSize: 17 },
+    viewTextOn: { color: colors.gold },
     swatch: { width: 10, height: 10, borderRadius: 5 },
     addChip: { paddingHorizontal: 10, paddingVertical: 5 },
     addChipText: { color: colors.gold, fontFamily: FONTS.hand, fontSize: 18 , paddingRight: 4 },

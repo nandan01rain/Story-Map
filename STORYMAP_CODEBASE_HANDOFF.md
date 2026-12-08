@@ -5909,3 +5909,54 @@ seen on a device.
 right-click on a side frame does the same, and a quick tap still opens. `index.html` loads with
 the row hidden and no console errors. Typecheck clean. Shell cache v12.
 
+
+## 56. THE CHARACTER WHEEL AND THE REEL (2026-12-08, both apps)
+
+The writer brought two classroom worksheets, a "Character Wheel" and a "Sequencing — My Movie
+Reel" sheet, and asked for the character section and the storyboard to take those shapes.
+
+**The character wheel.** It sits on each character's page and replaces the "Biographical
+information" rows.
+- **The hub** is their picture (or their initial on their colour). Tapping it changes the
+  picture.
+- **Each wedge** is one of the project's fields (`character_fields`): the field name in small
+  capitals, this character's words beneath in the hand. Wedges alternate two tints of the
+  character's colour on paper, with ink rules, like the sheet.
+- **Editing:** tap a wedge to write in it. On the phone a sheet opens; holding a wedge opens the
+  same sheet with rename on. The studio uses an overlay with Rename / Remove.
+- **Shared fields:** the fields stay project-wide, so adding, renaming or removing a segment
+  applies to every character, as the infobox rows did.
+- **With no fields,** "Start with the usual segments" adds eight: Appearance, Personality,
+  Likes, Dislikes, Family & friends, Goals, Fears, Secrets.
+- **Sizing:** each wedge's words sit in a box at its middle, as wide as the wedge allows. Past
+  12 segments only the names show.
+- **Files:** `mobile/src/components/CharacterWheel.tsx` and studio.html `characterWheel()`, with
+  the same geometry. The infobox column on the web keeps the name bar, the colour and the links.
+
+**The Reel.** A storyboard view in both apps (phone: Wall · Reel · Rearrange; studio: a fourth
+look after Notes, Scrapbook and Front page).
+- It shows one book's notes in their order along an unbroken strip of film, each frame
+  illustrated, with a lined card beneath it holding the title, who is in it, the summary in blue
+  ink, and the chapter it became in red.
+- **A frame's picture** is the first of its characters who has one. Otherwise it shows the
+  frame's number on its character's colour.
+- **Thread pegs:** the threads a note carries are coloured pegs on the frame.
+- **Tap or click** opens the note, or, while stringing, pins the thread. Holding on the phone
+  edits it.
+- **Reordering:** in the studio, a frame can be dragged along the reel to move it in the book's
+  order (`positionBetween`, the same as Order). On the phone, reordering stays in Rearrange.
+- **Files:** `mobile/src/components/SequenceReel.tsx` and studio.html `drawReel()`.
+
+**Not built:** a frame's OWN picture (the sheet's "illustrate"). That needs an `image_path`
+column on `storyboard_events`, which means a migration, so it is to be asked about first.
+
+**Checked** in the studio harness:
+- the Reel draws all 14 notes with pictures;
+- dragging the 4th frame onto the 1st moved it to the front;
+- clicking a card opened its note;
+- the wheel draws the fields around the hub picture, and writing in a wedge saved to
+  `storyboard_cast.fields`;
+- with no fields, "Start with the usual segments" made eight;
+- no console errors.
+
+Phone: typecheck clean, not yet seen on a device.

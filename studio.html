@@ -155,6 +155,35 @@ svg.strings{position:absolute;top:0;left:0;pointer-events:none;z-index:40}
   mix-blend-mode:multiply;-webkit-mask:var(--jk-ink);mask:var(--jk-ink);-webkit-mask-size:160px;mask-size:160px;pointer-events:none}
 .scrap-sticker{position:absolute;width:40px;height:40px;z-index:3;filter:drop-shadow(1px 2px 1px rgba(0,0,0,.25));pointer-events:none}
 
+/* THE REEL (2026-12-08): the notes in order along a strip of film, each with its card beneath. */
+.reel-scroll{flex:1;overflow:auto;padding:22px 24px 40px;background:#f3e6c8;background-image:var(--grain)}
+.reel-head{display:flex;align-items:baseline;gap:14px;margin-bottom:16px;color:#2b2118}
+.reel-title{font-family:var(--hand);font-weight:700;font-size:40px;line-height:1}
+.reel-sub{font-family:var(--hand-body);font-size:17px;color:#6b5a44}
+.reel-track{display:flex;align-items:flex-start;width:max-content}
+.reel-cell{width:210px;flex:none;cursor:pointer}
+.reel-cell.faded{opacity:.5}
+.reel-cell.dragging{opacity:.35}
+.reel-cell.drop-before .reel-film,.reel-add.drop-before{box-shadow:inset 4px 0 0 #c69a3a}
+.reel-film{background:#2f2116;padding:4px 0}
+.reel-cell:first-child .reel-film{border-radius:6px 0 0 6px}
+.reel-cell:nth-last-child(2) .reel-film{border-radius:0 6px 6px 0}
+.reel-holes{display:flex;justify-content:space-around;padding:0 6px}
+.reel-holes i{width:10px;height:8px;border-radius:2px;background:rgba(242,227,191,.8)}
+.reel-win{position:relative;margin:6px 12px;height:150px;border-radius:2px;overflow:hidden;background:#f4e6c3;display:flex;align-items:center;justify-content:center}
+.reel-win img{width:100%;height:100%;object-fit:cover}
+.reel-big{font-family:var(--hand);font-weight:700;font-size:80px;color:rgba(43,33,24,.55)}
+.reel-pegs{position:absolute;top:6px;left:7px;display:flex;gap:4px}
+.reel-pegs i{width:11px;height:11px;border-radius:50%;border:1px solid rgba(255,255,255,.85)}
+.reel-no{position:absolute;bottom:4px;right:7px;font-family:'JetBrains Mono',monospace;font-size:11px;color:#fff;text-shadow:0 0 3px rgba(0,0,0,.8)}
+.reel-card{margin:12px 8px 0;min-height:190px;background:#fbf6ea;border:1px solid #5a4632;border-radius:3px;padding:9px 11px;color:#2b2118;
+  background-image:linear-gradient(transparent 0 21px,rgba(80,120,180,.22) 21px 22px);background-size:100% 22px;background-position:0 8px}
+.reel-card .t{font-family:var(--hand);font-weight:700;font-size:22px;line-height:1.05}
+.reel-card .w{font-family:var(--hand-body);font-size:14px;color:#8a6420;margin-top:2px}
+.reel-card .s{font-family:var(--hand-body);font-size:16px;line-height:22px;color:#1f3a5f;margin-top:4px}
+.reel-card .c{font-family:var(--hand);font-weight:700;font-size:17px;color:#a3271b;margin-top:6px}
+.reel-add{flex:none;align-self:stretch;width:110px;margin-left:16px;height:178px;border:2px dashed #b9a28a;border-radius:6px;background:none;font-family:var(--hand);font-size:24px;color:#8a6420;cursor:pointer}
+
 /* THE EDITION. A broadsheet on aged newsprint: grain, foxing, a centre fold, darkened edges. */
 .herald-scroll{flex:1;overflow:auto;background:#2a1d12;background-image:var(--fibres);padding:28px 18px 60px}
 .herald{position:relative;max-width:1180px;margin:0 auto;padding:22px 30px 34px;color:var(--news-ink);
@@ -268,6 +297,19 @@ svg.strings{position:absolute;top:0;left:0;pointer-events:none;z-index:40}
 .pal-list button:hover{border-color:var(--gold)}
 @media (max-width:1100px){ .jr{grid-template-columns:180px 1fr 250px} }
 @media (max-width:860px){ .jr{grid-template-columns:1fr} .jr-side,.jr-palette{max-height:30vh} }
+
+/* The character wheel (2026-12-08). Paper and ink like the classroom sheet, in the character's colour. */
+.cw{margin:18px 0 6px;width:100%}
+.cw-box{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;text-align:center;background:none;border:none;padding:0;cursor:pointer;overflow:hidden}
+.cw-box:hover .cw-l{text-decoration:underline}
+.cw-l{font-family:var(--heading);font-weight:700;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:#3a2415}
+.cw-v{font-family:var(--hand-body);font-size:15px;line-height:1.15;color:#2b2118;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.cw-v.empty{color:#9a8466;font-style:italic}
+.cw-hub{position:absolute;border-radius:50%;overflow:hidden;border:none;padding:0;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.cw-hub img{width:100%;height:100%;object-fit:cover}
+.cw-hub span{font-family:var(--hand);font-size:48px;color:var(--ink)}
+.cw-foot{text-align:center;margin-bottom:6px}
+.cw-foot a{margin-left:10px}
 
 /* ---------- overlays ---------- */
 #overlay{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;padding:24px;
@@ -591,7 +633,7 @@ async function showFlashcard(member){
 const SB = { book: 0, stringing: null, lead: null,
   // The look is this browser's preference; the board itself is shared with the phone.
   look: (() => { try { return localStorage.getItem('studio-sb-look') || 'notes'; } catch (e) { return 'notes'; } })() };
-const LOOKS = [['notes', 'Notes'], ['clippings', 'Scrapbook'], ['edition', 'Front page']];
+const LOOKS = [['notes', 'Notes'], ['clippings', 'Scrapbook'], ['edition', 'Front page'], ['reel', 'Reel']];
 const NOTE_W = 196, NOTE_H = 172, M = 34, GX = 34, GY = 54, TOP = 34;
 
 function jitter(id, salt){
@@ -620,6 +662,7 @@ async function renderStoryboard(opts = {}){
     ${wall.ok ? '' : '<div class="note-msg" style="padding:8px">Paste supabase/migrations/20261011b_storyboard_wall.sql once to keep notes where you drop them.</div>'}
     <div class="wall-scroll" id="wall-scroll"><div class="wall" id="wall"></div></div>
     <div class="herald-scroll" id="herald-scroll" hidden></div>
+    <div class="reel-scroll" id="reel-scroll" hidden></div>
   </div>`;
   const drawLooks = () => { $('#sb-look').innerHTML = LOOKS.map(([k, label]) => `<button class="chip ${SB.look === k ? 'on' : ''}" data-look="${k}">${label}</button>`).join(''); };
   drawLooks();
@@ -663,10 +706,11 @@ function drawStoryboard(){
   $('#sb-banner').innerHTML = st ? `<div class="banner" style="border-color:${st.color}"><span class="sw" style="background:${st.color}"></span><span style="flex:1">Stringing <b>${esc(st.name)}</b> — click notes to pin it to them, or click again to unpin.</span><button class="btn gold" id="sb-done">Done</button></div>` : '';
   if (st) $('#sb-done').onclick = () => { SB.stringing = null; drawStoryboard(); };
 
-  const edition = SB.look === 'edition';
-  $('#wall-scroll').hidden = edition; $('#herald-scroll').hidden = !edition;
-  $('#sb-tidy').hidden = edition;
+  const edition = SB.look === 'edition', reel = SB.look === 'reel';
+  $('#wall-scroll').hidden = edition || reel; $('#herald-scroll').hidden = !edition; $('#reel-scroll').hidden = !reel;
+  $('#sb-tidy').hidden = edition || reel;
   if (edition) { drawEdition(); return; }
+  if (reel) { drawReel(); return; }
 
   const w = $('#wall');
   w.classList.toggle('scrap', SB.look === 'clippings');
@@ -857,6 +901,66 @@ async function drawEdition(){
     if (t.dataset.scene) return go('sketches', { sketch: t.dataset.scene });
     if (t.dataset.open) return openNote(S.events.find((e) => e.id === t.dataset.open));
     SB.lead = t.dataset.lead; drawEdition(); box.scrollTop = 0;
+  };
+}
+
+// THE REEL (2026-12-08), after the classroom sequencing sheet ("My Movie Reel"): one book's notes
+// in order along a strip of film, each frame illustrated and each with its card beneath saying what
+// happens. A frame's picture is the first of its characters who has one; a frame with none shows
+// its number in its character's colour; the threads it carries are pegs on the film. Click a frame
+// to open the note (or, while stringing, to pin the thread); drag a frame along the reel to move it
+// in the book's order. Twin of mobile/src/components/SequenceReel.tsx.
+async function drawReel(){
+  const box = $('#reel-scroll');
+  const events = bookEvents();
+  const castOf = new Map(S.cast.map((c) => [c.id, c]));
+  const peopleOf = (e) => [...new Set([...(e.character_ids || []), ...(e.cast_id ? [e.cast_id] : [])])].map((id) => castOf.get(id)).filter(Boolean);
+  const faces = [...new Set(events.flatMap((e) => peopleOf(e)).filter((c) => c.image_path))];
+  const urlOf = new Map(await Promise.all(faces.map(async (c) => [c.id, await imageUrl(c.image_path)])));
+  const holes = '<div class="reel-holes">' + '<i></i>'.repeat(9) + '</div>';
+  box.innerHTML = `<div class="reel-head"><span class="reel-title">Sequencing</span><span class="reel-sub">${esc(bookName(SB.book))} — ${events.length} note${events.length === 1 ? '' : 's'}, in order. Drag a frame to move it.</span></div>
+    <div class="reel-track" id="reel-track">${events.map((e, i) => {
+      const people = peopleOf(e), face = people.find((c) => urlOf.get(c.id)), lead = castOf.get(e.cast_id) || people[0];
+      const ch = chapterLabel(e.chapter_id), on = SB.stringing && S.links.some((k) => k.thread_id === SB.stringing && k.event_id === e.id);
+      return `<div class="reel-cell ${SB.stringing && !on ? 'faded' : ''}" draggable="true" data-id="${e.id}">
+        <div class="reel-film">${holes}<div class="reel-win" style="${face ? '' : `background:${lead ? lead.color : '#efe2c2'}`}">
+          ${face ? `<img src="${esc(urlOf.get(face.id))}" alt="">` : `<span class="reel-big">${i + 1}</span>`}
+          <span class="reel-pegs">${threadsOf(e.id).map((t) => `<i style="background:${t.color}" title="${esc(t.name)}"></i>`).join('')}</span>
+          <span class="reel-no">${String(i + 1).padStart(2, '0')}</span></div>${holes}</div>
+        <div class="reel-card"><div class="t">${esc(e.title || 'Untitled')}</div>
+          ${people.length ? `<div class="w">${esc(people.map((c) => c.name).join(', '))}</div>` : ''}
+          <div class="s">${esc(e.summary || '')}</div>
+          ${ch ? `<div class="c">→ ${esc(ch)}</div>` : e.treatment_id ? '<div class="c">↗ the full scene</div>' : ''}</div>
+      </div>`;
+    }).join('')}<button class="reel-add" id="reel-add">+ Note</button></div>`;
+  $('#reel-add').onclick = () => openNote(null);
+  const track = $('#reel-track');
+  track.onclick = (ev) => {
+    const cell = ev.target.closest('.reel-cell'); if (!cell) return;
+    if (SB.stringing) return toggleLink(SB.stringing, cell.dataset.id).then(drawStoryboard);
+    openNote(S.events.find((x) => x.id === cell.dataset.id));
+  };
+  // Dragging a frame along the reel: dropped before the frame it is let go on (after the last, at the end).
+  let dragId = null;
+  track.ondragstart = (ev) => { const cell = ev.target.closest('.reel-cell'); if (!cell) return; dragId = cell.dataset.id; cell.classList.add('dragging'); ev.dataTransfer.effectAllowed = 'move'; };
+  track.ondragend = () => { dragId = null; track.querySelectorAll('.dragging,.drop-before').forEach((x) => x.classList.remove('dragging', 'drop-before')); };
+  track.ondragover = (ev) => {
+    if (!dragId) return; ev.preventDefault();
+    track.querySelectorAll('.drop-before').forEach((x) => x.classList.remove('drop-before'));
+    const cell = ev.target.closest('.reel-cell, .reel-add'); if (cell && cell.dataset.id !== dragId) cell.classList.add('drop-before');
+  };
+  track.ondrop = async (ev) => {
+    ev.preventDefault(); if (!dragId) return;
+    const target = ev.target.closest('.reel-cell, .reel-add'); const id = dragId; dragId = null;
+    if (!target || target.dataset.id === id) return drawReel();
+    const without = bookEvents().filter((x) => x.id !== id);
+    const at = target.classList.contains('reel-add') ? without.length : without.findIndex((x) => x.id === target.dataset.id);
+    const before = without[at - 1], after = without[at];
+    const pos = positionBetween(before ? Number(before.position) : null, after ? Number(after.position) : null);
+    const e = S.events.find((x) => x.id === id); e.position = pos;
+    const { error } = await sb.from('storyboard_events').update({ position: pos }).eq('id', id);
+    if (error) alert(error.message);
+    drawReel();
   };
 }
 
@@ -1255,6 +1359,8 @@ async function renderCharacter(id){
       <button class="btn" id="ch-back" style="margin-bottom:10px">← All characters</button>
       <h1><input id="ch-name" value="${esc(c.name)}" style="font:inherit;background:none;border:none;color:var(--text);width:100%;padding:0"></h1>
       <input class="tagline" id="ch-tag" placeholder="A few words — the line on their card" value="${esc(c.description || '')}">
+      <div class="cw" id="ch-wheel"></div>
+      <div class="cw-foot">${S.fields.length ? '<span class="status">Click a segment to write in it · click the picture to change it</span>' : `<button class="btn gold" id="ch-seed">Start with the usual segments</button><div class="status" style="margin-top:6px">${WHEEL_DEFAULTS.join(' · ')} — for every character.</div>`} <a href="#" id="ch-addf">+ Add a segment (for every character)</a></div>
       <div style="margin-top:22px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--border);padding-bottom:6px">
         <span style="font-family:var(--heading);letter-spacing:.15em;color:var(--gold);font-size:13px;flex:1">CHARACTER BIBLE</span>
         <select id="ch-bible"><option value="">— none linked —</option>${S.docs.filter((d) => docType(d.type) !== 'Archive' && (docType(d.type) === 'Character Bible' || /Character —/.test(d.title))).map((d) => `<option value="${d.id}" ${d.id === c.document_id ? 'selected' : ''}>${esc(d.title)}</option>`).join('')}</select>
@@ -1263,10 +1369,6 @@ async function renderCharacter(id){
     </div>
     <aside class="infobox">
       <div class="ih" style="background:${c.color}">${esc(c.name || 'Unnamed')}</div>
-      <button class="ip" id="ch-pic">${url ? `<img src="${esc(url)}" alt="">` : `<div style="height:100%;display:flex;align-items:center;justify-content:center;font-family:var(--hand);font-size:120px;color:var(--ink);background:${c.color}">${esc((c.name || '?')[0].toUpperCase())}</div>`}<span class="hint">Click to ${url ? 'change' : 'add'} the picture</span></button>
-      <div class="bar">Biographical information</div>
-      <table>${S.fields.map((f) => `<tr><td class="k" style="background:color-mix(in srgb,${c.color} 55%,transparent)" title="Double-click to rename or remove" data-f="${f.id}">${esc(f.name)}</td><td class="v"><textarea data-v="${f.id}" rows="1" placeholder="—">${esc((c.fields || {})[f.id] || '')}</textarea></td></tr>`).join('')}</table>
-      <div class="foot"><a href="#" id="ch-addf">+ Add a field (for every character)</a></div>
       <div class="foot"><b style="font-size:13px">Colour on the storyboard</b><div class="swatches" style="margin-top:8px">${CAST_COLORS.map((x) => `<button data-c="${x}" class="${x === c.color ? 'on' : ''}" style="background:${x};width:22px;height:22px"></button>`).join('')}</div></div>
       <div class="foot"><a href="#" id="ch-card">Show their card</a> · <a href="#" id="ch-del" style="color:var(--danger)">Remove</a></div>
     </aside>
@@ -1279,21 +1381,53 @@ async function renderCharacter(id){
   $('#ch-name').onchange = (e) => save({ name: e.target.value.trim() });
   $('#ch-tag').onchange = (e) => save({ description: e.target.value.trim() });
   $('#ch-bible').onchange = (e) => save({ document_id: e.target.value || null }).then(() => renderCharacter(id));
-  view.querySelectorAll('[data-v]').forEach((ta) => { ta.onchange = () => save({ fields: { ...(c.fields || {}), [ta.dataset.v]: ta.value.trim() } }); });
-  view.querySelectorAll('td.k').forEach((td) => td.ondblclick = async () => {
-    const f = S.fields.find((x) => x.id === td.dataset.f);
-    const name = prompt('Rename this field for every character (leave empty to remove it):', f.name); if (name == null) return;
-    if (!name.trim()) { if (!confirm(`Remove "${f.name}" from every character?`)) return; await sb.from('character_fields').delete().eq('id', f.id); S.fields = S.fields.filter((x) => x !== f); }
-    else { await sb.from('character_fields').update({ name: name.trim() }).eq('id', f.id); f.name = name.trim(); }
-    renderCharacter(id);
-  });
+  // THE WHEEL: the picture in the hub, a wedge for each field. Click a wedge to write in it.
+  const wheelEl = $('#ch-wheel');
+  wheelEl.innerHTML = characterWheel(c, Math.min(520, wheelEl.clientWidth || 520), url);
+  wheelEl.onclick = (e) => {
+    if (e.target.closest('.cw-hub')) return pickPicture();
+    const b = e.target.closest('[data-w]'); if (!b) return;
+    const f = S.fields.find((x) => x.id === b.dataset.w); if (!f) return;
+    const el = openOverlay(`<div class="sheet"><h3>${esc(f.name.toUpperCase())}</h3>
+      <textarea id="cw-text" rows="7" style="width:100%;font-family:var(--hand-body);font-size:19px" placeholder="${esc(c.name || 'Their')} — ${esc(f.name)}">${esc((c.fields || {})[f.id] || '')}</textarea>
+      <div class="row"><a href="#" data-a="rename">Rename segment</a><a href="#" data-a="remove" style="color:var(--danger);margin-left:14px">Remove segment</a><span style="flex:1"></span><button class="btn solid" data-a="done">Done</button></div></div>`);
+    const ta = el.querySelector('#cw-text'); ta.focus();
+    el.onclick = async (ev) => {
+      const a = ev.target.closest('[data-a]'); if (!a) return; ev.preventDefault();
+      if (a.dataset.a === 'done') {
+        const v = ta.value.trim();
+        if (v !== ((c.fields || {})[f.id] || '')) await save({ fields: { ...(c.fields || {}), [f.id]: v } });
+        closeOverlay(); return renderCharacter(id);
+      }
+      if (a.dataset.a === 'rename') {
+        const name = prompt('Rename this segment for every character:', f.name); if (!name || !name.trim()) return;
+        await sb.from('character_fields').update({ name: name.trim() }).eq('id', f.id); f.name = name.trim();
+        el.querySelector('h3').textContent = f.name.toUpperCase();
+      }
+      if (a.dataset.a === 'remove') {
+        if (!confirm(`Remove "${f.name}" from every character, with what is written in it?`)) return;
+        await sb.from('character_fields').delete().eq('id', f.id); S.fields = S.fields.filter((x) => x !== f);
+        closeOverlay(); renderCharacter(id);
+      }
+    };
+  };
+  const addSegment = async (name) => {
+    const row = { id: uuid(), user_id: userId, project_id: projectId, name, position: positionBetween(S.fields.length ? Number(S.fields[S.fields.length - 1].position) : null, null) };
+    const { error } = await sb.from('character_fields').insert(row); if (error) { alert(error.message); return false; }
+    S.fields.push(row); return true;
+  };
   $('#ch-addf').onclick = async (e) => {
     e.preventDefault();
     if (!wall.chars) return alert('Paste supabase/migrations/20261011c_characters.sql into the Supabase SQL editor once first.');
-    const name = prompt('New field, shown on every character (e.g. Alias, Age, Family):'); if (!name || !name.trim()) return;
-    const row = { id: uuid(), user_id: userId, project_id: projectId, name: name.trim(), position: positionBetween(S.fields.length ? Number(S.fields[S.fields.length - 1].position) : null, null) };
-    const { error } = await sb.from('character_fields').insert(row); if (error) return alert(error.message);
-    S.fields.push(row); renderCharacter(id);
+    const name = prompt('New segment, on every character\'s wheel (e.g. Alias, Age, Family):'); if (!name || !name.trim()) return;
+    if (await addSegment(name.trim())) renderCharacter(id);
+  };
+  const seed = $('#ch-seed');
+  if (seed) seed.onclick = async () => {
+    if (!wall.chars) return alert('Paste supabase/migrations/20261011c_characters.sql into the Supabase SQL editor once first.');
+    seed.disabled = true;
+    for (const name of WHEEL_DEFAULTS) if (!(await addSegment(name))) break;
+    renderCharacter(id);
   };
   view.querySelector('.infobox .swatches').onclick = async (e) => { const b = e.target.closest('button'); if (b) { await save({ color: b.dataset.c }); renderCharacter(id); } };
   $('#ch-card').onclick = (e) => { e.preventDefault(); showFlashcard(c); };
@@ -1302,7 +1436,7 @@ async function renderCharacter(id){
     await sb.from('storyboard_cast').delete().eq('id', c.id); S.cast = S.cast.filter((x) => x !== c); renderCharacters();
   };
   // Pictures from this computer, to the same private bucket the phone uses.
-  $('#ch-pic').onclick = async () => {
+  async function pickPicture(){
     if (!wall.chars) return alert('Paste supabase/migrations/20261011c_characters.sql into the Supabase SQL editor once first.');
     const [file] = await pickFile('image/*'); if (!file) return;
     const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
@@ -1312,9 +1446,39 @@ async function renderCharacter(id){
     const old = c.image_path; await save({ image_path: path });
     if (old) sb.storage.from('character-images').remove([old]);
     renderCharacter(id);
-  };
+  }
   const art = $('#ch-article');
   if (art) buildContents(art, $('#ch-contents'));
+}
+
+// THE CHARACTER WHEEL (2026-12-08), after the classroom character wheel: the picture in the hub,
+// a wedge per field around it, the field's name and this character's words in each. Twin of
+// mobile/src/components/CharacterWheel.tsx, with the same geometry.
+const WHEEL_DEFAULTS = ['Appearance', 'Personality', 'Likes', 'Dislikes', 'Family & friends', 'Goals', 'Fears', 'Secrets'];
+function characterWheel(c, size, url){
+  const R = size / 2 - 3, hub = R * 0.3, cx = size / 2, n = S.fields.length, span = n ? (2 * Math.PI) / n : 0;
+  const at = (a, r) => [cx + r * Math.cos(a), cx + r * Math.sin(a)];
+  const wedge = (i) => {
+    const a0 = -Math.PI / 2 + i * span, a1 = a0 + span, big = span > Math.PI ? 1 : 0;
+    const [x0, y0] = at(a0, hub), [x1, y1] = at(a0, R), [x2, y2] = at(a1, R), [x3, y3] = at(a1, hub);
+    return `M${x0} ${y0} L${x1} ${y1} A${R} ${R} 0 ${big} 1 ${x2} ${y2} L${x3} ${y3} A${hub} ${hub} 0 ${big} 0 ${x0} ${y0}Z`;
+  };
+  const mid = (hub + R) / 2, boxW = n ? Math.min((2 * Math.PI * mid) / n * 0.8, R * 0.62) : 0, boxH = (R - hub) * 0.8;
+  const tint = (i) => `color-mix(in srgb,${c.color} ${i % 2 ? 34 : 18}%,#fbf6ea)`;
+  return `<div style="position:relative;width:${size}px;height:${size}px;margin:0 auto">
+    <svg width="${size}" height="${size}" style="position:absolute;inset:0">
+      <circle cx="${cx}" cy="${cx}" r="${R}" fill="${n === 1 ? tint(0) : '#fbf6ea'}" stroke="#5a4632" stroke-width="2.5" ${n ? '' : 'stroke-dasharray="6 6"'}/>
+      ${n > 1 ? S.fields.map((f, i) => `<path d="${wedge(i)}" fill="${tint(i)}" stroke="#5a4632" stroke-width="1.5"/>`).join('') : ''}
+      <circle cx="${cx}" cy="${cx}" r="${hub}" fill="#fff" stroke="#5a4632" stroke-width="2"/>
+    </svg>
+    ${S.fields.map((f, i) => {
+      const [x, y] = at(-Math.PI / 2 + (i + 0.5) * span, mid), v = ((c.fields || {})[f.id] || '').trim();
+      return `<button class="cw-box" data-w="${f.id}" title="Click to write" style="left:${x - boxW / 2}px;top:${y - boxH / 2}px;width:${boxW}px;height:${boxH}px">
+        <span class="cw-l">${esc(f.name)}</span>${n > 12 ? '' : `<span class="cw-v ${v ? '' : 'empty'}">${esc(v || 'click to write')}</span>`}</button>`;
+    }).join('')}
+    <button class="cw-hub" title="Click to ${url ? 'change' : 'add'} the picture" style="left:${cx - hub + 4}px;top:${cx - hub + 4}px;width:${(hub - 4) * 2}px;height:${(hub - 4) * 2}px;background:${c.color}">
+      ${url ? `<img src="${esc(url)}" alt="">` : `<span>${esc((c.name || '?')[0].toUpperCase())}</span>`}</button>
+  </div>`;
 }
 
 function buildContents(article, box){

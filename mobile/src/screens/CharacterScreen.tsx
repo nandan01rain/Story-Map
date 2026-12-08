@@ -5,6 +5,7 @@ import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -15,24 +16,23 @@ import {
   useWindowDimensions,
 } from 'react-native';
 
-import { CharacterPicture } from '../components/CharacterCard';
+import CharacterWheel, { WHEEL_DEFAULTS } from '../components/CharacterWheel';
 import { MarkdownBlock, type MarkdownLook } from '../components/MarkdownBlock';
 import { parseMarkdown, type Block } from '../lib/markdown';
 import type { SignedInStackParamList } from '../navigation/types';
 import { useAuthStore } from '../store/authStore';
 import { documentType, type StoryDocument, useDocumentStore } from '../store/documentStore';
-import { CAST_COLORS, useStoryboardStore } from '../store/storyboardStore';
+import { CAST_COLORS, type CharacterField, useStoryboardStore } from '../store/storyboardStore';
 import { FONTS, type ThemeColors, useTheme, withOpacity } from '../theme';
 
 type Props = NativeStackScreenProps<SignedInStackParamList, 'Character'>;
 
-// A character's page, laid out as a wiki article (2026-10-11): the name and a one-line tagline,
-// then an INFOBOX -- a bar in the character's colour, their picture, and "Biographical
-// information" as label/value rows -- then their character bible rendered below as the article,
-// with its contents listed and tappable.
+// A character's page (2026-10-11; the wheel 2026-12-08): the name and a one-line tagline, then
+// THE CHARACTER WHEEL -- their picture in the hub, a wedge for each field around it -- then their
+// character bible rendered below as the article, with its contents listed and tappable.
 //
-// The infobox rows are the project's own (character_fields): "+ Add a field" adds the row to
-// EVERY character, each filling in its own value; hold a row's label to rename or remove it.
+// The wedges are the project's own fields (character_fields): "+ Add a segment" adds one to EVERY
+// character, each writing its own; tap a wedge to write in it, hold it to rename or remove it.
 // The tagline is the same few words the flashcard shows. The picture comes from the phone through
 // the file picker the app already carries, so no new build was needed for it.
 export default function CharacterScreen({ route, navigation }: Props) {
@@ -52,7 +52,9 @@ export default function CharacterScreen({ route, navigation }: Props) {
   const [showColours, setShowColours] = useState(false);
   const [linking, setLinking] = useState(false);
   const [newField, setNewField] = useState<string | null>(null);
-  const [editingField, setEditingField] = useState<{ id: string; name: string } | null>(null);
+  // The wedge open for writing (or, held, for renaming).
+  const [wedge, setWedge] = useState<{ field: CharacterField; text: string; name: string; renaming: boolean } | null>(null);
+  const [seeding, setSeeding] = useState(false);
   const [bible, setBible] = useState<StoryDocument | null>(null);
   const [showContents, setShowContents] = useState(true);
   const scrollRef = useRef<ScrollView>(null);
@@ -105,7 +107,7 @@ export default function CharacterScreen({ route, navigation }: Props) {
   const bibleChoices = documents.filter(
     (d) => documentType(d.type) !== 'Archive' && (documentType(d.type) === 'Character Bible' || /Character —/.test(d.title)),
   );
-  const pictureW = Math.min(width - 64, 340);
+  const wheelSize = Math.min(width - 36, 420);
   const needsMigration = !board.charactersSupported;
 
   async function pickPicture() {
@@ -119,6 +121,46 @@ export default function CharacterScreen({ route, navigation }: Props) {
     const { error } = await board.setCastImage({ userId: user.id, castId: member!.id, uri: a.uri, mimeType: a.mimeType ?? `image/${ext}`, ext });
     setUploading(false);
     if (error) Alert.alert('Picture not saved', error);
+  }
+
+  // The wedge sheet saves what changed when it closes: this character's words, and the segment's
+  // name (for every character) if it was renamed.
+  function closeWedge() {
+    const w = wedge;
+    setWedge(null);
+    if (!w || !member) return;
+    const text = w.text.trim();
+    if (text !== (member.fields?.[w.field.id] ?? '')) {
+      setValues({ ...values, [w.field.id]: text });
+      void board.setFieldValue(member.id, w.field.id, text);
+    }
+    if (w.renaming && w.name.trim() && w.name.trim() !== w.field.name) void board.renameCharacterField(w.field.id, w.name.trim());
+  }
+  function removeWedge() {
+    const w = wedge;
+    if (!w) return;
+    Alert.alert(`Remove "${w.field.name}"?`, 'The segment goes from every character, with what is written in it.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: () => {
+          setWedge(null);
+          void board.removeCharacterField(w.field.id);
+        },
+      },
+    ]);
+  }
+  // The usual wheel, for a project with no segments yet.
+  async function seedWheel() {
+    if (!user || seeding) return;
+    if (needsMigration) return Alert.alert('One step first', 'Paste supabase/migrations/20261011c_characters.sql into the Supabase SQL editor once.');
+    setSeeding(true);
+    for (const name of WHEEL_DEFAULTS) {
+      const { error } = await board.addCharacterField({ projectId, userId: user.id, name });
+      if (error) { Alert.alert('Not added', error); break; }
+    }
+    setSeeding(false);
   }
 
   async function addField() {
@@ -165,74 +207,25 @@ export default function CharacterScreen({ route, navigation }: Props) {
           multiline
         />
 
-        {/* The infobox. */}
-        <View style={styles.infobox}>
-          <View style={[styles.infoHead, { backgroundColor: member.color }]}>
-            <Text style={styles.infoHeadText} numberOfLines={2}>
-              {member.name || 'Unnamed'}
-            </Text>
-          </View>
-          <Pressable onPress={pickPicture} disabled={uploading} style={styles.pictureWrap}>
-            <CharacterPicture member={member} size={pictureW} height={pictureW * 1.2} radius={0} />
-            <Text style={styles.pictureHint}>{uploading ? 'Uploading…' : member.image_path ? 'Tap to change picture' : 'Tap to add a picture'}</Text>
-          </Pressable>
-
-          <View style={styles.sectionBar}>
-            <Text style={styles.sectionBarText}>Biographical information</Text>
-          </View>
-          {board.characterFields.map((f) =>
-            editingField?.id === f.id ? (
-              <View key={f.id} style={styles.fieldEdit}>
-                <TextInput
-                  style={styles.fieldEditInput}
-                  value={editingField.name}
-                  onChangeText={(t) => setEditingField({ id: f.id, name: t })}
-                  autoFocus
-                />
-                <Pressable
-                  onPress={() => {
-                    if (editingField.name.trim()) void board.renameCharacterField(f.id, editingField.name.trim());
-                    setEditingField(null);
-                  }}
-                  hitSlop={8}
-                >
-                  <Text style={styles.small}>Save</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() =>
-                    Alert.alert(`Remove "${f.name}"?`, 'The row goes from every character.', [
-                      { text: 'Cancel', style: 'cancel' },
-                      {
-                        text: 'Remove',
-                        style: 'destructive',
-                        onPress: () => {
-                          setEditingField(null);
-                          void board.removeCharacterField(f.id);
-                        },
-                      },
-                    ])
-                  }
-                  hitSlop={8}
-                >
-                  <Text style={styles.dangerSmall}>Remove</Text>
-                </Pressable>
-              </View>
-            ) : (
-              <View key={f.id} style={styles.fieldRow}>
-                <Pressable style={[styles.fieldLabel, { backgroundColor: withOpacity(member.color, 0.55) }]} onLongPress={() => setEditingField({ id: f.id, name: f.name })}>
-                  <Text style={styles.fieldLabelText}>{f.name}</Text>
-                </Pressable>
-                <TextInput
-                  style={styles.fieldValue}
-                  value={values[f.id] ?? ''}
-                  onChangeText={(t) => setValues({ ...values, [f.id]: t })}
-                  onEndEditing={() => (values[f.id] ?? '') !== (member.fields?.[f.id] ?? '') && void board.setFieldValue(member.id, f.id, (values[f.id] ?? '').trim())}
-                  placeholder="—"
-                  placeholderTextColor={colors.textFaint}
-                  multiline
-                />
-              </View>
-            ),
+        {/* The wheel. */}
+        <View style={styles.wheelWrap}>
+          <CharacterWheel
+            member={member}
+            fields={board.characterFields}
+            values={values}
+            size={wheelSize}
+            onEdit={(f) => setWedge({ field: f, text: values[f.id] ?? '', name: f.name, renaming: false })}
+            onHold={(f) => setWedge({ field: f, text: values[f.id] ?? '', name: f.name, renaming: true })}
+            onPicture={pickPicture}
+          />
+          {uploading && <Text style={styles.hint}>Uploading the picture…</Text>}
+          {board.characterFields.length === 0 ? (
+            <Pressable onPress={seedWheel} disabled={seeding} style={styles.seed}>
+              <Text style={styles.seedText}>{seeding ? 'Adding…' : 'Start with the usual segments'}</Text>
+              <Text style={styles.hint}>{WHEEL_DEFAULTS.join(' · ')} — for every character. Rename or remove any of them after.</Text>
+            </Pressable>
+          ) : (
+            <Text style={styles.hint}>Tap a segment to write in it · hold it to rename or remove · tap the picture to change it</Text>
           )}
           {newField !== null ? (
             <View style={styles.fieldEdit}>
@@ -240,7 +233,7 @@ export default function CharacterScreen({ route, navigation }: Props) {
                 style={styles.fieldEditInput}
                 value={newField}
                 onChangeText={setNewField}
-                placeholder="Field name, e.g. Alias"
+                placeholder="Segment name, e.g. Alias"
                 placeholderTextColor={colors.textFaint}
                 autoFocus
                 onSubmitEditing={addField}
@@ -251,27 +244,26 @@ export default function CharacterScreen({ route, navigation }: Props) {
             </View>
           ) : (
             <Pressable onPress={() => (needsMigration ? Alert.alert('One step first', 'Paste supabase/migrations/20261011c_characters.sql into the Supabase SQL editor once.') : setNewField(''))} style={styles.addField}>
-              <Text style={styles.small}>+ Add a field (for every character)</Text>
+              <Text style={styles.small}>+ Add a segment (for every character)</Text>
             </Pressable>
           )}
-          {board.characterFields.length > 0 && <Text style={styles.hint}>Hold a field's name to rename or remove it.</Text>}
-
-          <Pressable onPress={() => setShowColours(!showColours)} style={styles.colourRow}>
-            <Text style={styles.fieldLabelText}>Colour on the storyboard</Text>
-            <View style={[styles.dot, { backgroundColor: member.color }]} />
-          </Pressable>
-          {showColours && (
-            <View style={styles.swatches}>
-              {CAST_COLORS.map((c) => (
-                <Pressable
-                  key={c}
-                  onPress={() => void board.updateCast(member.id, { color: c })}
-                  style={[styles.swatch, { backgroundColor: c }, member.color === c && { borderColor: colors.text }]}
-                />
-              ))}
-            </View>
-          )}
         </View>
+
+        <Pressable onPress={() => setShowColours(!showColours)} style={styles.colourRow}>
+          <Text style={styles.fieldLabelText}>Colour on the storyboard</Text>
+          <View style={[styles.dot, { backgroundColor: member.color }]} />
+        </Pressable>
+        {showColours && (
+          <View style={styles.swatches}>
+            {CAST_COLORS.map((c) => (
+              <Pressable
+                key={c}
+                onPress={() => void board.updateCast(member.id, { color: c })}
+                style={[styles.swatch, { backgroundColor: c }, member.color === c && { borderColor: colors.text }]}
+              />
+            ))}
+          </View>
+        )}
 
         {/* The article: their bible. */}
         <View style={styles.bibleHead}>
@@ -342,6 +334,50 @@ export default function CharacterScreen({ route, navigation }: Props) {
           <Text style={styles.danger}>Remove character</Text>
         </Pressable>
       </ScrollView>
+
+      <Modal visible={!!wedge} transparent animationType="fade" onRequestClose={closeWedge}>
+        <KeyboardAvoidingView style={styles.sheetWrap} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={closeWedge} />
+          <View style={styles.sheet}>
+            {wedge?.renaming ? (
+              <TextInput
+                style={styles.sheetName}
+                value={wedge.name}
+                onChangeText={(t) => setWedge({ ...wedge, name: t })}
+                autoFocus
+                placeholder="Segment name"
+                placeholderTextColor={colors.textFaint}
+              />
+            ) : (
+              <Text style={styles.sheetLabel}>{wedge?.field.name}</Text>
+            )}
+            <TextInput
+              style={styles.sheetText}
+              value={wedge?.text ?? ''}
+              onChangeText={(t) => wedge && setWedge({ ...wedge, text: t })}
+              autoFocus={!wedge?.renaming}
+              multiline
+              placeholder={`${member.name || 'Their'} — ${wedge?.field.name ?? ''}`}
+              placeholderTextColor={colors.textFaint}
+            />
+            <View style={styles.sheetRow}>
+              {wedge?.renaming ? (
+                <Pressable onPress={removeWedge} hitSlop={8}>
+                  <Text style={styles.dangerSmall}>Remove segment</Text>
+                </Pressable>
+              ) : (
+                <Pressable onPress={() => wedge && setWedge({ ...wedge, renaming: true })} hitSlop={8}>
+                  <Text style={styles.small}>Rename segment</Text>
+                </Pressable>
+              )}
+              <View style={{ flex: 1 }} />
+              <Pressable onPress={closeWedge} style={styles.doneBtn}>
+                <Text style={styles.doneText}>Done</Text>
+              </Pressable>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -353,22 +389,23 @@ function makeStyles(colors: ThemeColors) {
     body: { padding: 18, paddingBottom: 60 },
     title: { color: colors.text, fontFamily: FONTS.headingBold, fontSize: 28, letterSpacing: 0.5, paddingVertical: 2 },
     tagline: { color: colors.textDim, fontFamily: FONTS.literaryItalic, fontSize: 16, lineHeight: 23, paddingVertical: 2, marginBottom: 14 },
-    infobox: { borderWidth: 1, borderColor: colors.border, borderRadius: 8, overflow: 'hidden', backgroundColor: colors.panel },
-    infoHead: { paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center' },
-    infoHeadText: { color: '#2a2119', fontFamily: FONTS.headingBold, fontSize: 20, textAlign: 'center' },
-    pictureWrap: { alignItems: 'center', paddingVertical: 12 },
-    pictureHint: { color: colors.textFaint, fontFamily: FONTS.body, fontSize: 12, marginTop: 6 },
-    sectionBar: { backgroundColor: colors.text, paddingVertical: 7 },
-    sectionBarText: { color: colors.bg, fontFamily: FONTS.headingBold, fontSize: 14, textAlign: 'center', letterSpacing: 0.5 },
-    fieldRow: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderDim },
-    fieldLabel: { width: '36%', paddingVertical: 9, paddingHorizontal: 10, justifyContent: 'center' },
+    wheelWrap: { alignItems: 'center', gap: 8, marginTop: 4 },
+    seed: { alignItems: 'center', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8, borderWidth: 1, borderColor: colors.gold, gap: 4 },
+    seedText: { color: colors.gold, fontFamily: FONTS.bodySemiBold, fontSize: 15 },
     fieldLabelText: { color: colors.text, fontFamily: FONTS.bodySemiBold, fontSize: 14 },
-    fieldValue: { flex: 1, color: colors.text, fontFamily: FONTS.body, fontSize: 14.5, paddingVertical: 8, paddingHorizontal: 10 },
-    fieldEdit: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 10, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderDim },
+    sheetWrap: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.45)' },
+    sheet: { backgroundColor: colors.panel, borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 16, gap: 10, borderWidth: 1, borderColor: colors.border },
+    sheetLabel: { color: colors.gold, fontFamily: FONTS.heading, fontSize: 13, letterSpacing: 1.5, textTransform: 'uppercase' },
+    sheetName: { color: colors.text, fontFamily: FONTS.heading, fontSize: 15, borderBottomWidth: 1, borderBottomColor: colors.gold, paddingVertical: 4 },
+    sheetText: { minHeight: 110, maxHeight: 260, color: colors.text, fontFamily: FONTS.handBody, fontSize: 18, lineHeight: 23, textAlignVertical: 'top', borderWidth: 1, borderColor: colors.borderDim, borderRadius: 8, padding: 10 },
+    sheetRow: { flexDirection: 'row', alignItems: 'center' },
+    doneBtn: { backgroundColor: colors.gold, borderRadius: 8, paddingHorizontal: 20, paddingVertical: 9 },
+    doneText: { color: '#2b1a05', fontFamily: FONTS.bodySemiBold, fontSize: 15 },
+    fieldEdit: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 10, paddingVertical: 6, alignSelf: 'stretch' },
     fieldEditInput: { flex: 1, color: colors.text, fontFamily: FONTS.bodySemiBold, fontSize: 14, paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: colors.gold },
-    addField: { paddingVertical: 10, paddingHorizontal: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderDim },
-    hint: { color: colors.textFaint, fontFamily: FONTS.body, fontSize: 11.5, paddingHorizontal: 10, paddingBottom: 8 },
-    colourRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10, paddingHorizontal: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderDim },
+    addField: { paddingVertical: 8, paddingHorizontal: 10 },
+    hint: { color: colors.textFaint, fontFamily: FONTS.body, fontSize: 11.5, paddingHorizontal: 10, textAlign: 'center' },
+    colourRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10, paddingHorizontal: 4, marginTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderDim },
     dot: { width: 18, height: 18, borderRadius: 9 },
     swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 10, paddingBottom: 12 },
     swatch: { width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: 'transparent' },
