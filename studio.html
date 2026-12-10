@@ -317,6 +317,30 @@ svg.strings{position:absolute;top:0;left:0;pointer-events:none;z-index:40}
 .retired-tag{margin-left:6px;padding:0 5px;border:1px solid var(--danger);border-radius:4px;color:var(--danger);font-family:var(--mono);font-size:9.5px;letter-spacing:.05em}
 .retired-banner{margin:6px 0 12px;padding:9px 12px;border:1px dashed var(--danger);border-radius:8px;color:var(--dim);font-size:13.5px}
 
+/* Rulings and the impact summary (handoff §59). */
+.rl{padding:18px 22px 60px;max-width:860px}
+.rl-card{border:1px solid var(--border);border-radius:10px;background:var(--panel);padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.rl-head{display:flex;align-items:baseline;gap:10px}
+.rl-label{flex:1;font-family:var(--heading);font-size:17px}
+.rl-statement{font-family:var(--serif);font-size:16px;line-height:1.45}
+.rl-terms{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.rl-term{padding:2px 9px;border-radius:10px;background:color-mix(in srgb,var(--danger) 18%,transparent);font-size:13px;cursor:default}
+.rl-term.off{opacity:.45;text-decoration:line-through}
+.rl-bar{display:flex;align-items:center;gap:12px;margin:16px 0 8px}
+.rl-count{flex:1;font-family:var(--heading);color:var(--gold);font-size:14px}
+.rl-tally{font-family:var(--mono);font-size:11.5px;color:var(--dim);margin-bottom:10px;line-height:1.6}
+.rl-hit{border:1px solid var(--border-dim);border-radius:8px;padding:10px 12px;margin-bottom:8px}
+.rl-hit.done{opacity:.6;border-style:dashed}
+.rl-snip{font-family:var(--serif);font-size:14.5px;line-height:1.45;color:var(--dim);margin:4px 0}
+.rl-snip mark{background:color-mix(in srgb,var(--danger) 30%,transparent);color:var(--text)}
+.rl-acts{display:flex;gap:18px;font-size:13.5px}
+.rl-reason{font-style:italic;font-size:13px;color:var(--dim)}
+.rl-group{font-family:var(--heading);color:var(--gold);font-size:13px;margin:18px 0 6px}
+.rl-form label,.rl-form .rf-row{display:flex;flex-direction:column;gap:4px;margin-top:10px;font-family:var(--heading);font-size:12px;letter-spacing:.08em;color:var(--gold)}
+.rl-form input,.rl-form textarea,.rl-form select{font:inherit;font-family:var(--serif);font-size:15px;letter-spacing:0;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:7px 9px}
+.rf-term{display:flex;gap:6px;margin-top:6px}
+.rf-term input{flex:1;font-family:var(--serif);font-size:15px;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:7px 9px}
+
 /* ---------- overlays ---------- */
 #overlay{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;padding:24px;
   background:color-mix(in srgb,var(--bg) 45%,transparent);backdrop-filter:blur(9px) saturate(.85);-webkit-backdrop-filter:blur(9px) saturate(.85)}
@@ -463,6 +487,7 @@ textarea.wr-ta{field-sizing:content;width:100%;border:none;background:none;resiz
   <button class="tab" data-tab="journal">Journal</button>
   <button class="tab" data-tab="characters">Characters</button>
   <button class="tab" data-tab="documents">Documents</button>
+  <button class="tab" data-tab="rulings">Rulings</button>
   <span class="spacer"></span>
   <button class="x" id="close" title="Close">&times;</button>
 </div>
@@ -2320,6 +2345,174 @@ async function scanPages(){
 }
 window.addEventListener('resize', () => { if (tab === 'journal') drawDesk(); });
 
+/* ====================================================================== RULINGS */
+// The rulings ledger (2026-12-10, handoff §59): the writer's decisions in their own words, the
+// wording each retires, and its IMPACT SUMMARY -- every place that wording is still in the story,
+// found by sweep_ruling() (plain search, no AI; 20261210b_rulings.sql). A place can be opened or
+// marked "fine" with a reason, which is kept. Re-run until nothing is left unresolved. Nothing here
+// is deleted: rulings are withdrawn or superseded, terms withdrawn. Same rows as the phone's.
+const RL = { rulings: [], terms: [], open: null, missing: false, hits: null, showDone: false, form: false };
+const RL_KIND = { chapter: 'Chapter', scene: 'Chapter scene', document: 'Document', page: 'Page', sketch: 'Scene', storyboard: 'Storyboard note', character: 'Character' };
+const RL_KINDS = { chapter: 'Chapters', scene: 'Chapter scenes', document: 'Documents', page: 'Pages', sketch: 'Scenes', storyboard: 'Storyboard', character: 'Characters' };
+const rlMissing = (e) => !!e && (e.code === '42P01' || e.code === 'PGRST205' || e.code === 'PGRST202');
+const rlToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+async function loadRulings(){
+  const [r, t] = await Promise.all([
+    sb.from('rulings').select('*').eq('project_id', projectId).order('ruled_on', { ascending: false }).order('created_at', { ascending: false }),
+    sb.from('retired_terms').select('*').eq('project_id', projectId).order('created_at', { ascending: true }),
+  ]);
+  RL.missing = rlMissing(r.error) || rlMissing(t.error);
+  RL.rulings = r.data || []; RL.terms = t.data || [];
+}
+
+async function renderRulings(opts = {}){
+  await Promise.all([loadRulings(), loadBoard().catch(() => {}), loadDocs()]);
+  if (RL.missing) { view.innerHTML = '<div class="note-msg">Rulings need supabase/migrations/20261210b_rulings.sql pasted into the Supabase SQL editor once.</div>'; return; }
+  if (opts.ruling) { RL.open = opts.ruling; RL.form = false; }
+  view.innerHTML = `<div class="split"><div class="side"><div class="top"><button class="btn solid" id="rl-new">+ New ruling</button></div><div class="list" id="rl-list"></div></div><div class="pane" id="rl-pane" style="overflow:auto"></div></div>`;
+  $('#rl-new').onclick = () => { RL.form = true; RL.open = null; drawRulingList(); drawRulingPane(); };
+  drawRulingList(); drawRulingPane();
+}
+
+function drawRulingList(){
+  $('#rl-list').innerHTML = RL.rulings.map((r) => {
+    const terms = RL.terms.filter((t) => t.ruling_id === r.id && t.status === 'active').map((t) => t.term);
+    return `<button class="item ${RL.open === r.id ? 'on' : ''} ${r.status !== 'active' ? 'retired' : ''}" data-id="${r.id}">
+      <div class="tt" style="font-size:19px">${esc(r.label || 'Untitled ruling')}</div>
+      <div class="tg">${esc(r.ruled_on)}${r.status !== 'active' ? ' · ' + r.status : ''}${terms.length ? ' · ' + terms.map((t) => `<s>${esc(t)}</s>`).join(', ') : ''}</div></button>`;
+  }).join('') || '<p class="note-msg">No rulings yet. A ruling is a decision in your words, and the old wording it retires — then you see everywhere that wording still is.</p>';
+  $('#rl-list').onclick = (e) => { const b = e.target.closest('[data-id]'); if (!b) return; RL.open = b.dataset.id; RL.form = false; RL.hits = null; drawRulingList(); drawRulingPane(); };
+}
+
+function drawRulingPane(){
+  const pane = $('#rl-pane');
+  if (RL.form) return drawRulingForm(pane);
+  const r = RL.rulings.find((x) => x.id === RL.open);
+  if (!r) { pane.innerHTML = '<div class="note-msg">Choose a ruling to see its impact, or add one.</div>'; return; }
+  const terms = RL.terms.filter((t) => t.ruling_id === r.id);
+  const anchor = r.applies_from === 'chapter' && S.chapters.find((c) => c.id === r.applies_chapter_id);
+  pane.innerHTML = `<div class="rl">
+    <div class="rl-card">
+      <div class="rl-head"><span class="rl-label">${esc(r.label || 'Untitled ruling')}</span><span class="status">${esc(r.ruled_on)}${r.status !== 'active' ? ' · ' + esc(r.status) : ''}</span></div>
+      <div class="rl-statement">${esc(r.statement)}</div>
+      ${r.replaces_text ? `<div class="status">Replaces: ${esc(r.replaces_text)}</div>` : ''}
+      ${(r.replaces_refs || []).length ? `<div class="status">Linked: ${(r.replaces_refs || []).map((x) => esc(x.type === 'document' ? (S.docs.find((d) => d.id === x.id)?.title || 'a document') : 'Ruling: ' + (RL.rulings.find((y) => y.id === x.id)?.label || '…'))).join(' · ')}</div>` : ''}
+      <div class="status">${anchor ? `Applies from ${esc(bookName(anchor.book))} · ${esc(anchor.title || 'Untitled')} on.` : 'Applies always — it rewrites the past.'}</div>
+      <div class="rl-terms">${terms.map((t) => `<span class="rl-term ${t.status !== 'active' ? 'off' : ''}" title="${t.status === 'active' ? 'Double-click to withdraw it' : 'Withdrawn'}" data-t="${t.id}">${esc(t.term)}${t.note ? ` <i>— ${esc(t.note)}</i>` : ''}</span>`).join('')}<a href="#" id="rl-addt">+ a term</a></div>
+      ${r.status === 'active' ? '<a href="#" id="rl-status" class="status">Superseded or withdrawn?</a>' : ''}
+    </div>
+    <div class="rl-bar"><span class="rl-count" id="rl-count">Sweeping…</span><button class="btn" id="rl-run">Re-run</button></div>
+    <div id="rl-hits"></div>
+  </div>`;
+  pane.querySelector('.rl-terms').ondblclick = async (e) => {
+    const s = e.target.closest('[data-t]'); if (!s) return; const t = RL.terms.find((x) => x.id === s.dataset.t);
+    if (!t || t.status !== 'active' || !confirm(`Withdraw "${t.term}"? It stays in the record, marked withdrawn, and is no longer swept for.`)) return;
+    const { error } = await sb.from('retired_terms').update({ status: 'withdrawn' }).eq('id', t.id); if (error) return alert(error.message);
+    t.status = 'withdrawn'; drawRulingList(); drawRulingPane();
+  };
+  $('#rl-addt').onclick = async (e) => {
+    e.preventDefault(); const term = prompt('The old word or phrase this ruling retires:'); if (!term || !term.trim()) return;
+    const note = prompt('A note on it (optional):') || '';
+    const { data, error } = await sb.from('retired_terms').insert({ user_id: userId, project_id: projectId, ruling_id: r.id, term: term.trim(), note: note.trim() }).select('*').single();
+    if (error) return alert(error.message); RL.terms.push(data); drawRulingList(); drawRulingPane();
+  };
+  const st = $('#rl-status');
+  if (st) st.onclick = async (e) => {
+    e.preventDefault(); const v = prompt('No longer in force? Type "superseded" or "withdrawn". It stays in the ledger, marked.'); if (!v) return;
+    const s = v.trim().toLowerCase(); if (!['superseded', 'withdrawn'].includes(s)) return alert('Only "superseded" or "withdrawn".');
+    const { error } = await sb.from('rulings').update({ status: s, updated_at: new Date().toISOString() }).eq('id', r.id); if (error) return alert(error.message);
+    r.status = s; drawRulingList(); drawRulingPane();
+  };
+  $('#rl-run').onclick = () => runSweep(r);
+  runSweep(r);
+}
+
+async function runSweep(r){
+  const out = $('#rl-hits'), count = $('#rl-count'); if (!out) return;
+  count.textContent = 'Sweeping…';
+  const { data, error } = await sb.rpc('sweep_ruling', { p_ruling_id: r.id });
+  if (error) { count.textContent = ''; out.innerHTML = `<div class="note-msg">${esc(rlMissing(error) ? 'The sweep needs supabase/migrations/20261210b_rulings.sql.' : error.message)}</div>`; return; }
+  const hits = data || [];
+  const open = hits.filter((h) => !h.dismissed && !h.before_ruling), before = hits.filter((h) => !h.dismissed && h.before_ruling), done = hits.filter((h) => h.dismissed);
+  count.textContent = open.length ? `${open.length} place${open.length === 1 ? '' : 's'} still use the old wording` : 'Nothing left unresolved.';
+  const tally = (key) => { const m = new Map(); for (const h of open) { const k = key(h); m.set(k, (m.get(k) || 0) + 1); } return [...m].map(([k, n]) => `${esc(k)} ${n}`).join(' · '); };
+  const hitHtml = (h) => {
+    const i = h.snippet.indexOf(h.match_text), a = i < 0 ? h.snippet : h.snippet.slice(0, i), m = i < 0 ? '' : h.match_text, b = i < 0 ? '' : h.snippet.slice(i + h.match_text.length);
+    const place = [h.book != null ? bookName(h.book) : null, RL_KIND[h.source_kind], h.title || 'Untitled', h.field].filter(Boolean).join(' · ');
+    return `<div class="rl-hit ${h.dismissed ? 'done' : ''}" data-k="${esc(h.hit_key)}">
+      <div class="status">${esc(place)}</div>
+      <div class="rl-snip">…${esc(a)}<mark>${esc(m)}</mark>${esc(b)}…</div>
+      ${h.dismissed ? `<div class="rl-reason">Fine: ${esc(h.reason || '')}</div>` : `<div class="rl-acts">${h.source_kind === 'page' ? '<span class="status">Pages open in the web app, not the studio</span>' : '<a href="#" data-a="open">Open</a>'}<a href="#" data-a="fine">Fine…</a></div>`}</div>`;
+  };
+  out.innerHTML = (open.length ? `<div class="rl-tally">${tally((h) => RL_KINDS[h.source_kind])}<br>${tally((h) => (h.book != null ? bookName(h.book) : 'Not in a book'))}</div>` : '') +
+    open.map(hitHtml).join('') +
+    (before.length ? `<h4 class="rl-group">Before the ruling applies — ${before.length}</h4><p class="status">These come before the chapter it holds from, so by its own terms they are not out of date.</p>${before.map(hitHtml).join('')}` : '') +
+    (done.length ? `<h4 class="rl-group"><a href="#" id="rl-done">Marked fine — ${done.length} ${RL.showDone ? '▾' : '▸'}</a></h4>${RL.showDone ? done.map(hitHtml).join('') : ''}` : '');
+  const d = $('#rl-done'); if (d) d.onclick = (e) => { e.preventDefault(); RL.showDone = !RL.showDone; runSweep(r); };
+  out.onclick = async (e) => {
+    const a = e.target.closest('[data-a]'); if (!a) return; e.preventDefault();
+    const h = hits.find((x) => x.hit_key === a.closest('[data-k]').dataset.k); if (!h) return;
+    if (a.dataset.a === 'open') {
+      if (h.source_kind === 'chapter' || h.source_kind === 'scene') return go('write', { chapter: h.open_id });
+      if (h.source_kind === 'document') return go('documents', { doc: h.open_id });
+      if (h.source_kind === 'sketch') return go('sketches', { sketch: h.open_id });
+      if (h.source_kind === 'character') return go('characters', { character: h.open_id });
+      if (h.source_kind === 'storyboard') { if (h.book != null) SB.book = h.book; return go('storyboard'); }
+      return;
+    }
+    const reason = prompt(`Why is this one fine?\n${[RL_KIND[h.source_kind], h.title].filter(Boolean).join(' · ')}\n\nYour reason is kept with the ruling.`);
+    if (!reason || !reason.trim()) return;
+    const { error: e2 } = await sb.from('sweep_dismissals').insert({ user_id: userId, project_id: projectId, ruling_id: r.id, hit_key: h.hit_key, term: h.term,
+      source_kind: h.source_kind, source_id: h.source_id, snippet: h.snippet, reason: reason.trim() });
+    if (e2 && e2.code !== '23505') return alert(e2.message);
+    runSweep(r);
+  };
+}
+
+function drawRulingForm(pane){
+  const docs = S.docs.filter((d) => !isRetiredDoc(d));
+  pane.innerHTML = `<div class="rl rl-form">
+    <h3 style="font-family:var(--heading);margin:0 0 6px">New ruling</h3>
+    <label>Label <input id="rf-label" placeholder="e.g. R12 — the ferryman"></label>
+    <label>Date <input id="rf-date" value="${rlToday()}" style="width:140px;font-family:var(--mono)"></label>
+    <label>The ruling, in your words <textarea id="rf-statement" rows="4" placeholder="What you decided."></textarea></label>
+    <label>What it replaces <textarea id="rf-replaces" rows="2" placeholder="Optional: the old idea, in a line."></textarea></label>
+    <div class="rf-row"><span>Documents it replaces</span><select id="rf-docs" multiple size="5">${docs.map((d) => `<option value="${d.id}">${esc(d.title)}</option>`).join('')}</select></div>
+    ${RL.rulings.length ? `<div class="rf-row"><span>Earlier rulings it replaces</span><select id="rf-rulings" multiple size="4">${RL.rulings.map((x) => `<option value="${x.id}">${esc(x.label || x.statement.slice(0, 60))}</option>`).join('')}</select></div>` : ''}
+    <div class="rf-row"><span>Applies</span><select id="rf-applies"><option value="always">Always — it rewrites the past</option>${S.chapters.map((c) => `<option value="${c.id}">From ${esc(bookName(c.book))} · ${esc(c.title || 'Untitled')} on</option>`).join('')}</select></div>
+    <div class="rf-row"><span>Wording it retires</span><div class="status">Old names, phrases or facts. Each is looked for as a whole word, in any case, with plurals and possessives.</div></div>
+    <div id="rf-terms"></div><a href="#" id="rf-more">+ another</a>
+    <div style="margin-top:16px;display:flex;gap:10px"><button class="btn solid" id="rf-save">Save the ruling, then see its impact</button><button class="btn" id="rf-cancel">Cancel</button></div>
+  </div>`;
+  const addRow = () => { const d = document.createElement('div'); d.className = 'rf-term'; d.innerHTML = '<input placeholder="The old word" data-k="term"><input placeholder="Note (optional)" data-k="note">'; $('#rf-terms').appendChild(d); };
+  addRow();
+  $('#rf-more').onclick = (e) => { e.preventDefault(); addRow(); };
+  $('#rf-cancel').onclick = () => { RL.form = false; drawRulingPane(); };
+  $('#rf-save').onclick = async () => {
+    const statement = $('#rf-statement').value.trim(), date = $('#rf-date').value.trim();
+    if (!statement) return alert('Write what you decided, in your own words.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return alert('The date, as yyyy-mm-dd.');
+    const applies = $('#rf-applies').value;
+    const docIds = [...$('#rf-docs').selectedOptions].map((o) => o.value);
+    const refs = [...docIds.map((id) => ({ type: 'document', id })), ...[...($('#rf-rulings')?.selectedOptions || [])].map((o) => ({ type: 'ruling', id: o.value }))];
+    const row = { id: uuid(), user_id: userId, project_id: projectId, label: $('#rf-label').value.trim(), ruled_on: date, statement, replaces_text: $('#rf-replaces').value.trim(),
+      replaces_refs: refs, applies_from: applies === 'always' ? 'always' : 'chapter', applies_chapter_id: applies === 'always' ? null : applies };
+    const { error } = await sb.from('rulings').insert(row);
+    if (error) return alert(rlMissing(error) ? 'Rulings need supabase/migrations/20261210b_rulings.sql.' : error.message);
+    const terms = [...document.querySelectorAll('#rf-terms .rf-term')].map((d) => ({ term: d.querySelector('[data-k=term]').value.trim(), note: d.querySelector('[data-k=note]').value.trim() })).filter((t) => t.term);
+    if (terms.length) {
+      const { error: e2 } = await sb.from('retired_terms').insert(terms.map((t) => ({ user_id: userId, project_id: projectId, ruling_id: row.id, ...t })));
+      if (e2) alert('The ruling is saved, but its terms are not: ' + e2.message);
+    }
+    if (docIds.length && confirm(`Retire the ${docIds.length === 1 ? 'document' : docIds.length + ' documents'} it replaces?\n\nThey are kept exactly as they are, marked retired by this ruling: out of search unless you ask for history, and out of what the assistants read.`)) {
+      const { error: e3 } = await sb.from('documents').update({ status: 'retired', retired_by: row.id, retired_on: new Date().toISOString() }).in('id', docIds);
+      if (e3) alert('Not retired: ' + e3.message); else { await loadDocs(); tellParent('documents'); }
+    }
+    await loadRulings(); RL.open = row.id; RL.form = false; drawRulingList(); drawRulingPane();
+  };
+}
+
 /* ====================================================================== routing */
 async function go(next, opts = {}){
   if (tab === 'write' && next !== 'write' && !(await flushWrite()) && !confirm('A chapter could not be saved — it was changed somewhere else. Leave the Writer anyway?')) return;
@@ -2333,6 +2526,7 @@ async function go(next, opts = {}){
     else if (tab === 'storyboard') await renderStoryboard(opts);
     else if (tab === 'sketches') await renderSketches(opts);
     else if (tab === 'characters') await renderCharacters(opts);
+    else if (tab === 'rulings') await renderRulings(opts);
     else await renderDocuments(opts);
   } catch (e) {
     view.innerHTML = `<div class="note-msg">${esc(e.message || String(e))}${/storyboard/.test(e.message || '') ? '<br>The storyboard needs supabase/migrations/20260924_storyboard.sql.' : ''}</div>`;

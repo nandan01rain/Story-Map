@@ -42,6 +42,11 @@ export type SignedInStackParamList = {
    * project its palette cuts things out of and its "Copy to a project" offers first. Absent from
    * the landing page.
    */
+  /** The rulings ledger: decisions in the writer's words, and the wording each retires. */
+  Rulings: { projectId: string };
+  RulingNew: { projectId: string };
+  /** One ruling's impact summary: every place its retired wording still appears. */
+  RulingImpact: { projectId: string; rulingId: string };
   Journal: { projectId?: string } | undefined;
   JournalPage: { pageId: string; projectId?: string };
   /** Photographs of notebook pages, straightened and kept exactly as written. */

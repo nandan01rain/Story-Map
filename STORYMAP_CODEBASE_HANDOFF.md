@@ -6088,3 +6088,68 @@ document a ruling retires (Stage 2) would still be offered there as a cut-out.
 
 Nothing in Stage 1 depends on any of them.
 
+## 59. STAGE 2: THE RULINGS LEDGER, RETIRED WORDING AND THE IMPACT SUMMARY (2026-12-10, both apps)
+
+Before this stage, the writer pasted every outstanding migration. A read-only probe on 2026-12-10
+confirmed all of them: `20261210_retired_versions` (both search functions take
+`p_include_history`), the `20261027_journal` re-paste, `20260825_spine_support` (`story_time`,
+`health_marks`, `complexity`, the new `character_graph`), `20260921_progressions` and
+`20261012_assistant_library`. `20261011_trash_types` and `20260824_graph_pairs` were superseded
+by those, not run.
+
+**Migration `20261210b_rulings.sql`** (unrun; safe to run twice; paste after `20261210`):
+- **`rulings`:** label, `ruled_on`, `statement` (the writer's words), `replaces_text`,
+  `replaces_refs` (documents or earlier rulings), `applies_from` (`always`, or `chapter` with
+  `applies_chapter_id`), and `status` (active / superseded / withdrawn).
+- **`retired_terms`:** term, note, and `status` (active / withdrawn).
+- **`sweep_dismissals`:** a hit marked fine, with the reason.
+- **No delete, enforced by the database:** each table has select, insert and update policies
+  only.
+- **`documents.retired_by`** now references `rulings` (a NOT VALID foreign key).
+- **`retired_term_pattern()`:** whole word, any case, `s`/`es`, `y`→`ies`, possessives (straight
+  or curly), spaces matching any whitespace, regex characters literal. Bracket-list trap: `[.` opens
+  a POSIX collating element, so the escape list is ordered so that `[` never precedes `.`.
+- **`sweep_ruling(ruling)`:** SECURITY INVOKER, scoped to the caller's own ruling. It reads
+  chapters (prose, title, notes), chapter scenes, **current** documents, pages, **live** sketch
+  versions, storyboard notes, and characters (name, card line, field values). Each hit carries its
+  place, a snippet and the match, `before_ruling` (earlier than the anchor chapter, in reading
+  order), and any dismissal.
+- **The hit key** is an md5 of the place plus about 40 characters either side of the match. Text
+  edited next to a dismissed hit gives a new key, so the hit comes back to be looked at; text
+  edited elsewhere does not.
+
+**Both apps:**
+- **Ledger:** phone Project → Rulings; the studio has a Rulings tab, which the web menu also opens.
+- **New ruling:** a one-minute form with label, date (today), the statement, what it replaces,
+  linked documents and earlier rulings, applies (always / from a chapter), and terms with notes.
+  Only the date has a default.
+- **Retiring the linked documents:** offered on save, never automatic. They are marked retired by
+  the ruling (Stage 1 then keeps them out of search and the assistants).
+- **Impact summary:**
+  - counts by kind and by book;
+  - the unresolved hits, each with its place, a highlighted snippet, Open and Fine… (a reason is
+    required);
+  - "Before the ruling applies" kept apart, and "Marked fine" folded, with reasons;
+  - Re-run;
+  - add or withdraw terms there, and mark the ruling superseded or withdrawn.
+- **Opening a hit (phone):** the chapter opens at the match, a chapter scene opens its drawer, and
+  a document, page, sketch, storyboard note or character opens itself. The studio opens the
+  matching tab; pages live in the web app, not the studio.
+
+**Stage 3 will** log rulings and dismissals into the decision record.
+
+**Verified:**
+- **`supabase/tests/stage2_rulings.mjs`, 26/26:** every kind of place; variants; no matches inside
+  other words (Skael, Kaelith); regex characters literal; history excluded; a dismissal persists
+  across a re-run; an edit beside it undismisses it; the anchor marking; a withdrawn term ignored;
+  deletes refused on all three tables, with RLS checked as a non-owner role; another account sees
+  nothing.
+- **Stage 1's 17/17** still pass.
+- **The studio harness**, with a stand-in sweep (the real one is the SQL above): a ruling saved
+  with two terms; the summary listed 182 places by kind and book; one marked fine with a reason;
+  a re-run showed 181 unresolved, with that hit, by key, under "Marked fine".
+- `tsc` is clean, and `index.html` and the studio load with no console errors.
+
+**Not verified:** the live database (the migration is unrun), the phone screens on a device, and
+the real sweep against the real manuscript.
+

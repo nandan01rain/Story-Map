@@ -8,11 +8,22 @@ cd supabase/tests
 npm install
 node stage1_retired_versions.mjs
 npx deno@2.9.6 run --allow-read --allow-env --allow-net stage1_guard.ts
+node stage2_rulings.mjs
 ```
 
 - `stage1_retired_versions.mjs` replays the applied migration chain, then runs
   `20261210_retired_versions.sql` twice. It checks the backfill, both search functions with and
   without history, the Archive trigger, and that another account still sees nothing.
+- `stage2_rulings.mjs` replays the chain (storyboard and characters included, against a stand-in for
+  Supabase's storage schema), runs `20261210b_rulings.sql` twice, and sweeps:
+  - every kind of place;
+  - whole words in any case, plurals, possessives, `y`→`ies`, multi-word terms, and regex characters
+    taken literally;
+  - history left out;
+  - a dismissal kept with its reason, and undismissed when the text around it changes;
+  - "applies from a chapter" marking earlier hits;
+  - a withdrawn term not swept;
+  - deletes refused on all three tables, and another account seeing nothing.
 - `stage1_guard.ts` checks the assistant's code guard (`library.ts`) against a database that does
   NOT have the migration yet, which is the live project today.
 

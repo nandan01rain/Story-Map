@@ -68,6 +68,7 @@ export default function NavDrawer({
   onOpenReader,
   onOpenWriter,
   onOpenReport,
+  onOpenRulings,
   onOpenChronology,
   onOpenSettings,
   onOpenNotes,
@@ -91,6 +92,7 @@ export default function NavDrawer({
   onOpenReader: () => void;
   onOpenWriter: () => void;
   onOpenReport: () => void;
+  onOpenRulings: () => void;
   onOpenChronology: () => void;
   onOpenSettings: () => void;
   onOpenNotes: () => void;
@@ -177,6 +179,8 @@ export default function NavDrawer({
 
   const projectItems: DrawerItem[] = [
     { key: 'report', icon: 'list', label: 'Prose report', onPress: onOpenReport },
+    // Decisions in the writer's words, and where their retired wording still is (handoff §59).
+    { key: 'rulings', icon: 'flag', label: 'Rulings', onPress: onOpenRulings },
     { key: 'switch-project', icon: 'swap', label: 'Switch project', onPress: onSwitchProject },
     { key: 'settings', icon: 'gear', label: 'Settings', onPress: onOpenSettings },
     { key: 'sign-out', icon: 'exit', label: 'Sign out', onPress: onSignOut },

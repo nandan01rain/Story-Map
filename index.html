@@ -1677,6 +1677,7 @@ mark.hl-highlight{background:rgba(212,175,55,0.38);color:var(--text);border-radi
       <div class="hdr-section collapsed" data-section="project">
         <div class="hdr-section-label" data-toggle-section="project"><svg class="hdr-glyph" viewBox="0 0 32 32" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5 h13 l5 5 v17 H7 Z"/><path d="M20 5 v5 h5"/><path d="M11 15 h10 M11 19 h10 M11 23 h6"/></g></svg><span class="hdr-section-label-text">Project</span><span class="hdr-section-rule"></span><svg class="hdr-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 L16 12 L9 19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
         <button class="btn hdr-collapsible" id="studio-report-btn"><svg class="nav-icon"><use href="#icon-list"></use></svg> Prose report</button>
+        <button class="btn hdr-collapsible" id="studio-rulings-btn"><svg class="nav-icon"><use href="#icon-list"></use></svg> Rulings</button>
         <button class="btn primary hdr-collapsible" id="upload-local-data-btn" style="display:none;">Upload my saved data</button>
         <button class="btn hdr-collapsible" id="switch-project-btn" style="display:none;"><svg class="nav-icon"><use href="#icon-swap"></use></svg> Switch Project</button>
         <button class="btn hdr-collapsible" id="app-settings-btn" style="display:none;">⚙ Settings</button>
@@ -4619,7 +4620,7 @@ function renderDocumentsList(){
 // Documents open in the studio now: rendered reading, editing, the Archive filter and
 // "Import a patch" (2026-10-11). The old modal stays in the page for the editor's own uses.
 document.getElementById('documents-btn').addEventListener('click', () => openStudio('documents'));
-['write', 'storyboard', 'sketches', 'characters', 'report', 'journal'].forEach(tab => {
+['write', 'storyboard', 'sketches', 'characters', 'report', 'journal', 'rulings'].forEach(tab => {
   document.getElementById('studio-' + tab + '-btn').addEventListener('click', () => openStudio(tab));
 });
 // The journal is the writer's, not a project's: from the landing page it opens with no project.

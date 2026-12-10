@@ -31,6 +31,9 @@ import TreatmentScreen from '../screens/TreatmentScreen';
 import TreatmentsScreen from '../screens/TreatmentsScreen';
 import StoryboardScreen from '../screens/StoryboardScreen';
 import JournalScreen from '../screens/JournalScreen';
+import RulingsScreen from '../screens/RulingsScreen';
+import RulingNewScreen from '../screens/RulingNewScreen';
+import RulingImpactScreen from '../screens/RulingImpactScreen';
 import JournalPageScreen from '../screens/JournalPageScreen';
 import JournalScanScreen from '../screens/JournalScanScreen';
 import PagesScreen from '../screens/PagesScreen';
@@ -112,6 +115,9 @@ export default function RootNavigator() {
           <Stack.Screen name="Treatment" component={TreatmentScreen} options={{ headerShown: false }} />
           <Stack.Screen name="Storyboard" component={StoryboardScreen} options={{ title: 'Storyboard' }} />
           <Stack.Screen name="Journal" component={JournalScreen} options={{ title: 'Journal' }} />
+          <Stack.Screen name="Rulings" component={RulingsScreen} options={{ title: 'Rulings' }} />
+          <Stack.Screen name="RulingNew" component={RulingNewScreen} options={{ title: 'New ruling' }} />
+          <Stack.Screen name="RulingImpact" component={RulingImpactScreen} options={{ title: 'Impact' }} />
           <Stack.Screen name="JournalPage" component={JournalPageScreen} options={{ headerShown: false }} />
           <Stack.Screen name="JournalScan" component={JournalScanScreen} options={{ headerShown: false }} />
           <Stack.Screen name="Search" component={SearchScreen} />
