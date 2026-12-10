@@ -1,3 +1,5 @@
+import { ProvenanceNote } from '../components/ProvenanceNote';
+import { useProvenanceStore } from '../lib/provenance';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -196,6 +198,8 @@ export default function EditorScreen({ route, navigation }: Props) {
   }
 
   function handleContentChange(text: string) {
+    // Provenance (Stage 7): what this change inserted, typed or pasted. Records, never blocks.
+    if (chapter) useProvenanceStore.getState().recordChange(chapter.project_id, 'chapter', chapterId, content, text);
     setContent(text);
     scheduleAutosave(text, annotations);
   }
@@ -642,6 +646,9 @@ export default function EditorScreen({ route, navigation }: Props) {
             placeholderTextColor={colors.textFaint}
           />
         </ScrollView>
+        <View style={{ paddingHorizontal: 18 }}>
+          <ProvenanceNote type="chapter" id={chapterId} content={content} />
+        </View>
       </View>
 
       {/* The mirror of the Reader's "Editor" action: flag the selection, or follow it into

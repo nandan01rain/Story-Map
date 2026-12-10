@@ -6379,3 +6379,80 @@ is still reported as skipped, not silently brought back as in use.
 **Limits.** `sweep_ruling` still sweeps every character, set aside or not (it reads documents, not
 the cast). The storyboard's chips for who is in a scene drop a set-aside character while they are
 aside, and show them again on restore.
+
+## 63. STAGE 7: THE AUTHORSHIP LINE (2026-12-12, both apps and the assistant)
+
+The writer's rule: **it may fix, never add.** Limits set by the writer: **3 inserted words, 2 net
+added, an 80-character paste threshold**; a large paste that matches no assistant output is marked
+"pasted, source unknown". Built before the questioner is switched on, as the brief asks. The
+assistants are still dormant (no key, not deployed), so nothing here has met a real model yet.
+
+**Enforced in code, server side (`supabase/functions/assistant/`).**
+- `polish.ts` — `checkPolish(find, replace, limits)`, pure. Words brought in that the passage did not
+  have (longest common subsequence of words, case ignored) ≤ `MAX_INSERTED_WORDS`; net added ≤
+  `MAX_NET_ADDED_WORDS`; no capitalised word the passage lacks ("he" → "He" is fine, a new name is
+  not); the edit neither adds nor removes a sentence break and what it changes sits inside one
+  sentence. The limits are the named constants at the top of `proposals.ts`.
+- `proposeTextEdit` refuses anything else **for every target (documents too)** with
+  `Not proposed: <why>. You may fix the writer's text, never add to it. Describe the problem in your
+  reply instead: …` — returned to the model as a tool error, so it answers in words instead.
+- `proposeNewScene` is an **empty template**: the tool no longer takes content, and any sent is
+  ignored. From a page, the phone copies the page's own words (`pageToScene`).
+- `tools.ts` and `agents.ts` tell both agents the rule, the limits, and not to give example wordings.
+  The librarian still has no text edit at all.
+
+**Enforced again on the phone (`mobile/src/lib/proposals.ts`).** An accepted edit is re-checked with
+the same rules (`lib/polish.ts`, a copy of the server's; the test holds them to the same answers) and
+marked stale rather than applied if it adds. A new scene is built by the phone, never from the
+proposal's text, so a drafted scene queued before this stage cannot land. The queue shows "A new,
+empty scene template" instead of the model's text.
+
+**No insert action on assistant output** anywhere: checked both apps; none existed, none added.
+**No autocomplete** of ours on any writing surface; the phone keyboard's own predictions are the
+operating system's, not the app's.
+
+**Provenance — `20261212_provenance.sql` (unrun).**
+- `assistant_output_hashes`: the Edge Function keeps each reply's **fingerprint** (a 53-bit hash of
+  every run of 8 words, `fingerprint.ts`), never the reply.
+- `text_provenance`, one row per chapter or scene: characters **typed**, **pasted** (source
+  unknown), **pasted from an assistant**, **polished** (changed by an accepted edit), and **marks** —
+  each large paste with its text (up to 4,000 characters), when, and what it matched.
+  `add_provenance()` adds in one statement, so two devices counting at once both land.
+- The apps (phone: `lib/provenance.ts` + `provenanceRules.ts`, `components/ProvenanceNote.tsx`;
+  web: `provenance-kit.js` in index.html's editor and the studio's Write and Scenes) show a note
+  the moment a large paste lands — *"Pasted 124 characters — this matches an assistant reply from
+  10 Dec. Marked as assistant text."* or *"… pasted, source unknown. Marked."* — and under the text
+  *"Typed by you: 96% of 4,210 characters added since 12 Dec · 2 marked pastes"*, with the counts
+  and each mark (and whether it is still in the text as pasted) behind a tap. Nothing shows until
+  something is typed or pasted. Surfaces: phone Editor, Writer (the chapter being written), Scene;
+  web chapter editor, studio Write, studio Scenes.
+- **How a paste is recognised differs.** The web sees the paste event, so typing and pasting are
+  told apart exactly. The phone's text box reports only the new text, so one change inserting 80+
+  characters is a paste; a smaller paste counts as typing, and dictation of a long sentence counts
+  as a paste of unknown source.
+- **Retyping cannot be stopped or detected.** Retyping an assistant's words is typing. This is a
+  record to help the writer keep his own rule, not a lock: nothing blocks a paste.
+- Counts are kept in memory and sent every ~10 seconds or at once on a paste; offline they wait and
+  retry, but are lost if the app is closed before they are sent. Typing counts begin when this
+  ships; text written before has no record, and the share is of characters *added since*.
+
+**Verified.** `supabase/tests/stage7_authorship.ts` (Deno, `--sloppy-imports`), **39/39**: the
+brief's three "done when" checks (a sentence-adding edit refused with the plain message; a comma fix
+queued; an assistant reply pasted into a scene marked `ai_text` with its date, on the phone's rules
+and the web's), 16 fix/add cases agreed by server and phone, the new-scene template, and identical
+fingerprints from server, phone and web. `supabase/tests/stage7_provenance.mjs` (PGlite), **13/13**:
+runs twice, adds up, never subtracts, no delete or change of fingerprints, other accounts locked
+out, a project's deletion removes its rows. Studio harness: a paste of an assistant reply into a
+scene showed the note and the mark; a paste of the writer's own text showed "source unknown"; the
+counts were stored. Every earlier proof still passes. Typecheck clean (tsc, deno check).
+
+**Not verified.** On a device; index.html's editor (loads, hook in place; the editor needs a
+signed-in project); against a real model (dormant). The PGlite "two at once" check runs on one
+connection — real concurrency rests on `insert … on conflict do update` being a single statement.
+
+**Limits, said plainly.** The word limits bound size, not meaning: two new words inside a sentence
+pass (a test records this — "grey" → "grey as pewter"). The writer still sees and accepts every
+edit. A strict one-sentence rule also refuses splitting a run-on and joining two sentences. The
+storyboard-note and character-field proposals still carry the model's words (a note's heading and
+summary; infobox values taken from a bible) — they are notes and card fields, not prose; whether
+they fall under the rule is the writer's call.

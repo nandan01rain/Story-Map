@@ -502,6 +502,7 @@ textarea.wr-ta{field-sizing:content;width:100%;border:none;background:none;resiz
 <!-- The journal page, its editing and its scanner: one source with the phone (journal/). -->
 <link rel="stylesheet" href="journal/journal-kit.css">
 <script src="journal/journal-kit.js"></script>
+<script src="provenance-kit.js"></script>
 </head>
 <body>
 <div id="bar">
@@ -1338,6 +1339,7 @@ function drawSketch(){
     </div>
     <h1 class="hand" style="font-size:40px;color:var(--gold);margin:6px 0 10px;line-height:1.05">${esc(noPrefix(sketchTitle(t)))}</h1>
     ${SK.editing ? `<textarea class="editor-ta" id="sk-ta">${esc(v ? v.content : '')}</textarea>` : `<div class="md handwritten">${md(v ? v.content : '')}</div>`}
+    <div class="pv-slot" id="sk-pv"></div>
   </div>`;
   $('#sk-mode').onclick = () => { SK.editing = !SK.editing; drawSketch(); };
   $('#sk-rename').onclick = async () => {
@@ -1349,6 +1351,11 @@ function drawSketch(){
   const becameBtn = $('#sk-became'); if (becameBtn) becameBtn.onclick = () => go('write', { chapter: t.became_id });
   const chapterBtn = $('#sk-chapter'); if (chapterBtn) chapterBtn.onclick = () => makeChapter(t);
   const ta = $('#sk-ta');
+  if (window.Provenance) {
+    Provenance.init(sb);
+    if (ta) Provenance.attach(ta, () => ({ projectId, type: 'scene', id: t.id }));
+    Provenance.mount($('#sk-pv'), { type: 'scene', id: t.id, getContent: () => (ta ? ta.value : (v ? v.content : '')) });
+  }
   if (ta && v) ta.oninput = () => {
     $('#sk-status').textContent = 'Editing…';
     clearTimeout(skTimer);
@@ -1812,11 +1819,18 @@ function drawWrite(focusId = null){
         <span class="wr-meta"><span data-wc>${countWords(WR.drafts.get(c.id).content).toLocaleString()} words</span>${trailLinks(c.id)} · <a href="#" data-a="report">Report</a>${inFrame ? ' · <a href="#" data-a="editor">Flags &amp; history</a>' : ''} <span class="status" data-st></span></span></div>
       <div class="wr-conflict" hidden></div>
       <textarea class="wr-ta" spellcheck="true" placeholder="Begin…">${esc(WR.drafts.get(c.id).content)}</textarea>
+      <div class="pv-slot"></div>
     </section>`;
   }).join('')}</div>`;
   const pane = $('#wr-pane');
+  // Provenance (Stage 7, handoff §63): typed, pasted, marked -- a record, never a block.
+  if (window.Provenance) { Provenance.init(sb); void Provenance.loadProject(projectId); }
   pane.querySelectorAll('.wr-ch').forEach((sec) => {
     const id = sec.dataset.id; const ta = sec.querySelector('textarea');
+    if (window.Provenance) {
+      Provenance.attach(ta, () => ({ projectId, type: 'chapter', id }));
+      Provenance.mount(sec.querySelector('.pv-slot'), { type: 'chapter', id, getContent: () => ta.value });
+    }
     ta.oninput = () => {
       const d = WR.drafts.get(id); d.content = ta.value; fit(ta);
       const n = countWords(ta.value).toLocaleString() + ' words';

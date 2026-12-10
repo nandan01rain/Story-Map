@@ -96,13 +96,13 @@ const TOOLS: Record<string, { spec: ToolSpec; run: Run }> = {
 
   // ---- proposals: nothing is changed until the writer accepts ------------------------------
   propose_text_edit: {
-    spec: { name: 'propose_text_edit', description: 'Propose replacing one exact passage in a document, chapter or scene. find must be quoted character for character and appear exactly once; keep it to the passage that changes plus enough context to be unique. To fill an empty template field, find the field line and replace it with the filled line. The writer sees the before and after and accepts or rejects; nothing changes until then.',
+    spec: { name: 'propose_text_edit', description: `Propose a FIX to one exact passage in a document, chapter or scene: grammar, spelling, punctuation, a tense or POV slip, a repeated word, a clearer order of the same words. It may fix, never add: the edit stays inside one sentence, brings in at most ${prop.MAX_INSERTED_WORDS} words the passage did not have, makes it at most ${prop.MAX_NET_ADDED_WORDS} words longer, and introduces no capitalised word the passage lacks. Anything more is refused; describe it in your reply instead. find must be quoted character for character and appear exactly once. The writer sees the before and after and accepts or rejects; nothing changes until then.`,
       input_schema: obj({ target_type: { type: 'string', enum: ['document', 'chapter', 'scene'] }, target: s('Id or title.'), find: s('The exact passage to replace.'), replace: s('What it becomes.'), summary: s('One line: what this changes.'), rationale: s('Why, briefly.') }, ['target_type', 'target', 'find', 'replace', 'summary', 'rationale']) },
     run: prop.proposeTextEdit,
   },
   propose_new_scene: {
-    spec: { name: 'propose_new_scene', description: 'Propose a new scene, written in the scene template (heading, Chapter, POV · Status, Purpose, Events, Characters & reactions, Ends on, then Draft). from_page turns a page into it: keep the page\'s words, do not invent beyond them, and leave fields empty that the page does not answer.',
-      input_schema: obj({ content: s('The scene text, in the template.'), from_page: s('Optional page id it comes from.'), summary: s('One line.'), rationale: s('Why.') }, ['content', 'summary', 'rationale']) },
+    spec: { name: 'propose_new_scene', description: "Propose a new, EMPTY scene in the scene template, for the writer to fill. You write none of it. from_page turns a page into a scene: the app copies the page's own words into it, verbatim.",
+      input_schema: obj({ from_page: s('Optional page id it comes from.'), summary: s('One line: why a scene is wanted.'), rationale: s('Why.') }, ['summary', 'rationale']) },
     run: prop.proposeNewScene,
   },
   propose_storyboard_note: {

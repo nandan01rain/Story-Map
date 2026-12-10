@@ -11,6 +11,8 @@ npx deno@2.9.6 run --allow-read --allow-env --allow-net stage1_guard.ts
 node stage2_rulings.mjs
 node stage3_decisions.mjs
 node set_aside_characters.mjs
+node stage7_provenance.mjs
+npx deno@2.9.6 run --sloppy-imports --allow-read --allow-env --allow-net stage7_authorship.ts
 npx deno@2.9.6 run --allow-read --allow-env --allow-net stage3_tool.ts
 ```
 
@@ -42,3 +44,8 @@ are recreated by hand at the top of each test, with only the columns the migrati
   `20261211b_set_aside_characters.sql` twice, and checks that characters and wheel segments can be set
   aside and restored with their words kept, that a delete is refused (the row stays), that another
   account can neither see nor change them, and that deleting a project still removes them (§62).
+- `stage7_provenance.mjs` runs `20261212_provenance.sql` twice and checks that `add_provenance` adds up and
+  appends marks, never subtracts, that nothing can be deleted, and that accounts are kept apart (§63).
+- `stage7_authorship.ts` checks the fix-not-add rules (server and phone agree), the refused and
+  accepted edits the brief names, the empty new-scene template, paste marking, and that server, phone
+  and web fingerprint text identically (§63).

@@ -1,3 +1,6 @@
+import { POLISH_LIMITS, checkPolish } from './polish';
+import { insertedText, useProvenanceStore } from './provenance';
+import { pageToScene, sceneTemplate } from './sceneTemplate';
 import { supabase } from './supabase';
 import { wordCount } from './storyData';
 import { useChapterStore } from '../store/chapterStore';
@@ -77,6 +80,12 @@ export async function acceptProposal(p: Proposal, userId: string): Promise<{ err
 
   if (p.kind === 'edit_text') {
     const find = str(pl.find), replace = str(pl.replace);
+    // The authorship line, checked again here: an edit queued before Stage 7, or by an older
+    // server, still cannot add to the writer's text (handoff §63).
+    const verdict = checkPolish(find, replace, POLISH_LIMITS);
+    if (!verdict.ok) return stale(`Not applied: this edit adds to your text rather than fixing it (${verdict.problems.join('; ')}).`);
+    // What the edit changed, counted as "polished" in the chapter's or scene's provenance.
+    const polished = insertedText(find, replace).length || 1;
     if (p.target_type === 'document') {
       const { data, error } = await supabase.from('documents').select('content').eq('id', p.target_id).single();
       if (error || !data) return stale('That document no longer exists.');
@@ -100,6 +109,7 @@ export async function acceptProposal(p: Proposal, userId: string): Promise<{ err
         : ch.versions;
       const { error } = await useChapterStore.getState().updateChapter(ch.id, { content: ch.content.replace(find, replace), versions });
       if (error) return { error };
+      useProvenanceStore.getState().recordPolish(p.project_id, 'chapter', ch.id, polished);
       return { error: await decide(p.id, 'accepted') };
     }
     if (p.target_type === 'scene') {
@@ -112,14 +122,25 @@ export async function acceptProposal(p: Proposal, userId: string): Promise<{ err
       if (!ts.versions.some((v) => v.id === versionId)) await ts.fetchTreatments(p.project_id);
       const { error: e2 } = await useTreatmentStore.getState().saveVersion(versionId, content.replace(find, replace));
       if (e2) return { error: e2 };
+      if (p.target_id) useProvenanceStore.getState().recordPolish(p.project_id, 'scene', p.target_id, polished);
       return { error: await decide(p.id, 'accepted', { ...pl, replaced_content: content }) };
     }
     return stale('Unknown target.');
   }
 
   if (p.kind === 'new_scene') {
+    // An empty template, or the page's own words: never text from the model, whatever the
+    // proposal carries (Stage 7 -- a proposal queued earlier may still hold a drafted scene).
     const fromPage = str(pl.from_page) || null;
-    const { treatment, error } = await useTreatmentStore.getState().createTreatment(userId, p.project_id, str(pl.content));
+    let content = sceneTemplate();
+    if (fromPage) {
+      const pages = usePageStore.getState();
+      if (!pages.pages.some((x) => x.id === fromPage)) await pages.fetchPages(p.project_id);
+      const page = usePageStore.getState().pages.find((x) => x.id === fromPage);
+      if (!page) return stale('That page no longer exists.');
+      content = pageToScene(page.content);
+    }
+    const { treatment, error } = await useTreatmentStore.getState().createTreatment(userId, p.project_id, content);
     if (error || !treatment) return { error: error ?? 'The scene could not be made.' };
     if (fromPage) {
       const pages = usePageStore.getState();

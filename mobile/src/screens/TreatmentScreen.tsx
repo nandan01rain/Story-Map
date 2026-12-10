@@ -1,3 +1,5 @@
+import { ProvenanceNote } from '../components/ProvenanceNote';
+import { useProvenanceStore } from '../lib/provenance';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -98,6 +100,8 @@ export default function TreatmentScreen({ route, navigation }: Props) {
   };
 
   function handleChange(text: string) {
+    // Provenance (Stage 7): what this change inserted, typed or pasted. Records, never blocks.
+    useProvenanceStore.getState().recordChange(projectId, 'scene', treatmentId, content, text);
     setContent(text);
     latest.current = text;
     if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -163,6 +167,9 @@ export default function TreatmentScreen({ route, navigation }: Props) {
         selectionColor={colors.gold}
       />
       )}
+      <View style={{ paddingHorizontal: 18, paddingBottom: 6 }}>
+        <ProvenanceNote type="scene" id={treatmentId} content={content} />
+      </View>
 
       <TreatmentSheet
         visible={sheetOpen}

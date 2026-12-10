@@ -1,3 +1,5 @@
+import { ProvenanceNote } from '../components/ProvenanceNote';
+import { useProvenanceStore } from '../lib/provenance';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -366,6 +368,8 @@ export default function WriterScreen({ route, navigation }: Props) {
   function handleChange(chapterId: string, text: string) {
     const d = drafts.current.get(chapterId);
     if (!d) return;
+    // Provenance (Stage 7): what this change inserted, typed or pasted. Records, never blocks.
+    useProvenanceStore.getState().recordChange(projectId, 'chapter', chapterId, d.content, text);
     d.content = text;
     setContents((prev) => {
       const next = new Map(prev);
@@ -598,6 +602,7 @@ export default function WriterScreen({ route, navigation }: Props) {
                   autoCorrect
                   autoCapitalize="sentences"
                 />
+                {focusedChapterId === ch.id && <ProvenanceNote type="chapter" id={ch.id} content={contents.get(ch.id) ?? ''} />}
               </View>
             ))
           )}

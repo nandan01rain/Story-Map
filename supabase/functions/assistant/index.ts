@@ -12,6 +12,7 @@
 // Every request runs as the calling user: their Supabase JWT is forwarded to PostgREST, so
 // row-level security decides what they can read. The function never uses the service role
 // key, which means a bug here cannot leak one account's manuscript to another.
+import { fingerprint } from './fingerprint.ts';
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 // No generated Database types in this project, so the client is typed loosely on purpose:
@@ -263,6 +264,10 @@ ${question}`
       maxSteps: config.maxSteps,
     });
 
+    // Provenance (Stage 7): keep the reply's fingerprint, never the reply, so a later paste of it
+    // into the manuscript can be recognised. Best effort: a missing table costs nothing else.
+    await recordOutput(supabase, projectId, name, reply.text).catch(() => {});
+
     return json({
       agent: name,
       contract: config.contract,
@@ -323,4 +328,12 @@ async function buildDigest(supabase: Db, projectId: string): Promise<string> {
   }
 
   return lines.join('\n').trim();
+}
+
+/** The fingerprint of an assistant reply, kept so a paste of it can be recognised (handoff §63). */
+async function recordOutput(supabase: SupabaseClient, projectId: string, agent: string, text: string) {
+  const hashes = fingerprint(text ?? '');
+  if (!hashes.length) return;
+  const { error } = await supabase.from('assistant_output_hashes').insert({ project_id: projectId, agent, hashes, chars: (text ?? '').length });
+  if (error) throw error;
 }

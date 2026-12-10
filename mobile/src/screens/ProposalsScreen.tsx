@@ -123,7 +123,8 @@ function Detail({ p, styles }: { p: Proposal; styles: ReturnType<typeof makeStyl
     );
   }
   if (p.kind === 'new_scene') {
-    return <Text style={styles.block} numberOfLines={14}>{str(pl.content)}</Text>;
+    // Never the model's text (Stage 7): accepting makes an empty template, or the page's own words.
+    return <Text style={styles.block}>{pl.from_page ? "A new scene from your page, in the page's own words." : 'A new, empty scene template for you to fill.'}</Text>;
   }
   if (p.kind === 'storyboard_note') {
     return <Text style={styles.block}>{`Book ${Number(pl.book) + 1} · ${str(pl.title)}\n${str(pl.summary)}`}</Text>;

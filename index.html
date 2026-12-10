@@ -2135,6 +2135,7 @@ mark.hl-highlight{background:rgba(212,175,55,0.38);color:var(--text);border-radi
     <button class="btn small btn-x" id="editor-close" title="Close">&#215;</button>
   </div>
   <div id="editor-body">
+    <div id="editor-provenance" style="padding:0 18px"></div>
     <div id="editor-highlight-wrap">
       <div id="editor-content" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="Chapter text" data-placeholder="Start writing..."></div>
     </div>
@@ -3364,6 +3365,12 @@ function openEditor(chapterId){
   updateMarkCounts(ch);
   document.getElementById('editor-status').textContent = '';
   document.getElementById('editor').classList.add('show');
+  // Provenance (Stage 7, handoff §63): typed, pasted, marked -- a record, never a block.
+  if (window.Provenance && window.sbClient) {
+    Provenance.init(window.sbClient);
+    Provenance.attach(document.getElementById('editor-content'), () => (editorChapterId ? { projectId: currentProjectId, type: 'chapter', id: editorChapterId } : null));
+    Provenance.mount(document.getElementById('editor-provenance'), { type: 'chapter', id: chapterId, getContent: () => document.getElementById('editor-content').innerText });
+  }
 }
 function closeEditor(){
   document.getElementById('editor').classList.remove('show');
@@ -6865,6 +6872,7 @@ function requestGeoRefresh(){
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3/dist/jszip.min.js"></script>
 <script src="supabase-config.js"></script>
+<script src="provenance-kit.js"></script>
 <script>
 (function(){
   // "Remember me" picks which storage a session is persisted to: localStorage survives

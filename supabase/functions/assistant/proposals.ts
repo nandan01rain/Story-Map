@@ -12,6 +12,17 @@
 // the count, so the model quotes more context rather than the app guessing which one it meant.
 
 import { type ToolContext, bookName, isRetiredDoc, loadChapters, loadScenes, resolve } from './library.ts';
+import { checkPolish } from './polish.ts';
+
+// ---- The authorship line (Stage 7, handoff §63): it may fix, never add. ----------------------
+// A proposed text edit is refused unless it stays a fix. Tune these here; the phone re-checks an
+// accepted edit with the same numbers (POLISH_LIMITS in mobile/src/lib/polish.ts -- keep equal).
+/** Words in the replacement that were not in the passage (by longest common subsequence). */
+export const MAX_INSERTED_WORDS = 3;
+/** How many words longer the passage may become. */
+export const MAX_NET_ADDED_WORDS = 2;
+/** What the model is told when an edit is refused: describe the problem, leave the wording. */
+const DESCRIBE_INSTEAD = 'You may fix the writer\'s text, never add to it. Describe the problem in your reply instead: quote the passage, say what is wrong and where, and leave the wording to the writer.';
 
 type Row = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -44,6 +55,8 @@ export async function proposeTextEdit(ctx: ToolContext, input: Row) {
   if (!['document', 'chapter', 'scene'].includes(type)) throw new Error('target_type must be document, chapter or scene.');
   if (!find) throw new Error('find is required: the exact passage to change, quoted from the text.');
   if (find === replace) throw new Error('find and replace are identical.');
+  const verdict = checkPolish(find, replace, { maxInsertedWords: MAX_INSERTED_WORDS, maxNetAddedWords: MAX_NET_ADDED_WORDS });
+  if (!verdict.ok) throw new Error(`Not proposed: ${verdict.problems.join('; ')}. ${DESCRIBE_INSTEAD}`);
 
   let id: string, title: string, content: string, versionId: string | undefined;
   if (type === 'document') {
@@ -73,9 +86,10 @@ export async function proposeTextEdit(ctx: ToolContext, input: Row) {
   });
 }
 
+// A new scene is an EMPTY template (Stage 7): no heading, no fields, no draft from the model. From a
+// page, the app fills it with the page's own words, verbatim (pageToScene on the phone). Any
+// content the model sends is ignored.
 export async function proposeNewScene(ctx: ToolContext, input: Row) {
-  const content = str(input.content);
-  if (!content.trim()) throw new Error('content is required: the scene, in the scene template.');
   let pageId: string | null = null;
   if (str(input.from_page).trim()) {
     const { data, error } = await ctx.supabase.from('sticky_notes').select('*').eq('project_id', ctx.projectId);
@@ -87,7 +101,7 @@ export async function proposeNewScene(ctx: ToolContext, input: Row) {
   return queue(ctx, {
     kind: 'new_scene', target_type: pageId ? 'page' : undefined, target_id: pageId ?? undefined,
     summary: str(input.summary) || 'A new scene', rationale: str(input.rationale),
-    payload: { content, from_page: pageId },
+    payload: { template: true, content: '', from_page: pageId },
   });
 }
 
