@@ -1,0 +1,9 @@
+{
+  "name": "storymap-db-tests",
+  "private": true,
+  "type": "module",
+  "description": "Proofs for migrations and the assistant's guards, run in an in-memory Postgres. Touch no real database.",
+  "devDependencies": {
+    "@electric-sql/pglite": "0.2.17"
+  }
+}

@@ -26,3 +26,7 @@ graph/.local-braid-3d.html
 
 # Private manuscript files and the one-off loader that reads them (2026-10-11). Never commit.
 canon-import/
+
+# The database tests' own install (PGlite), not committed.
+supabase/tests/node_modules/
+supabase/tests/package-lock.json

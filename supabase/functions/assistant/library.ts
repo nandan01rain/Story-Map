@@ -65,6 +65,63 @@ const page = (text: string, offset = 0) => {
   return `${body}${end < text.length ? `\n\n[… ${text.length - end} more characters. Call again with offset ${end}.]` : ''}`;
 };
 
+// ---- current and retired (2026-12-10, handoff §58) ----------------------------------------
+// Retired documents (Archive, or retired by a ruling) and set-aside scene-sketch versions are
+// HISTORY. Every read here leaves them out unless the call passes include_history -- enforced
+// in this code and, once 20261210_retired_versions.sql is pasted, in the database too. The
+// prompt's canon note is a third guard, not the only one.
+
+/** Retired: by its status, or -- on a database without the status column yet -- typed Archive. */
+export const isRetiredDoc = (d: Row) => (typeof d.status === 'string' ? d.status === 'retired' : str(d.type) === 'Archive');
+const wantsHistory = (input: Row) => input.include_history === true;
+const retiredMark = (d: Row) =>
+  isRetiredDoc(d) ? `  [RETIRED${d.retired_on ? ` ${str(d.retired_on).slice(0, 10)}` : ''} · history, not canon]` : '';
+
+// deno-lint-ignore no-explicit-any
+type Db = SupabaseClient<any, any, any>;
+
+/** Every history item's key ("document:<id>", "scene:<sketch id>"), for the guard on search results. */
+async function historyKeys(supabase: Db, projectId: string): Promise<Set<string>> {
+  const [docs, versions] = await Promise.all([
+    supabase.from('documents').select('*').eq('project_id', projectId),
+    supabase.from('treatment_versions').select('treatment_id, status').eq('project_id', projectId),
+  ]);
+  const keys = new Set<string>();
+  for (const d of (docs.data ?? []) as Row[]) if (isRetiredDoc(d)) keys.add(`document:${d.id}`);
+  const live = new Set<string>(), seen = new Set<string>();
+  for (const v of (versions.data ?? []) as Row[]) { seen.add(str(v.treatment_id)); if (v.status === 'live') live.add(str(v.treatment_id)); }
+  for (const t of seen) if (!live.has(t)) keys.add(`scene:${t}`);
+  return keys;
+}
+
+// PostgREST answers PGRST202 when a function has no such argument: the database has not had
+// 20261210_retired_versions.sql yet, so call it the old way and let the code guard do the work.
+const oldSignature = (e: { code?: string; message: string } | null) => !!e && (e.code === 'PGRST202' || /Could not find the function|p_include_history/.test(e.message));
+
+/** Semantic search with history left out (or, with includeHistory, marked). Used by every caller. */
+export async function matchChunks(supabase: Db, projectId: string, embedding: number[], count: number, includeHistory = false): Promise<Row[]> {
+  const args = { p_project_id: projectId, p_query_embedding: embedding, p_match_count: count };
+  let res = await supabase.rpc('match_content_chunks', { ...args, p_include_history: includeHistory });
+  if (oldSignature(res.error)) res = await supabase.rpc('match_content_chunks', args);
+  if (res.error) throw new Error(res.error.message);
+  const history = await historyKeys(supabase, projectId);
+  const marked = ((res.data ?? []) as Row[]).map((m) => ({ ...m, retired: m.retired === true || history.has(`${m.source_type}:${m.source_id}`) }));
+  return includeHistory ? marked : marked.filter((m) => !m.retired);
+}
+
+/** Exact-word search with history left out (or marked). */
+export async function searchWords(supabase: Db, projectId: string, query: string, includeHistory = false): Promise<Row[]> {
+  let res = await supabase.rpc('search_everything', { p_project_id: projectId, p_query: query, p_include_history: includeHistory });
+  if (oldSignature(res.error)) res = await supabase.rpc('search_everything', { p_project_id: projectId, p_query: query });
+  if (res.error) throw new Error(res.error.message);
+  const history = await historyKeys(supabase, projectId);
+  const marked = ((res.data ?? []) as Row[]).map((h) => ({
+    ...h,
+    retired: h.retired === true || h.status === 'stale' || (h.kind === 'document' && history.has(`document:${h.id}`)),
+  }));
+  return includeHistory ? marked : marked.filter((h) => !h.retired);
+}
+
 // ---- shared shapes ---------------------------------------------------------------------
 
 export async function loadChapters(ctx: ToolContext) {
@@ -75,9 +132,11 @@ export async function loadChapters(ctx: ToolContext) {
 export type Scene = Row & {
   id: string; title: string; content: string; version_id?: string;
   became_type?: string | null; became_id?: string | null; position?: number;
+  /** Every version set aside: history. Only returned with includeHistory. */
+  stale?: boolean;
 };
 
-export async function loadScenes(ctx: ToolContext): Promise<Scene[]> {
+export async function loadScenes(ctx: ToolContext, includeHistory = false): Promise<Scene[]> {
   const [treatments, versions] = await Promise.all([
     rows(ctx, 'treatments', 'id, title, position, became_type, became_id'),
     rows(ctx, 'treatment_versions', 'id, treatment_id, content, status, created_at'),
@@ -86,12 +145,17 @@ export async function loadScenes(ctx: ToolContext): Promise<Scene[]> {
     .sort((a, b) => Number(a.position) - Number(b.position))
     .map((t) => {
       const mine = versions.filter((v) => v.treatment_id === t.id);
-      const live = mine.filter((v) => v.status === 'live').sort((a, b) => str(b.created_at).localeCompare(str(a.created_at)))[0] ?? mine[0];
+      const newest = (list: Row[]) => [...list].sort((a, b) => str(b.created_at).localeCompare(str(a.created_at)))[0];
+      const liveOne = newest(mine.filter((v) => v.status === 'live'));
+      const live = liveOne ?? newest(mine);
       const content = str(live?.content);
       const first = content.split('\n').map((l) => l.trim().replace(/^#+\s*/, '').replace(/\*\*/g, '')).find((l) => l && !/^(Chapter|POV|Purpose|Events|Characters & reactions|Ends on|Draft):?/.test(l)) ?? '';
-      return { ...t, title: str(t.title).trim() || first || 'Untitled scene', content, version_id: live?.id as string | undefined } as Scene;
-    });
+      return { ...t, title: str(t.title).trim() || first || 'Untitled scene', content, version_id: live?.id as string | undefined, stale: !liveOne } as Scene;
+    })
+    .filter((s) => includeHistory || !s.stale);
 }
+
+const sceneMark = (s: Scene) => (s.stale ? '  [SET ASIDE · every version is stale; history]' : '');
 
 export const chapterLabel = (c: Row, all: Row[]) => {
   const inBook = all.filter((x) => x.book === c.book);
@@ -105,46 +169,56 @@ export async function searchLibrary(ctx: ToolContext, input: Row) {
   if (!query) throw new Error('query is required.');
   const kinds = Array.isArray(input.kinds) ? (input.kinds as string[]) : null;
   const embedding = await ctx.embedQuery(query);
-  const { data, error } = await ctx.supabase.rpc('match_content_chunks', {
-    p_project_id: ctx.projectId,
-    p_query_embedding: embedding,
-    p_match_count: kinds ? 40 : 15,
-  });
-  if (error) throw new Error(error.message);
-  const hits = ((data ?? []) as Row[]).filter((m) => !kinds || kinds.includes(str(m.source_type))).slice(0, 15);
+  const found = await matchChunks(ctx.supabase, ctx.projectId, embedding, kinds ? 40 : 15, wantsHistory(input));
+  const hits = found.filter((m) => !kinds || kinds.includes(str(m.source_type))).slice(0, 15);
   if (!hits.length) return 'Nothing in the index matched. The index may not cover this yet; try keyword_search.';
-  return hits.map((m, i) => `[${i + 1}] ${m.source_type} ${m.source_id} · ${m.source_title}\n${m.content}`).join('\n\n---\n\n');
+  return hits.map((m, i) => `[${i + 1}] ${m.source_type} ${m.source_id} · ${m.source_title}${m.retired ? '  [RETIRED · history, not canon]' : ''}\n${m.content}`).join('\n\n---\n\n');
 }
 
 export async function keywordSearch(ctx: ToolContext, input: Row) {
   const query = str(input.query).trim();
   if (!query) throw new Error('query is required.');
-  const { data, error } = await ctx.supabase.rpc('search_everything', { p_project_id: ctx.projectId, p_query: query });
-  if (error) throw new Error(error.message);
-  const hits = (data ?? []) as Row[];
+  const hits = await searchWords(ctx.supabase, ctx.projectId, query, wantsHistory(input));
   if (!hits.length) return `No exact-word match for "${query}".`;
-  return hits.slice(0, 25).map((h) => `- ${h.kind} ${h.id}${h.parent_id ? ` (in ${h.parent_id})` : ''} · ${h.title}\n  ${str(h.snippet).replace(/<\/?b>/g, '**')}`).join('\n') +
+  return hits.slice(0, 25).map((h) => `- ${h.kind} ${h.id}${h.parent_id ? ` (in ${h.parent_id})` : ''} · ${h.title}${h.retired ? '  [RETIRED · history, not canon]' : ''}\n  ${str(h.snippet).replace(/<\/?(b|mark)>/g, '**')}`).join('\n') +
     (hits.length > 25 ? `\n[${hits.length - 25} more not shown; narrow the query.]` : '');
 }
 
 export async function listDocuments(ctx: ToolContext, input: Row) {
   const type = str(input.type).trim();
-  const docs = await rows(ctx, 'documents', 'id, title, type, updated_at, content');
+  const all = await rows(ctx, 'documents', '*');
+  const docs = wantsHistory(input) ? all : all.filter((d) => !isRetiredDoc(d));
   const list = docs.filter((d) => !type || str(d.type) === type).sort((a, b) => str(a.title).localeCompare(str(b.title)));
-  return list.map((d) => `- ${d.id}  [${d.type}] ${d.title}  (${str(d.content).length.toLocaleString()} chars)`).join('\n') || 'No documents.';
+  const held = all.length - docs.length;
+  return (list.map((d) => `- ${d.id}  [${d.type}] ${d.title}  (${str(d.content).length.toLocaleString()} chars)${retiredMark(d)}`).join('\n') || 'No documents.') +
+    (held ? `\n[${held} retired document${held === 1 ? '' : 's'} left out: history, not canon. Pass include_history only if the writer asks about history.]` : '');
 }
 
 export async function readDocument(ctx: ToolContext, input: Row) {
-  const docs = await rows(ctx, 'documents', 'id, title, type, content, updated_at');
-  const d = resolve(docs, input.document, (r) => str(r.title), 'document');
-  return `${d.title}  [${d.type}]  id ${d.id}  · ${str(d.content).length.toLocaleString()} chars\n\n${page(str(d.content), Number(input.offset))}`;
+  const all = await rows(ctx, 'documents', '*');
+  if (!wantsHistory(input)) {
+    const current = all.filter((d) => !isRetiredDoc(d));
+    try {
+      const d = resolve(current, input.document, (r) => str(r.title), 'document');
+      return `${d.title}  [${d.type}]  id ${d.id}  · ${str(d.content).length.toLocaleString()} chars\n\n${page(str(d.content), Number(input.offset))}`;
+    } catch (e) {
+      // Said plainly when what was asked for is history, so it is not mistaken for missing.
+      const old = all.filter(isRetiredDoc);
+      let hit: Row | null = null;
+      try { hit = resolve(old, input.document, (r) => str(r.title), 'document'); } catch { /* not history either */ }
+      if (hit) throw new Error(`"${hit.title}" is retired${hit.retired_on ? ` (since ${str(hit.retired_on).slice(0, 10)})` : ''}: history, not canon. Read it only if the writer asks about history, with include_history: true.`);
+      throw e;
+    }
+  }
+  const d = resolve(all, input.document, (r) => str(r.title), 'document');
+  return `${d.title}  [${d.type}]  id ${d.id}${retiredMark(d)}  · ${str(d.content).length.toLocaleString()} chars\n\n${page(str(d.content), Number(input.offset))}`;
 }
 
 export async function outline(ctx: ToolContext) {
   const [chapters, scenes, events, docs] = await Promise.all([
     loadChapters(ctx), loadScenes(ctx),
     rows(ctx, 'storyboard_events', 'id, book').catch(() => [] as Row[]),
-    rows(ctx, 'documents', 'title, type'),
+    rows(ctx, 'documents', '*'),
   ]);
   const lines: string[] = [];
   let book = -1, act = -1;
@@ -156,8 +230,9 @@ export async function outline(ctx: ToolContext) {
   if (!chapters.length) lines.push('No chapters yet.');
   lines.push(`\nScenes: ${scenes.length} (${scenes.filter((s) => s.became_type === 'chapter').length} became chapters).`);
   const types: Record<string, number> = {};
-  for (const d of docs) types[str(d.type)] = (types[str(d.type)] ?? 0) + 1;
-  lines.push(`Documents: ${Object.entries(types).map(([t, n]) => `${n} ${t}`).join(', ')}.`);
+  for (const d of docs.filter((x) => !isRetiredDoc(x))) types[str(d.type)] = (types[str(d.type)] ?? 0) + 1;
+  const retired = docs.filter(isRetiredDoc).length;
+  lines.push(`Documents: ${Object.entries(types).map(([t, n]) => `${n} ${t}`).join(', ')}${retired ? `; ${retired} retired (history, left out)` : ''}.`);
   return lines.join('\n').trim();
 }
 
@@ -169,17 +244,17 @@ export async function readChapter(ctx: ToolContext, input: Row) {
 }
 
 export async function listScenes(ctx: ToolContext, input: Row) {
-  const scenes = await loadScenes(ctx);
+  const scenes = await loadScenes(ctx, wantsHistory(input));
   const q = str(input.contains).toLowerCase().trim();
   const list = scenes.filter((s) => !q || (s.title + '\n' + s.content).toLowerCase().includes(q));
-  return list.slice(0, 60).map((s) => `- ${s.id}  ${s.title}${s.became_type === 'chapter' ? `  → chapter ${s.became_id}` : ''}`).join('\n') +
+  return list.slice(0, 60).map((s) => `- ${s.id}  ${s.title}${s.became_type === 'chapter' ? `  → chapter ${s.became_id}` : ''}${sceneMark(s)}`).join('\n') +
     (list.length > 60 ? `\n[${list.length - 60} more; narrow with contains.]` : '') || 'No scenes match.';
 }
 
 export async function readScene(ctx: ToolContext, input: Row) {
-  const scenes = await loadScenes(ctx);
+  const scenes = await loadScenes(ctx, wantsHistory(input));
   const s = resolve(scenes, input.scene, (r) => str(r.title), 'scene');
-  return `${s.title}  ·  id ${s.id}${s.became_type ? `  ·  became ${s.became_type} ${s.became_id}` : ''}\n\n${page(s.content, Number(input.offset))}`;
+  return `${s.title}  ·  id ${s.id}${s.became_type ? `  ·  became ${s.became_type} ${s.became_id}` : ''}${sceneMark(s)}\n\n${page(s.content, Number(input.offset))}`;
 }
 
 export async function listPages(ctx: ToolContext, input: Row) {

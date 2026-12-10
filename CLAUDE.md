@@ -145,6 +145,12 @@ written** — no OCR, no clean-up, mirror handwriting preserved. One renderer fo
 after editing anything in `journal/`). Needs **`20261027_journal.sql`** (unrun; it also supersedes
 `20261011_trash_types`). The storyboard's Clippings look is now **Scrapbook**, in colour.
 
+**The record keeper and questioner build (handoff §58 on):** stages in the order 1, 2, 3, 7, 4,
+5, 6, each waiting for the writer's go. Stage 1 (§58) puts retired documents and set-aside sketch
+versions out of every search and read unless history is asked for, in SQL and in code. It needs
+`20261210_retired_versions.sql` (unrun) for the database half. Migration proofs run in
+`supabase/tests/` (PGlite, in memory), never against the live project.
+
 **Rules the writer has set, beyond the design principles below:** always commit AND push;
 commands include their `cd`; ask before any database write and dry-run first; never use the
 web app's JSON Import (it replaces the project); nothing is ever deleted outright — Trash or

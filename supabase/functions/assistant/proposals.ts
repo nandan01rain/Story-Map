@@ -11,7 +11,7 @@
 // demand. And not a fuzzy match: the find must appear exactly once, or the edit is refused with
 // the count, so the model quotes more context rather than the app guessing which one it meant.
 
-import { type ToolContext, bookName, loadChapters, loadScenes, resolve } from './library.ts';
+import { type ToolContext, bookName, isRetiredDoc, loadChapters, loadScenes, resolve } from './library.ts';
 
 type Row = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -47,9 +47,10 @@ export async function proposeTextEdit(ctx: ToolContext, input: Row) {
 
   let id: string, title: string, content: string, versionId: string | undefined;
   if (type === 'document') {
-    const { data, error } = await ctx.supabase.from('documents').select('id, title, content').eq('project_id', ctx.projectId);
+    const { data, error } = await ctx.supabase.from('documents').select('*').eq('project_id', ctx.projectId);
     if (error) throw new Error(error.message);
-    const d = resolve((data ?? []) as Row[], input.target, (r) => str(r.title), 'document');
+    // History is not edited: a retired document stands as it was (handoff §58).
+    const d = resolve(((data ?? []) as Row[]).filter((r) => !isRetiredDoc(r)), input.target, (r) => str(r.title), 'current document');
     id = d.id as string; title = str(d.title); content = str(d.content);
   } else if (type === 'chapter') {
     const c = resolve(await loadChapters(ctx), input.target, (r) => str(r.title), 'chapter');

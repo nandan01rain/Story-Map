@@ -2,6 +2,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { isRetiredDoc, searchEverything } from '../lib/history';
 import { supabase } from '../lib/supabase';
 import { bookName } from '../lib/storyData';
 import type { SignedInStackParamList } from '../navigation/types';
@@ -45,6 +46,8 @@ type Hit = {
   /** Pre-split snippet: alternating plain/highlighted runs, starting plain. */
   runs: string[];
   open: () => void;
+  /** History: a retired document or a set-aside scene version. Shown only when asked for. */
+  retired: boolean;
 };
 
 const KIND_LABEL: Record<Hit['kind'], string> = {
@@ -64,8 +67,9 @@ type RpcRow = {
   snippet: string | null;
   rank: number;
   at: string | null;
-  /** Non-null only for treatment versions: live | stale. */
+  /** Treatment versions: live | stale; documents: current | retired. */
   status: string | null;
+  retired: boolean;
   /** Filled in client-side, and only when searching every project. */
   project_id?: string;
   project_name?: string;
@@ -101,7 +105,7 @@ function substringRuns(text: string, query: string): string[] {
 }
 
 type SceneRow = { id: string; chapter_id: string; title: string; summary: string | null };
-type DocRow = { id: string; title: string; content: string | null };
+type DocRow = { id: string; title: string; content: string | null; type?: string | null; status?: string | null };
 
 export default function SearchScreen({ route, navigation }: Props) {
   // Absent when searching every project -- see the header note.
@@ -115,6 +119,8 @@ export default function SearchScreen({ route, navigation }: Props) {
   const [rows, setRows] = useState<RpcRow[]>([]);
   const [searching, setSearching] = useState(false);
   const [fullText, setFullText] = useState(true);
+  // History (retired documents, set-aside scene versions) is left out unless this is on.
+  const [history, setHistory] = useState(false);
 
   const { chapters, fetchChapters } = useChapterStore();
   const { pages, fetchPages } = usePageStore();
@@ -145,7 +151,7 @@ export default function SearchScreen({ route, navigation }: Props) {
     fetchPages(projectId);
     const [sceneRes, docRes] = await Promise.all([
       supabase.from('scenes').select('id, chapter_id, title, summary').eq('project_id', projectId),
-      supabase.from('documents').select('id, title, content').eq('project_id', projectId),
+      supabase.from('documents').select('*').eq('project_id', projectId),
     ]);
     setScenes((sceneRes.data as SceneRow[]) ?? []);
     setDocuments((docRes.data as DocRow[]) ?? []);
@@ -165,9 +171,9 @@ export default function SearchScreen({ route, navigation }: Props) {
     if (everywhere) {
       Promise.all(
         projects.map((p) =>
-          supabase
-            .rpc('search_everything', { p_project_id: p.id, p_query: debounced })
-            .then(({ data }) => ((data as RpcRow[]) ?? []).map((r) => ({ ...r, project_id: p.id, project_name: p.name }))),
+          searchEverything(p.id, debounced, history)
+            .then((data) => data.map((r) => ({ ...r, project_id: p.id, project_name: p.name }) as RpcRow))
+            .catch(() => [] as RpcRow[]),
         ),
       ).then((lists) => {
         if (cancelled) return;
@@ -178,24 +184,24 @@ export default function SearchScreen({ route, navigation }: Props) {
         cancelled = true;
       };
     }
-    supabase
-      .rpc('search_everything', { p_project_id: projectId, p_query: debounced })
-      .then(({ data, error }) => {
+    searchEverything(projectId, debounced, history)
+      .then((data) => {
         if (cancelled) return;
         setSearching(false);
-        if (error) {
-          // The function is not on this project yet. Say so once and switch engines for
-          // the rest of the session rather than retrying on every keystroke.
-          setFullText(false);
-          loadFallbackCorpus();
-          return;
-        }
-        setRows((data as RpcRow[]) ?? []);
+        setRows(data as RpcRow[]);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setSearching(false);
+        // The function is not on this project yet. Say so once and switch engines for
+        // the rest of the session rather than retrying on every keystroke.
+        setFullText(false);
+        loadFallbackCorpus();
       });
     return () => {
       cancelled = true;
     };
-  }, [debounced, projectId, everywhere, projects, fullText, loadFallbackCorpus]);
+  }, [debounced, projectId, everywhere, projects, fullText, loadFallbackCorpus, history]);
 
   // `pid` is the hit's own project. Inside one project that is simply projectId; searching
   // everywhere, a hit may belong to a project whose chapters are not loaded, so its chapters
@@ -247,6 +253,8 @@ export default function SearchScreen({ route, navigation }: Props) {
         const meta =
           r.kind === 'treatment'
             ? (r.status === 'stale' ? 'set aside' : 'live') + (r.at ? ' · ' + new Date(r.at).toLocaleDateString() : '')
+            : r.kind === 'document' && r.retired
+              ? 'retired'
             : r.kind === 'page' && r.at
               ? new Date(r.at).toLocaleDateString()
               : chapter
@@ -260,6 +268,7 @@ export default function SearchScreen({ route, navigation }: Props) {
           meta: [r.project_name, meta].filter(Boolean).join(' · '),
           runs: splitHeadline(r.snippet ?? ''),
           open: open(pid, r.project_name, target),
+          retired: r.retired,
         };
       });
     }
@@ -277,6 +286,7 @@ export default function SearchScreen({ route, navigation }: Props) {
         meta: `${bookName(ch.book)} · Act ${ch.act}`,
         runs: substringRuns(ch.content || ch.title, debounced),
         open: openers.chapter(projectId ?? '', ch.id),
+        retired: false,
       });
     }
 
@@ -291,19 +301,23 @@ export default function SearchScreen({ route, navigation }: Props) {
         meta: ch ? `${bookName(ch.book)} · ${ch.title}` : '',
         runs: substringRuns(s.summary || s.title, debounced),
         open: openers.scene(projectId ?? '', s.chapter_id),
+        retired: false,
       });
     }
 
     for (const d of documents) {
       if (!`${d.title} ${d.content ?? ''}`.toLowerCase().includes(needle)) continue;
+      const retired = isRetiredDoc(d);
+      if (retired && !history) continue;
       list.push({
         key: `document-${d.id}`,
         kind: 'document',
         label: KIND_LABEL.document,
         title: d.title,
-        meta: '',
+        meta: retired ? 'retired' : '',
         runs: substringRuns(d.content || d.title, debounced),
         open: openers.document(projectId ?? '', d.id),
+        retired,
       });
     }
 
@@ -317,11 +331,12 @@ export default function SearchScreen({ route, navigation }: Props) {
         meta: new Date(p.updated_at ?? p.created_at).toLocaleDateString(),
         runs: substringRuns(p.content, debounced),
         open: openers.page(projectId ?? '', p.id),
+        retired: false,
       });
     }
 
     return list;
-  }, [debounced, fullText, everywhere, projectId, rows, chapters, scenes, documents, pages, openers, open]);
+  }, [debounced, fullText, everywhere, projectId, rows, chapters, scenes, documents, pages, openers, open, history]);
 
   return (
     <View style={styles.screen}>
@@ -335,6 +350,10 @@ export default function SearchScreen({ route, navigation }: Props) {
         autoCorrect={false}
         returnKeyType="search"
       />
+      <Pressable style={styles.historyRow} onPress={() => setHistory((h) => !h)} hitSlop={6}>
+        <View style={[styles.historyBox, history && styles.historyBoxOn]}>{history && <Text style={styles.historyTick}>✓</Text>}</View>
+        <Text style={styles.historyText}>Include history — retired documents and set-aside scenes, marked</Text>
+      </Pressable>
 
       {debounced.length < MIN_QUERY_LENGTH ? (
         <View style={styles.centered}>
@@ -351,11 +370,12 @@ export default function SearchScreen({ route, navigation }: Props) {
       ) : (
         <ScrollView contentContainerStyle={styles.results} keyboardShouldPersistTaps="handled">
           {hits.map((hit) => (
-            <Pressable key={hit.key} style={styles.result} onPress={hit.open}>
+            <Pressable key={hit.key} style={[styles.result, hit.retired && styles.resultRetired]} onPress={hit.open}>
               <Text style={styles.resultType}>
                 {hit.label}
                 {hit.meta ? ` — ${hit.meta}` : ''}
               </Text>
+              {hit.retired && <Text style={styles.retiredBadge}>RETIRED · history, not canon</Text>}
               <Text style={styles.resultTitle} numberOfLines={1}>
                 {hit.title}
               </Text>
@@ -413,5 +433,12 @@ function makeStyles(colors: ThemeColors) {
     resultTitle: { color: colors.gold, fontFamily: FONTS.heading, fontSize: 15, marginTop: 4 },
     resultSnippet: { color: colors.textDim, fontFamily: FONTS.literary, fontSize: 13, lineHeight: 20, marginTop: 6 },
     mark: { color: colors.text, backgroundColor: withOpacity(colors.gold, 0.35) },
+    historyRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginTop: -6, marginBottom: 10 },
+    historyBox: { width: 18, height: 18, borderRadius: 4, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+    historyBoxOn: { backgroundColor: colors.gold, borderColor: colors.gold },
+    historyTick: { color: '#2b1a05', fontSize: 12, lineHeight: 14 },
+    historyText: { color: colors.textDim, fontSize: 12.5, flex: 1 },
+    resultRetired: { opacity: 0.72, borderStyle: 'dashed' },
+    retiredBadge: { alignSelf: 'flex-start', marginTop: 5, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4, borderWidth: 1, borderColor: colors.error, color: colors.error, fontFamily: FONTS.mono, fontSize: 9.5, letterSpacing: 0.5 },
   });
 }

@@ -4,6 +4,7 @@ import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View }
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CharacterPicture } from '../components/CharacterCard';
+import { isRetiredDoc } from '../lib/history';
 import type { SignedInStackParamList } from '../navigation/types';
 import { useAuthStore } from '../store/authStore';
 import { documentType, useDocumentStore } from '../store/documentStore';
@@ -43,7 +44,7 @@ export default function CharactersScreen({ route, navigation }: Props) {
   const bibles = useMemo(
     () =>
       documents
-        .filter((d) => documentType(d.type) !== 'Archive')
+        .filter((d) => !isRetiredDoc(d))
         .map((d) => ({ d, m: BIBLE_TITLE.exec(d.title) }))
         .filter(({ d, m }) => (m && !/supporting/i.test(m[1])) || (documentType(d.type) === 'Character Bible' && !/supporting|older drafts/i.test(d.title)))
         .map(({ d, m }) => ({ id: d.id, title: d.title, name: (m ? m[1] : d.title).trim() })),

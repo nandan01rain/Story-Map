@@ -6003,3 +6003,88 @@ component finds no scheme blue left outside those exceptions. The studio harness
 espresso (`rgb(23,17,11)`), and the web sign-in shows the sepia day scene with no console errors.
 Shell cache v13. Phone not yet seen on a device.
 
+## 58. STAGE 1: A REAL FILTER FOR RETIRED VERSIONS (2026-12-10, both apps + the assistant)
+
+First stage of the writer's "record keeper and questioner" brief. The order agreed is
+1, 2, 3, 7, 4, 5, 6, and the web assistant screen is its own step after 7, phone first. Before
+this stage, "Archive is not canon" was a sentence in `agents.ts CANON` and a word in a tool
+description: a soft rule. It is now enforced in the database and in code.
+
+**What history means.** A retired document (`status = 'retired'`) or a set-aside scene-sketch
+version (`treatment_versions.status = 'stale'`). A sketch whose every version is set aside has no
+current text at all.
+
+**Migration `20261210_retired_versions.sql`** (unrun; safe to run twice):
+- `documents` gains `status` (current | retired), `retired_on` and `retired_by` (the ruling that
+  retired it, a plain uuid until Stage 2's `rulings` exists). Every Archive document is backfilled
+  as retired.
+- **A trigger** keeps type and status together: typed Archive means retired; typed out of Archive
+  means current again, unless a ruling retired it.
+- **`match_content_chunks` and `search_everything`** are replaced with a last argument,
+  `p_include_history` (default false), and a `retired` column. By default they leave out retired
+  documents, stale sketch versions, and scene chunks whose sketch has no live version. The bodies
+  are otherwise the current ones (20260821 and 20260830b). Old two-argument calls still work.
+
+**The code guard**, which works before the migration and as a second guard after:
+- `library.ts`:
+  - `isRetiredDoc` (by status, or by type Archive where there is no status column);
+  - `matchChunks` / `searchWords`, which every search goes through, including `handleAsk`'s
+    opening retrieval. They try the new argument, fall back on PGRST202, and filter and mark in
+    code either way.
+- **Read tools:** `list_documents`, `read_document`, `list_scenes`, `read_scene`, `search_library`
+  and `keyword_search` take `include_history`. Reading a retired document without it returns
+  "retired since [date]: history, not canon".
+- **`outline`** counts retired documents separately; Daedalus's **digest** lists current documents
+  only (it used to list Archive under "Canon documents").
+- **`propose_text_edit`** refuses retired documents: history is not edited.
+- `CANON` now says the tools enforce this.
+
+**Phone:**
+- `lib/history.ts` (`isRetiredDoc`, `searchEverything` with the same fallback; it fetches only
+  document ids and types, never the 4 MB of text);
+- Search gains "Include history", with a dashed card and a RETIRED badge;
+- Documents leaves retired documents out of "All" and marks them;
+- the character screens' bible pickers use the same rule;
+- the indexer indexes a sketch's newest **live** version only. Before, it fell back to a stale one,
+  which is how stale text reached the index.
+
+**Web:**
+- `index.html`: search gains the same box, fallback and mark. The old Bible consistency check now
+  sends current documents only; it used to send all of them, Archive included.
+- `studio.html`: the library leaves retired documents out of "All", marks them RETIRED with the
+  date, and shows a banner on an open one. The bible pickers use the same rule.
+
+**Not touched, by the writer's rule:** the journal's palette still filters by type Archive, so a
+document a ruling retires (Stage 2) would still be offered there as a cut-out.
+
+**Verified:**
+- **`supabase/tests/stage1_retired_versions.mjs`, 17/17.** PGlite + pgvector replays the applied
+  chain (20260826, 20260827, 20260830b, 20260821, and 20261012 too), runs the migration twice, then
+  checks:
+  - text only in an Archive document is found by neither search by default, and is found and
+    marked with history;
+  - the same for a stale sketch version;
+  - current text is still found;
+  - the backfill, and all four trigger cases;
+  - another account sees nothing.
+
+  Also 17/17 on the live chain, without 20261012.
+- **`supabase/tests/stage1_guard.ts`, 11/11:** the code guard against a fake database without the
+  migration, which is the live project today.
+- **Builds and screens:** `deno check index.ts` is clean, as is the mobile `tsc`. The studio
+  harness showed "All 1" with both old documents out, the Archive filter, a ruling-retired document
+  marked under its own type, and the banner. `index.html` loads with the box wired. No console
+  errors.
+
+**Not verified:**
+- the live database: the migration is unrun;
+- the phone on a device;
+- the web search against real results, which needs sign-in.
+
+**Outstanding migrations, as probed 2026-12-10:**
+- not run: `20260825_spine_support`, `20260921_progressions`, the `20261027_journal` re-paste,
+  `20261012_assistant_library`;
+- unknown: `20261011_trash_types`.
+
+Nothing in Stage 1 depends on any of them.
+

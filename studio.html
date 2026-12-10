@@ -312,6 +312,11 @@ svg.strings{position:absolute;top:0;left:0;pointer-events:none;z-index:40}
 .cw-foot{text-align:center;margin-bottom:6px}
 .cw-foot a{margin-left:10px}
 
+/* History: retired documents (handoff §58). */
+.item.retired{opacity:.7}
+.retired-tag{margin-left:6px;padding:0 5px;border:1px solid var(--danger);border-radius:4px;color:var(--danger);font-family:var(--mono);font-size:9.5px;letter-spacing:.05em}
+.retired-banner{margin:6px 0 12px;padding:9px 12px;border:1px dashed var(--danger);border-radius:8px;color:var(--dim);font-size:13.5px}
+
 /* ---------- overlays ---------- */
 #overlay{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;padding:24px;
   background:color-mix(in srgb,var(--bg) 45%,transparent);backdrop-filter:blur(9px) saturate(.85);-webkit-backdrop-filter:blur(9px) saturate(.85)}
@@ -581,9 +586,16 @@ async function loadBoard(){
   S.chapters = (ch.data || []).sort((a, b) => a.book - b.book || a.act - b.act || a.order - b.order);
 }
 async function loadDocs(){
-  const { data } = await sb.from('documents').select('id, title, type, created_at, updated_at').eq('project_id', projectId).order('created_at', { ascending: false });
+  // status/retired_on come with 20261210_retired_versions.sql; asked for, and dropped if absent.
+  const list = (cols) => sb.from('documents').select(cols).eq('project_id', projectId).order('created_at', { ascending: false });
+  let { data, error } = await list('id, title, type, created_at, updated_at, status, retired_on');
+  if (error && error.code === '42703') ({ data } = await list('id, title, type, created_at, updated_at'));
   S.docs = data || [];
 }
+// HISTORY (2026-12-10, handoff §58): a retired document -- typed Archive, or retired by a ruling --
+// is kept but left out: of "All", of pickers, of the palette. Before 20261210 is pasted, Archive is
+// the only way to be retired.
+const isRetiredDoc = (d) => (typeof d.status === 'string' ? d.status === 'retired' : docType(d.type) === 'Archive');
 async function loadSketches(){
   const [t, v] = await Promise.all([
     sb.from('treatments').select('*').eq('project_id', projectId),
@@ -1318,7 +1330,7 @@ async function renderCharacters(opts = {}){
   await Promise.all([loadBoard(), loadDocs()]);
   if (!wall.ok) { view.innerHTML = '<div class="note-msg">Characters need supabase/migrations/20261011b_storyboard_wall.sql and 20261011c_characters.sql pasted into the Supabase SQL editor once.</div>'; return; }
   if (opts.character) return renderCharacter(opts.character);
-  const bibles = S.docs.filter((d) => docType(d.type) !== 'Archive').map((d) => ({ d, m: BIBLE_TITLE.exec(d.title) })).filter(({ m }) => m && !/supporting/i.test(m[1]));
+  const bibles = S.docs.filter((d) => !isRetiredDoc(d)).map((d) => ({ d, m: BIBLE_TITLE.exec(d.title) })).filter(({ m }) => m && !/supporting/i.test(m[1]));
   const urls = await Promise.all(S.cast.map((c) => imageUrl(c.image_path)));
   view.innerHTML = `<div class="cgrid">
     <div style="grid-column:1/-1;display:flex;gap:10px;align-items:center"><span class="hand" style="font-size:34px;color:var(--gold);flex:1">Characters</span>
@@ -1364,7 +1376,7 @@ async function renderCharacter(id){
       <div class="cw-foot">${S.fields.length ? '<span class="status">Click a segment to write in it · click the picture to change it</span>' : `<button class="btn gold" id="ch-seed">Start with the usual segments</button><div class="status" style="margin-top:6px">${WHEEL_DEFAULTS.join(' · ')} — for every character.</div>`} <a href="#" id="ch-addf">+ Add a segment (for every character)</a></div>
       <div style="margin-top:22px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--border);padding-bottom:6px">
         <span style="font-family:var(--heading);letter-spacing:.15em;color:var(--gold);font-size:13px;flex:1">CHARACTER BIBLE</span>
-        <select id="ch-bible"><option value="">— none linked —</option>${S.docs.filter((d) => docType(d.type) !== 'Archive' && (docType(d.type) === 'Character Bible' || /Character —/.test(d.title))).map((d) => `<option value="${d.id}" ${d.id === c.document_id ? 'selected' : ''}>${esc(d.title)}</option>`).join('')}</select>
+        <select id="ch-bible"><option value="">— none linked —</option>${S.docs.filter((d) => !isRetiredDoc(d) && (docType(d.type) === 'Character Bible' || /Character —/.test(d.title))).map((d) => `<option value="${d.id}" ${d.id === c.document_id ? 'selected' : ''}>${esc(d.title)}</option>`).join('')}</select>
       </div>
       ${bible ? `<div id="ch-contents"></div><div class="md" id="ch-article">${html}</div>` : '<p class="hand-body" style="color:var(--faint);font-size:18px">Link their bible above and it reads here as their article.</p>'}
     </div>
@@ -1511,12 +1523,12 @@ async function renderDocuments(opts = {}){
 }
 function drawDocList(){
   const counts = {}; S.docs.forEach((d) => { const t = docType(d.type); counts[t] = (counts[t] || 0) + 1; });
-  const live = S.docs.filter((d) => docType(d.type) !== 'Archive');
+  const live = S.docs.filter((d) => !isRetiredDoc(d));
   $('#dc-types').innerHTML = `<button class="chip ${DC.type ? '' : 'on'}" data-t="">All ${live.length}</button>` + DOC_TYPES.filter((t) => counts[t]).map((t) => `<button class="chip ${DC.type === t ? 'on' : ''}" data-t="${t}">${t} ${counts[t]}</button>`).join('');
   $('#dc-types').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; DC.type = b.dataset.t || null; drawDocList(); };
   const q = DC.query.toLowerCase();
   const rows = (DC.type ? S.docs.filter((d) => docType(d.type) === DC.type) : live).filter((d) => !q || d.title.toLowerCase().includes(q));
-  $('#dc-list').innerHTML = rows.map((d) => `<button class="item ${DC.open === d.id ? 'on' : ''}" data-id="${d.id}"><div style="font-size:15px">${esc(d.title)}</div><div class="status">${esc(docType(d.type))}</div></button>`).join('') || '<p class="note-msg">No documents.</p>';
+  $('#dc-list').innerHTML = rows.map((d) => `<button class="item ${DC.open === d.id ? 'on' : ''} ${isRetiredDoc(d) ? 'retired' : ''}" data-id="${d.id}"><div style="font-size:15px">${esc(d.title)}</div><div class="status">${esc(docType(d.type))}${isRetiredDoc(d) ? ` <span class="retired-tag">RETIRED${d.retired_on ? ' ' + esc(String(d.retired_on).slice(0, 10)) : ''}</span>` : ''}</div></button>`).join('') || '<p class="note-msg">No documents.</p>';
   $('#dc-list').onclick = (e) => { const b = e.target.closest('[data-id]'); if (!b) return; DC.open = b.dataset.id; DC.editing = false; drawDocList(); drawDoc(); };
 }
 let dcTimer = null;
@@ -1532,6 +1544,7 @@ async function drawDoc(){
       <button class="btn danger" id="dc-del">Delete</button>
       <span class="status" id="dc-status"></span>
     </div>
+    ${isRetiredDoc(d) ? `<div class="retired-banner">Retired${d.retired_on ? ' on ' + esc(String(d.retired_on).slice(0, 10)) : ''} — history, not canon. Kept as it was; left out of search and of what the assistants read unless history is asked for.</div>` : ''}
     ${DC.editing ? `<input id="dc-title" class="big" style="width:100%;font-family:var(--heading);font-size:20px;margin-bottom:10px" value="${esc(d.title)}"><textarea class="editor-ta" style="font-family:var(--serif);font-size:16px" id="dc-ta">${esc(d.content || '')}</textarea>`
       : `<h1 style="font-family:var(--heading);margin:4px 0 6px">${esc(d.title)}</h1><div id="dc-contents"></div><div class="md" id="dc-md">${md(d.content || '')}</div>`}
   </div>`;
@@ -2209,7 +2222,7 @@ async function drawPalette(){
       <h4>Characters</h4><div class="pal-list">${S.cast.filter((c) => has(c.name)).map((c) => `<button data-add="character" data-id="${c.id}"><span class="sw" style="background:${c.color}"></span> ${esc(c.name)}${c.image_path ? ' · picture' : ''}</button>`).join('') || '<p class="pal-hint">None.</p>'}</div>
       <h4>Storyboard notes</h4><div class="pal-list">${S.events.filter((e) => has(e.title) || has(e.summary)).slice(0, 40).map((e) => `<button data-add="note" data-id="${e.id}">${esc(bookName(e.book))} · ${esc(e.title || 'Untitled')}</button>`).join('') || '<p class="pal-hint">None.</p>'}</div>
       <h4>Scenes</h4><div class="pal-list">${S.treatments.filter((t) => has(sketchTitle(t))).slice(0, 40).map((t) => `<button data-add="scene" data-id="${t.id}">${esc(noPrefix(sketchTitle(t)))}</button>`).join('') || '<p class="pal-hint">None.</p>'}</div>
-      <h4>Documents</h4><div class="pal-list">${S.docs.filter((d) => docType(d.type) !== 'Archive' && has(d.title)).slice(0, 40).map((d) => `<button data-add="document" data-id="${d.id}">${esc(d.title)}</button>`).join('') || '<p class="pal-hint">None.</p>'}</div>`;
+      <h4>Documents</h4><div class="pal-list">${S.docs.filter((d) => !isRetiredDoc(d) && has(d.title)).slice(0, 40).map((d) => `<button data-add="document" data-id="${d.id}">${esc(d.title)}</button>`).join('') || '<p class="pal-hint">None.</p>'}</div>`;
   }
   pal.innerHTML = `<div class="pal-tabs">${tabs.map(([k, l]) => `<button class="chip ${J.palette === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div><div class="pal-body">${body}</div>`;
   pal.querySelectorAll('img[data-path]').forEach(async (img) => { const u = await bucketUrl(img.dataset.bucket, img.dataset.path); if (u) img.src = u; });

@@ -17,17 +17,20 @@ const obj = (properties: Record<string, unknown>, required: string[] = []) => ({
 const s = (description: string) => ({ type: 'string', description });
 const n = (description: string) => ({ type: 'integer', description });
 const KINDS = ['chapter', 'document', 'scene', 'page', 'storyboard', 'character'];
+// History (retired documents, set-aside scene versions) is left out of every read unless asked
+// for -- in library.ts and in the database, not by asking nicely (handoff §58).
+const HISTORY = { type: 'boolean', description: 'Also return history -- retired documents and set-aside scene versions -- marked as such. Only when the writer asks about history; never cite history as canon.' };
 
 const TOOLS: Record<string, { spec: ToolSpec; run: Run }> = {
   // ---- the library -----------------------------------------------------------------------
   search_library: {
     spec: { name: 'search_library', description: 'Search everything the writer keeps by MEANING (semantic): chapters, documents, scenes, pages, storyboard notes, characters. Returns the closest passages with their source ids. Use for "where do I talk about X" and for gathering evidence.',
-      input_schema: obj({ query: s('What to look for, in plain words.'), kinds: { type: 'array', items: { type: 'string', enum: KINDS }, description: 'Optional: only these kinds.' } }, ['query']) },
+      input_schema: obj({ query: s('What to look for, in plain words.'), kinds: { type: 'array', items: { type: 'string', enum: KINDS }, description: 'Optional: only these kinds.' }, include_history: HISTORY }, ['query']) },
     run: lib.searchLibrary,
   },
   keyword_search: {
     spec: { name: 'keyword_search', description: 'Search by EXACT WORDS (full-text): a name, a term, a phrase. Complements search_library, which finds by meaning and can miss rare names.',
-      input_schema: obj({ query: s('Words to find.') }, ['query']) },
+      input_schema: obj({ query: s('Words to find.'), include_history: HISTORY }, ['query']) },
     run: lib.keywordSearch,
   },
   outline: {
@@ -35,13 +38,13 @@ const TOOLS: Record<string, { spec: ToolSpec; run: Run }> = {
     run: (ctx) => lib.outline(ctx),
   },
   list_documents: {
-    spec: { name: 'list_documents', description: 'The document library: id, type and title of every document. Types: Master Bible, Character Bible, Scene Reference, Progression / Timeline, Other, Archive (Archive = superseded history, never canon).',
-      input_schema: obj({ type: s('Optional: only this type.') }) },
+    spec: { name: 'list_documents', description: 'The document library: id, type and title of every CURRENT document. Types: Master Bible, Character Bible, Scene Reference, Progression / Timeline, Other. Retired documents (Archive, or retired by a ruling) are history and left out unless include_history.',
+      input_schema: obj({ type: s('Optional: only this type.'), include_history: HISTORY }) },
     run: lib.listDocuments,
   },
   read_document: {
     spec: { name: 'read_document', description: 'Read a whole document, a page at a time (40,000 characters). Use this to read the passage around a search hit, or a canon document in full, before relying on it.',
-      input_schema: obj({ document: s('Document id or title.'), offset: n('Character offset to continue from; the reply says what to pass next.') }, ['document']) },
+      input_schema: obj({ document: s('Document id or title.'), offset: n('Character offset to continue from; the reply says what to pass next.'), include_history: HISTORY }, ['document']) },
     run: lib.readDocument,
   },
   read_chapter: {
@@ -51,11 +54,11 @@ const TOOLS: Record<string, { spec: ToolSpec; run: Run }> = {
   },
   list_scenes: {
     spec: { name: 'list_scenes', description: 'List scenes (id and title; which became a chapter), optionally only those containing some words.',
-      input_schema: obj({ contains: s('Optional words the scene must contain.') }) },
+      input_schema: obj({ contains: s('Optional words the scene must contain.'), include_history: HISTORY }) },
     run: lib.listScenes,
   },
   read_scene: {
-    spec: { name: 'read_scene', description: "Read a scene's text (its live version).", input_schema: obj({ scene: s('Scene id or title.'), offset: n('Character offset to continue from.') }, ['scene']) },
+    spec: { name: 'read_scene', description: "Read a scene's text (its live version).", input_schema: obj({ scene: s('Scene id or title.'), offset: n('Character offset to continue from.'), include_history: HISTORY }, ['scene']) },
     run: lib.readScene,
   },
   list_pages: {

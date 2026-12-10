@@ -49,7 +49,7 @@ const CANON = `How this project's canon works (from its own 00 Canon Index; read
 - Precedence, highest first: 02 · Author Rulings (each names what it supersedes) > 01 · Spine v2 (A–D) > 03 · World Bible > 04 · Character Bibles.
 - 06 · Extension documents are the author's latest working session, filed as patches. Their own index says an [AUTHOR] entry there is the author's latest word where 03/04 are silent or older, effective once the author adds 06 to the 00 Canon Index — check whether that has happened before treating it as settled. Where a 06 entry contradicts 00–05, 06 EXT-09 lists the conflict and the author has not confirmed which line changes: report both, do not choose.
 - 05 · Drafted documents and the drafted scenes carry earlier drafts verbatim. A drafted scene stands unless an Author Ruling or the 00 §5 purge list names it. A scene title marked ⚠ conflicts with canon (see "05 · Conflict register").
-- Documents typed Archive ("Older drafts · …") and everything 00 §5 retires are history, not canon. Never cite them as canon.
+- Documents typed Archive ("Older drafts · …"), anything a ruling retires, and scene versions set aside are history, not canon. The tools leave them out unless you pass include_history; do that only when the writer asks about history, and never cite history as canon. Everything 00 §5 retires is history too.
 - Tags: [AUTHOR] decided by the author · [MARKED] left open by the author · [NOT YET DEVELOPED] undecided · [PROPOSED] offered, not ratified, usable only if nothing contradicts it · [FLAG] a tension noticed.
 - Standing rules: six books, never five (Book One = year 800); no invented names until the author asks; outcomes follow from people and systems as built; no saints.`;
 

@@ -554,6 +554,8 @@ button.btn.small.btn-x{padding:0 12px;font-size:16px;line-height:1;min-width:0;}
 .anno-widget-btn.type-plant{color:#7ab35f;}
 .anno-widget-btn.type-reveal{color:var(--ember);}
 .anno-widget-btn.type-note{color:#c98a28;}
+.search-result.retired{opacity:.72;border-style:dashed}
+.sr-retired{margin-left:6px;padding:0 5px;border:1px solid var(--ember);border-radius:4px;color:var(--ember);font-size:9.5px;letter-spacing:.05em}
 .anno-widget-btn .awb-count{background:var(--panel-2);color:var(--text-dim);border-radius:9px;padding:1px 8px;font-size:10px;}
 
 #annotation-browser{position:fixed;inset:0;background:var(--bg);z-index:86;display:none;flex-direction:column;}
@@ -1905,6 +1907,7 @@ mark.hl-highlight{background:rgba(212,175,55,0.38);color:var(--text);border-radi
     <h2>Search everything <button id="search-modal-close">×</button></h2>
     <div style="padding:14px 22px;border-bottom:1px solid var(--border);">
       <input type="text" id="search-input" placeholder="Search pages, chapters, scenes, documents…" style="width:100%;background:var(--bg-alt);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:10px 12px;font-size:16px;">
+      <label style="display:flex;align-items:center;gap:8px;margin-top:9px;font-size:12.5px;color:var(--text-dim);cursor:pointer"><input type="checkbox" id="search-history"> Include history — retired documents and set-aside scenes, marked</label>
     </div>
     <div class="modal-list" id="search-results"></div>
   </div>
@@ -2397,7 +2400,8 @@ function loadData(){
       }));
 
       documents = documentsRes.data.map(row => ({
-        id: row.id, projectId: row.project_id, title: row.title, type: row.type, content: row.content
+        id: row.id, projectId: row.project_id, title: row.title, type: row.type, content: row.content,
+        status: row.status, retiredOn: row.retired_on
       }));
 
       // select('*') above, so a pre-migration table simply returns fewer keys and every
@@ -3593,6 +3597,13 @@ function snippetAround(text, query, pad){
    unapplied is worse than search being naive. */
 let searchFullText = true, searchRunId = 0;
 
+/* HISTORY (2026-12-10, handoff §58): retired documents (typed Archive, or retired by a ruling)
+   and set-aside scene versions are left out of search unless "Include history" is ticked, and are
+   marked whenever shown. The database does this once 20261210_retired_versions.sql is pasted;
+   this is the guard before that, and a second one after. */
+function isRetiredDoc(d){ return typeof d.status === 'string' ? d.status === 'retired' : d.type === 'Archive'; }
+function searchHistoryOn(){ const b = document.getElementById('search-history'); return !!(b && b.checked); }
+
 function renderSearchHits(hits, q){
   const results = document.getElementById('search-results');
   if(hits.length === 0){
@@ -3600,8 +3611,8 @@ function renderSearchHits(hits, q){
     return;
   }
   results.innerHTML = hits.map((h, i) =>
-    '<div class="search-result" data-hit="' + i + '">' +
-      '<div class="sr-type">' + escapeHtml(h.type) + (h.meta ? ' — ' + escapeHtml(h.meta) : '') + '</div>' +
+    '<div class="search-result' + (h.retired ? ' retired' : '') + '" data-hit="' + i + '">' +
+      '<div class="sr-type">' + escapeHtml(h.type) + (h.meta ? ' — ' + escapeHtml(h.meta) : '') + (h.retired ? ' <span class="sr-retired">RETIRED · history, not canon</span>' : '') + '</div>' +
       '<div class="sr-title">' + escapeHtml(h.title) + '</div>' +
       '<div class="sr-snippet">' + h.snippet + '</div>' +
     '</div>').join('');
@@ -3623,8 +3634,13 @@ function sanitizeHeadline(html){
 
 async function runSearchFullText(q){
   const runId = ++searchRunId;
-  const { data, error } = await window.sbClient.rpc('search_everything',
-    { p_project_id: currentProjectId, p_query: q });
+  const history = searchHistoryOn();
+  let { data, error } = await window.sbClient.rpc('search_everything',
+    { p_project_id: currentProjectId, p_query: q, p_include_history: history });
+  // PGRST202: no such argument -- the database has not had 20261210 yet. Ask the old way.
+  if(error && (error.code === 'PGRST202' || /p_include_history/.test(error.message))){
+    ({ data, error } = await window.sbClient.rpc('search_everything', { p_project_id: currentProjectId, p_query: q }));
+  }
   if(runId !== searchRunId) return;          // a later keystroke already owns the results
   if(error){
     // The function is not on this project yet. Switch engines for the rest of the session
@@ -3633,7 +3649,10 @@ async function runSearchFullText(q){
     runSearch(document.getElementById('search-input').value);
     return;
   }
-  const hits = (data || []).map(r => {
+  const retiredIds = new Set(documents.filter(isRetiredDoc).map(d => d.id));
+  const rows = (data || []).map(r => ({ ...r, retired: r.retired === true || r.status === 'stale' || (r.kind === 'document' && retiredIds.has(r.id)) }))
+    .filter(r => history || !r.retired);
+  const hits = rows.map(r => {
     const openers = {
       page: () => { document.getElementById('notes-board').classList.add('show'); renderPagesStack(); openNoteEditor(r.id); },
       chapter: () => openEditor(r.id),
@@ -3646,7 +3665,8 @@ async function runSearchFullText(q){
       title: (r.title || '').trim() || (r.kind === 'page' ? 'Untitled page' : 'Untitled'),
       meta: r.kind === 'page' ? pageWhen(Date.parse(r.at)) : (ch ? bookName(ch.book) + ' · ' + ch.title : ''),
       snippet: sanitizeHeadline(r.snippet),
-      open: openers[r.kind] || (() => {})
+      open: openers[r.kind] || (() => {}),
+      retired: r.retired
     };
   });
   renderSearchHits(hits, q);
@@ -3674,10 +3694,13 @@ function runSearch(query){
       hits.push({type:'Scene', title:s.title, meta: ch ? `${bookName(ch.book)} · ${ch.title}` : '', snippet: snippetAround(s.summary||s.title, q, 50), open:()=>{ if(ch) openDrawer(ch.id); }});
     }
   });
+  const history = searchHistoryOn();
   documents.forEach(d => {
+    const retired = isRetiredDoc(d);
+    if(retired && !history) return;
     const hay = (d.title||'') + ' ' + (d.content||'');
     if(hay.toLowerCase().includes(q.toLowerCase())){
-      hits.push({type:'Document', title:d.title||'Untitled document', meta:d.type, snippet: snippetAround(d.content||d.title||'', q, 50), open:()=>openDocEditor(d.id)});
+      hits.push({type:'Document', title:d.title||'Untitled document', meta:d.type, snippet: snippetAround(d.content||d.title||'', q, 50), open:()=>openDocEditor(d.id), retired});
     }
   });
   stickyNotes.forEach(n => {
@@ -3749,6 +3772,7 @@ document.getElementById('search-modal').addEventListener('click', e => {
   if(e.target.id === 'search-modal') e.target.classList.remove('show');
 });
 document.getElementById('search-input').addEventListener('input', (e) => runSearch(e.target.value));
+document.getElementById('search-history').addEventListener('change', () => runSearch(document.getElementById('search-input').value));
 
 /* ---------- DRAWER ANNOTATION WIDGETS (front-of-chapter view of Plants/Reveals/Notes) ---------- */
 function sequentialAnnotations(ch, type){
@@ -4634,7 +4658,7 @@ window.addEventListener('message', async (e) => {
   if(e.data.type === 'studio-changed' && e.data.what === 'documents' && currentProjectId){
     const { data } = await window.sbClient.from('documents').select('*').eq('project_id', currentProjectId);
     if(data){
-      documents = data.map(row => ({ id: row.id, projectId: row.project_id, title: row.title, type: row.type, content: row.content }));
+      documents = data.map(row => ({ id: row.id, projectId: row.project_id, title: row.title, type: row.type, content: row.content, status: row.status, retiredOn: row.retired_on }));
       rememberRows('documents', buildDocumentRows(''));
     }
   }
@@ -4731,10 +4755,13 @@ document.getElementById('check-bible-btn').addEventListener('click', async () =>
     alert('Nothing written in this chapter yet.');
     return;
   }
-  const bibleText = documents.map(d => `--- ${d.title} (${d.type}) ---\n${d.content}`).join('\n\n');
+  // Current documents only: a retired one is history, and checking against it is how versions
+  // get mixed (handoff §58).
+  const canonDocs = documents.filter(d => !isRetiredDoc(d));
+  const bibleText = canonDocs.map(d => `--- ${d.title} (${d.type}) ---\n${d.content}`).join('\n\n');
   const estWords = wordCount(content) + wordCount(bibleText) + 200;
   const est = estimateApiCost(estWords, 400);
-  if(!confirm(`This will send this chapter plus all ${documents.length} document(s) in your library to Claude. Estimated cost: ${fmtCost(est)}. Continue?`)) return;
+  if(!confirm(`This will send this chapter plus the ${canonDocs.length} current document(s) in your library to Claude (retired ones are left out). Estimated cost: ${fmtCost(est)}. Continue?`)) return;
 
   const statusEl = document.getElementById('editor-status');
   statusEl.textContent = 'Checking against your documents…';

@@ -24,7 +24,7 @@ import { AGENTS, type AgentName, CITED_SCHEMA } from './agents.ts';
 import { callModel } from './call-model.ts';
 import { findModel } from './models.ts';
 import { handleExtractGraph } from './extract-graph.ts';
-import type { ToolContext } from './library.ts';
+import { isRetiredDoc, matchChunks, type ToolContext } from './library.ts';
 import { runTool, toolSpecs } from './tools.ts';
 
 const EMBEDDING_MODEL = 'voyage-3.5';
@@ -193,17 +193,19 @@ async function handleAsk(req: Request, supabase: Db, userId: string) {
   if (!model) return json({ error: `Unknown model: ${requestedModel}` }, 400);
 
   const queryEmbedding = await embedQuery(question);
-  const { data: matches, error: matchError } = await supabase.rpc('match_content_chunks', {
-    p_project_id: projectId,
-    p_query_embedding: queryEmbedding,
-    p_match_count: config.matchCount,
-  });
-  if (matchError) return json({ error: matchError.message }, 500);
+  // Current material only: retired documents and set-aside scene versions never reach the
+  // passages a question starts from (handoff §58).
+  let matches: Record<string, unknown>[];
+  try {
+    matches = await matchChunks(supabase, projectId, queryEmbedding, config.matchCount);
+  } catch (e) {
+    return json({ error: e instanceof Error ? e.message : String(e) }, 500);
+  }
 
-  const passages = (matches ?? [])
+  const passages = matches
     .map(
-      (m: { source_title: string; source_type: string; content: string }, i: number) =>
-        `[${i + 1}] ${m.source_type === 'chapter' ? 'Chapter' : 'Document'}: ${m.source_title}
+      (m, i: number) =>
+        `[${i + 1}] ${String(m.source_type).replace(/^./, (c) => c.toUpperCase())}: ${m.source_title}
 ${m.content}`,
     )
     // Backticks, not quotes: a single-quoted literal cannot span raw newlines, and this one
@@ -268,13 +270,11 @@ ${question}`
       text: reply.text,
       toolCalls: reply.toolCalls,
       proposals: ctx.proposals,
-      sources: (matches ?? []).map(
-        (m: { source_type: string; source_id: string; source_title: string }) => ({
-          type: m.source_type,
-          id: m.source_id,
-          title: m.source_title,
-        }),
-      ),
+      sources: matches.map((m) => ({
+        type: String(m.source_type),
+        id: String(m.source_id),
+        title: String(m.source_title),
+      })),
       usage: { input_tokens: reply.inputTokens, output_tokens: reply.outputTokens },
     });
   } catch (e) {
@@ -295,7 +295,7 @@ async function buildDigest(supabase: Db, projectId: string): Promise<string> {
       .order('book')
       .order('act')
       .order('order'),
-    supabase.from('documents').select('title, type').eq('project_id', projectId),
+    supabase.from('documents').select('*').eq('project_id', projectId),
   ]);
 
   const lines: string[] = [];
@@ -314,9 +314,12 @@ async function buildDigest(supabase: Db, projectId: string): Promise<string> {
     lines.push(`    - ${ch.title || 'Untitled'}${ch.status ? ` (${ch.status})` : ''}`);
   }
 
-  if (documents && documents.length > 0) {
+  // Current documents only: a retired one is history, and listing it under "Canon documents"
+  // is exactly how versions get mixed (handoff §58).
+  const current = (documents ?? []).filter((d: Record<string, unknown>) => !isRetiredDoc(d));
+  if (current.length > 0) {
     lines.push('\nCanon documents:');
-    for (const doc of documents) lines.push(`  - ${doc.title} [${doc.type}]`);
+    for (const doc of current) lines.push(`  - ${doc.title} [${doc.type}]`);
   }
 
   return lines.join('\n').trim();

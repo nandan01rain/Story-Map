@@ -19,6 +19,7 @@ import {
 import CharacterWheel, { WHEEL_DEFAULTS } from '../components/CharacterWheel';
 import { MarkdownBlock, type MarkdownLook } from '../components/MarkdownBlock';
 import { parseMarkdown, type Block } from '../lib/markdown';
+import { isRetiredDoc } from '../lib/history';
 import type { SignedInStackParamList } from '../navigation/types';
 import { useAuthStore } from '../store/authStore';
 import { documentType, type StoryDocument, useDocumentStore } from '../store/documentStore';
@@ -105,7 +106,7 @@ export default function CharacterScreen({ route, navigation }: Props) {
   }
 
   const bibleChoices = documents.filter(
-    (d) => documentType(d.type) !== 'Archive' && (documentType(d.type) === 'Character Bible' || /Character —/.test(d.title)),
+    (d) => !isRetiredDoc(d) && (documentType(d.type) === 'Character Bible' || /Character —/.test(d.title)),
   );
   const wheelSize = Math.min(width - 36, 420);
   const needsMigration = !board.charactersSupported;

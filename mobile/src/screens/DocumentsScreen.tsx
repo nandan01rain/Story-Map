@@ -5,6 +5,7 @@ import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, StyleSheet, 
 import Icon from '../components/Icon';
 import type { SignedInStackParamList } from '../navigation/types';
 import { useAuthStore } from '../store/authStore';
+import { isRetiredDoc } from '../lib/history';
 import { DOCUMENT_TYPES, DOCUMENT_TYPE_LABELS, type DocumentType, documentType, useDocumentStore } from '../store/documentStore';
 import { FONTS, type ThemeColors, useTheme, withOpacity } from '../theme';
 
@@ -42,8 +43,9 @@ export default function DocumentsScreen({ route, navigation }: Props) {
     return c;
   }, [documents]);
 
-  // The archive is kept but out of the way: never in "All", only behind its own filter.
-  const live = useMemo(() => documents.filter((d) => documentType(d.type) !== 'Archive'), [documents]);
+  // History is kept but out of the way: never in "All". Archive has its own filter; a document a
+  // ruling retired stays under its type, marked (handoff §58).
+  const live = useMemo(() => documents.filter((d) => !isRetiredDoc(d)), [documents]);
   const shown = useMemo(
     () => (filter ? documents.filter((d) => documentType(d.type) === filter) : live),
     [documents, live, filter],
@@ -93,7 +95,10 @@ export default function DocumentsScreen({ route, navigation }: Props) {
               <Text style={styles.rowTitle} numberOfLines={2}>
                 {item.title || 'Untitled document'}
               </Text>
-              <Text style={styles.rowMeta}>{DOCUMENT_TYPE_LABELS[documentType(item.type)]}</Text>
+              <Text style={styles.rowMeta}>
+                {DOCUMENT_TYPE_LABELS[documentType(item.type)]}
+                {isRetiredDoc(item) ? <Text style={styles.retired}>{`  ·  RETIRED${item.retired_on ? ' ' + item.retired_on.slice(0, 10) : ''}`}</Text> : null}
+              </Text>
             </Pressable>
             <Pressable
               style={styles.editBtn}
@@ -145,6 +150,7 @@ function makeStyles(colors: ThemeColors) {
     },
     rowMain: { flex: 1, paddingVertical: 11, paddingLeft: 13, paddingRight: 6 },
     rowTitle: { color: colors.text, fontFamily: FONTS.body, fontSize: 14.5, lineHeight: 19 },
+    retired: { color: colors.error, fontFamily: FONTS.mono, fontSize: 10, letterSpacing: 0.5 },
     rowMeta: { color: colors.textFaint, fontFamily: FONTS.mono, fontSize: 10.5, marginTop: 3, textTransform: 'uppercase', letterSpacing: 0.4 },
     editBtn: { paddingHorizontal: 14, paddingVertical: 14, borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.borderDim },
     empty: { color: colors.textFaint, fontSize: 13, textAlign: 'center', marginTop: 40, lineHeight: 20 },

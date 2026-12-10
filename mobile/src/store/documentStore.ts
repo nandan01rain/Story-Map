@@ -21,6 +21,9 @@ export type StoryDocument = {
   content?: string;
   created_at?: string;
   updated_at: string;
+  /** current | retired (20261210). Absent on a database without it: there, Archive means retired. */
+  status?: string | null;
+  retired_on?: string | null;
 };
 
 // ONE set of labels for both apps (2026-10-11). Mobile used to write its own keys -- bible,
@@ -64,6 +67,8 @@ export function documentType(stored: string | null | undefined): DocumentType {
 }
 
 const LIST_COLUMNS = 'id, project_id, user_id, title, type, created_at, updated_at';
+// status/retired_on come with 20261210_retired_versions.sql; asked for, and dropped if absent.
+const HISTORY_COLUMNS = `${LIST_COLUMNS}, status, retired_on`;
 
 type DocumentState = {
   documents: StoryDocument[];
@@ -89,18 +94,17 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
   fetchDocuments: async (projectId) => {
     set({ loading: true, error: null });
-    const { data, error } = await supabase
-      .from('documents')
-      .select(LIST_COLUMNS)
-      .eq('project_id', projectId)
-      // created_at, not updated_at: the library keeps the order documents arrived in (the
-      // reference set was loaded in its manifest order), and editing one no longer moves it.
-      .order('created_at', { ascending: false });
+    // created_at, not updated_at: the library keeps the order documents arrived in (the
+    // reference set was loaded in its manifest order), and editing one no longer moves it.
+    const list = (columns: string) =>
+      supabase.from('documents').select(columns).eq('project_id', projectId).order('created_at', { ascending: false });
+    let { data, error } = await list(HISTORY_COLUMNS);
+    if (error?.code === '42703') ({ data, error } = await list(LIST_COLUMNS));
     if (error) {
       set({ loading: false, error: error.message });
       return;
     }
-    set({ loading: false, documents: data ?? [] });
+    set({ loading: false, documents: (data ?? []) as unknown as StoryDocument[] });
   },
 
   createDocument: async (projectId, userId, title, type, content) => {

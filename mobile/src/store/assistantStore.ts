@@ -103,10 +103,12 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
       read(supabase.from('storyboard_events').select('id, book, title, summary').eq('project_id', projectId)),
       read(supabase.from('storyboard_cast').select('*').eq('project_id', projectId)),
     ]);
+    // A sketch's newest LIVE version only. One with every version set aside has no current text
+    // and indexes as empty, which clears whatever it had in the index (handoff §58).
     const liveText = (id: string) =>
       versions
-        .filter((v) => v.treatment_id === id)
-        .sort((a, b) => (a.status === 'live' ? -1 : 1) - (b.status === 'live' ? -1 : 1) || String(b.created_at).localeCompare(String(a.created_at)))[0]?.content ?? '';
+        .filter((v) => v.treatment_id === id && v.status === 'live')
+        .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0]?.content ?? '';
     type Source = { type: SourceType; id: string; title: string | null; content: string | null };
     const sources: Source[] = ([
       ...chapters.map((c) => ({ type: 'chapter' as const, ...c })),
