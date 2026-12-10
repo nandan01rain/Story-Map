@@ -31,6 +31,7 @@ export default function CharactersScreen({ route, navigation }: Props) {
   const board = useStoryboardStore();
   const { documents, fetchDocuments } = useDocumentStore();
   const [busy, setBusy] = useState(false);
+  const [showAside, setShowAside] = useState(false);
 
   useEffect(() => {
     navigation.setOptions({ title: 'Characters' });
@@ -61,7 +62,13 @@ export default function CharactersScreen({ route, navigation }: Props) {
     setBusy(true);
     let added = 0;
     let linked = 0;
+    let aside = 0;
     for (const b of bibles) {
+      // A character set aside is still theirs: never gathered again as a duplicate.
+      if (useStoryboardStore.getState().castAside.some((c) => c.name.trim().toLowerCase() === b.name.toLowerCase())) {
+        aside += 1;
+        continue;
+      }
       const existing = useStoryboardStore.getState().cast.find((c) => c.name.trim().toLowerCase() === b.name.toLowerCase());
       if (existing) {
         if (!existing.document_id) {
@@ -77,7 +84,8 @@ export default function CharactersScreen({ route, navigation }: Props) {
       }
     }
     setBusy(false);
-    Alert.alert('Gathered', added + linked === 0 ? 'Every character bible already has its character.' : `${added} added, ${linked} linked to their bible.`);
+    const asideNote = aside ? ` ${aside} set aside ${aside === 1 ? 'is' : 'are'} left there — restore ${aside === 1 ? 'it' : 'them'} below.` : '';
+    Alert.alert('Gathered', (added + linked === 0 ? 'Every character bible already has its character.' : `${added} added, ${linked} linked to their bible.`) + asideNote);
   }
 
   async function addOne() {
@@ -120,6 +128,37 @@ export default function CharactersScreen({ route, navigation }: Props) {
           ) : (
             <Text style={styles.empty}>No characters yet. Gather them from your character bibles, or add one with +.</Text>
           )
+        }
+        ListFooterComponent={
+          board.castAside.length + board.fieldsAside.length > 0 ? (
+            <View style={styles.aside}>
+              <Pressable onPress={() => setShowAside(!showAside)} hitSlop={6}>
+                <Text style={styles.asideHead}>Set aside — {board.castAside.length + board.fieldsAside.length} {showAside ? '▾' : '▸'}</Text>
+              </Pressable>
+              {showAside && (
+                <>
+                  <Text style={styles.asideNote}>Kept as they were, with everything written in them. Restore puts them back.</Text>
+                  {board.castAside.map((c) => (
+                    <View key={c.id} style={styles.asideRow}>
+                      <CharacterPicture member={c} size={34} />
+                      <Text style={styles.asideName} numberOfLines={1}>{c.name || 'Unnamed'}</Text>
+                      <Pressable onPress={async () => { const r = await board.restoreCast(c.id); if (r.error) Alert.alert('Not restored', r.error); }} hitSlop={8}>
+                        <Text style={styles.restore}>Restore</Text>
+                      </Pressable>
+                    </View>
+                  ))}
+                  {board.fieldsAside.map((f) => (
+                    <View key={f.id} style={styles.asideRow}>
+                      <Text style={styles.asideName} numberOfLines={1}>Segment: {f.name}</Text>
+                      <Pressable onPress={async () => { const r = await board.restoreCharacterField(f.id); if (r.error) Alert.alert('Not restored', r.error); }} hitSlop={8}>
+                        <Text style={styles.restore}>Restore</Text>
+                      </Pressable>
+                    </View>
+                  ))}
+                </>
+              )}
+            </View>
+          ) : null
         }
         renderItem={({ item }) => (
           <Pressable style={styles.row} onPress={() => navigation.navigate('Character', { projectId, characterId: item.id })}>
@@ -170,6 +209,12 @@ function makeStyles(colors: ThemeColors) {
     rowName: { color: colors.text, fontFamily: FONTS.handBold, fontSize: 25, lineHeight: 29, paddingRight: 4 },
     rowMeta: { color: colors.textFaint, fontFamily: FONTS.handBody, fontSize: 14, paddingRight: 4 },
     swatch: { width: 16, height: 16, borderRadius: 3 },
+    aside: { marginTop: 22, gap: 8 },
+    asideHead: { color: colors.gold, fontFamily: FONTS.heading, fontSize: 13 },
+    asideNote: { color: colors.textFaint, fontSize: 12.5 },
+    asideRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4, opacity: 0.85 },
+    asideName: { flex: 1, color: colors.textDim, fontFamily: FONTS.body, fontSize: 15 },
+    restore: { color: colors.gold, fontFamily: FONTS.bodySemiBold, fontSize: 13.5 },
     newBtn: {
       position: 'absolute',
       right: 24,

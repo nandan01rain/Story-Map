@@ -338,6 +338,10 @@ svg.strings{position:absolute;top:0;left:0;pointer-events:none;z-index:40}
 .rl-edit{margin-top:0}
 .rl-old{border-left:2px solid var(--border-dim);padding-left:10px;margin:4px 0}
 .rl-oldtext{font-family:var(--serif);font-size:14.5px;line-height:1.45;color:var(--dim)}
+.aside-list{border:1px dashed var(--border);border-radius:10px;padding:8px 12px;font-size:14px}
+.aside-list summary{cursor:pointer;font-family:var(--heading);color:var(--gold);font-size:13px}
+.aside-row{display:flex;gap:12px;align-items:center;padding:4px 0;color:var(--dim)}
+.aside-row span{flex:1}
 .dr{padding:16px 22px;max-width:860px;margin:0 auto}
 .dr-top{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:12px}
 .dr-top input{flex:1 1 220px;font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:6px 9px}
@@ -611,8 +615,9 @@ function pickFile(accept, multiple = false){
 }
 
 /* ====================================================================== shared data */
-const S = { events: [], threads: [], links: [], cast: [], fields: [], chapters: [], docs: [], treatments: [], versions: [] };
-const wall = { ok: true, chars: true };
+const S = { events: [], threads: [], links: [], cast: [], fields: [], chapters: [], docs: [], treatments: [], versions: [], castAside: [], fieldsAside: [] };
+// aside: 20261211b has run, so characters and segments can be set aside (never deleted).
+const wall = { ok: true, chars: true, aside: true };
 
 async function loadBoard(){
   const [e, t, l, c, f, ch] = await Promise.all([
@@ -624,12 +629,16 @@ async function loadBoard(){
     sb.from('chapters').select('id, book, act, order, title').eq('project_id', projectId),
   ]);
   if (e.error) throw e.error;
+  const probe = await sb.from('storyboard_cast').select('set_aside_at').limit(0);
+  wall.aside = !probe.error;
   S.events = (e.data || []).map((x) => ({ ...x, position: Number(x.position) })).sort(byPos);
   S.threads = (t.data || []).sort(byPos);
   S.links = l.data || [];
   wall.ok = !c.error; wall.chars = !c.error && !!(c.data || []).every((x) => 'fields' in x) && !f.error;
-  S.cast = (c.data || []).sort(byPos);
-  S.fields = (f.data || []).sort(byPos);
+  // Set aside (handoff §62): out of the list, the wheel and the wall's colours; kept and restorable.
+  const allCast = (c.data || []).sort(byPos), allFields = (f.data || []).sort(byPos);
+  S.cast = allCast.filter((x) => !x.set_aside_at); S.castAside = allCast.filter((x) => x.set_aside_at);
+  S.fields = allFields.filter((x) => !x.set_aside_at); S.fieldsAside = allFields.filter((x) => x.set_aside_at);
   S.chapters = (ch.data || []).sort((a, b) => a.book - b.book || a.act - b.act || a.order - b.order);
 }
 async function loadDocs(){
@@ -1382,9 +1391,23 @@ async function renderCharacters(opts = {}){
   view.innerHTML = `<div class="cgrid">
     <div style="grid-column:1/-1;display:flex;gap:10px;align-items:center"><span class="hand" style="font-size:34px;color:var(--gold);flex:1">Characters</span>
       ${bibles.length ? `<button class="btn gold" id="ch-gather">Gather from character bibles (${bibles.length})</button>` : ''}<button class="btn solid" id="ch-new">+ Character</button></div>
+    ${S.castAside.length + S.fieldsAside.length ? `<details class="aside-list" style="grid-column:1/-1"><summary>Set aside — ${S.castAside.length + S.fieldsAside.length}</summary>
+      <p class="status">Kept as they were, with everything written in them. Restore puts them back.</p>
+      ${S.castAside.map((c) => `<div class="aside-row"><span>${esc(c.name || 'Unnamed')}</span><a href="#" data-restore-cast="${c.id}">Restore</a></div>`).join('')}
+      ${S.fieldsAside.map((f) => `<div class="aside-row"><span>Segment: ${esc(f.name)}</span><a href="#" data-restore-field="${f.id}">Restore</a></div>`).join('')}
+    </details>` : ''}
     ${S.cast.map((c, i) => `<div class="ccell" data-id="${c.id}"><div class="ph" style="background:${c.color}">${urls[i] ? `<img src="${esc(urls[i])}" alt="">` : esc((c.name || '?')[0].toUpperCase())}</div><div class="nm">${esc(c.name || 'Unnamed')}</div><div class="mt">${esc(c.description || S.docs.find((d) => d.id === c.document_id)?.title || 'No bible linked')}</div></div>`).join('')}
   </div>`;
-  view.querySelector('.cgrid').onclick = (e) => { const c = e.target.closest('.ccell'); if (c) renderCharacter(c.dataset.id); };
+  view.querySelector('.cgrid').onclick = async (e) => {
+    const rc = e.target.closest('[data-restore-cast]'), rf = e.target.closest('[data-restore-field]');
+    if (rc || rf) {
+      e.preventDefault();
+      const { error } = await sb.from(rc ? 'storyboard_cast' : 'character_fields').update({ set_aside_at: null }).eq('id', (rc || rf).dataset[rc ? 'restoreCast' : 'restoreField']);
+      if (error) return alert(error.message);
+      await loadBoard(); return renderCharacters();
+    }
+    const c = e.target.closest('.ccell'); if (c) renderCharacter(c.dataset.id);
+  };
   $('#ch-new').onclick = async () => {
     const used = new Set(S.cast.map((c) => c.color));
     const row = { id: uuid(), user_id: userId, project_id: projectId, name: 'New character', color: CAST_COLORS.find((c) => !used.has(c)) || CAST_COLORS[0], position: positionBetween(S.cast.length ? Number(S.cast[S.cast.length - 1].position) : null, null) };
@@ -1394,16 +1417,18 @@ async function renderCharacters(opts = {}){
   const g = $('#ch-gather');
   if (g) g.onclick = async () => {
     if (!wall.chars) return alert('Paste supabase/migrations/20261011c_characters.sql into the Supabase SQL editor once first.');
-    let added = 0, linked = 0;
+    let added = 0, linked = 0, aside = 0;
     for (const { d, m } of bibles) {
       const name = m[1].trim();
+      // A character set aside is still theirs: never gathered again as a duplicate.
+      if (S.castAside.some((c) => c.name.trim().toLowerCase() === name.toLowerCase())) { aside++; continue; }
       const ex = S.cast.find((c) => c.name.trim().toLowerCase() === name.toLowerCase());
       if (ex) { if (!ex.document_id) { await sb.from('storyboard_cast').update({ document_id: d.id }).eq('id', ex.id); ex.document_id = d.id; linked++; } continue; }
       const used = new Set(S.cast.map((c) => c.color));
       const row = { id: uuid(), user_id: userId, project_id: projectId, name, color: CAST_COLORS.find((c) => !used.has(c)) || CAST_COLORS[0], position: positionBetween(S.cast.length ? Number(S.cast[S.cast.length - 1].position) : null, null), document_id: d.id };
       const { error } = await sb.from('storyboard_cast').insert(row); if (!error) { S.cast.push(row); added++; }
     }
-    alert(added + linked ? `${added} added, ${linked} linked to their bible.` : 'Every character bible already has its character.');
+    alert((added + linked ? `${added} added, ${linked} linked to their bible.` : 'Every character bible already has its character.') + (aside ? ` ${aside} set aside ${aside === 1 ? 'is' : 'are'} left there — restore from "Set aside".` : ''));
     renderCharacters();
   };
 }
@@ -1430,7 +1455,7 @@ async function renderCharacter(id){
     <aside class="infobox">
       <div class="ih" style="background:${c.color}">${esc(c.name || 'Unnamed')}</div>
       <div class="foot"><b style="font-size:13px">Colour on the storyboard</b><div class="swatches" style="margin-top:8px">${CAST_COLORS.map((x) => `<button data-c="${x}" class="${x === c.color ? 'on' : ''}" style="background:${x};width:22px;height:22px"></button>`).join('')}</div></div>
-      <div class="foot"><a href="#" id="ch-card">Show their card</a> · <a href="#" id="ch-del" style="color:var(--danger)">Remove</a></div>
+      <div class="foot"><a href="#" id="ch-card">Show their card</a> · <a href="#" id="ch-del">Set this character aside</a></div>
     </aside>
   </div>`;
   const save = async (patch) => {
@@ -1450,7 +1475,7 @@ async function renderCharacter(id){
     const f = S.fields.find((x) => x.id === b.dataset.w); if (!f) return;
     const el = openOverlay(`<div class="sheet"><h3>${esc(f.name.toUpperCase())}</h3>
       <textarea id="cw-text" rows="7" style="width:100%;font-family:var(--hand-body);font-size:19px" placeholder="${esc(c.name || 'Their')} — ${esc(f.name)}">${esc((c.fields || {})[f.id] || '')}</textarea>
-      <div class="row"><a href="#" data-a="rename">Rename segment</a><a href="#" data-a="remove" style="color:var(--danger);margin-left:14px">Remove segment</a><span style="flex:1"></span><button class="btn solid" data-a="done">Done</button></div></div>`);
+      <div class="row"><a href="#" data-a="rename">Rename segment</a><a href="#" data-a="remove" style="margin-left:14px">Set segment aside</a><span style="flex:1"></span><button class="btn solid" data-a="done">Done</button></div></div>`);
     const ta = el.querySelector('#cw-text'); ta.focus();
     el.onclick = async (ev) => {
       const a = ev.target.closest('[data-a]'); if (!a) return; ev.preventDefault();
@@ -1465,9 +1490,10 @@ async function renderCharacter(id){
         el.querySelector('h3').textContent = f.name.toUpperCase();
       }
       if (a.dataset.a === 'remove') {
-        if (!confirm(`Remove "${f.name}" from every character, with what is written in it?`)) return;
-        await sb.from('character_fields').delete().eq('id', f.id); S.fields = S.fields.filter((x) => x !== f);
-        closeOverlay(); renderCharacter(id);
+        if (!wall.aside) return alert('Set aside needs supabase/migrations/20261211b_set_aside_characters.sql pasted into the Supabase SQL editor once. Nothing has been removed.');
+        if (!confirm(`Set "${f.name}" aside?\n\nIt leaves every character's wheel. What each character wrote in it is kept, and comes back if you restore it from Characters → Set aside.`)) return;
+        const { error } = await sb.from('character_fields').update({ set_aside_at: new Date().toISOString() }).eq('id', f.id); if (error) return alert(error.message);
+        await loadBoard(); closeOverlay(); renderCharacter(id);
       }
     };
   };
@@ -1492,8 +1518,11 @@ async function renderCharacter(id){
   view.querySelector('.infobox .swatches').onclick = async (e) => { const b = e.target.closest('button'); if (b) { await save({ color: b.dataset.c }); renderCharacter(id); } };
   $('#ch-card').onclick = (e) => { e.preventDefault(); showFlashcard(c); };
   $('#ch-del').onclick = async (e) => {
-    e.preventDefault(); if (!confirm(`Remove ${c.name}? Their notes go back to plain yellow; their bible is untouched.`)) return;
-    await sb.from('storyboard_cast').delete().eq('id', c.id); S.cast = S.cast.filter((x) => x !== c); renderCharacters();
+    e.preventDefault();
+    if (!wall.aside) return alert('Set aside needs supabase/migrations/20261211b_set_aside_characters.sql pasted into the Supabase SQL editor once. Nothing has been removed.');
+    if (!confirm(`Set ${c.name || 'this character'} aside?\n\nThey leave the character list, and their notes on the storyboard show plain until they are back. Nothing about them is lost: their picture, wheel and bible link are kept, and they can be restored from Characters → Set aside.`)) return;
+    const { error } = await sb.from('storyboard_cast').update({ set_aside_at: new Date().toISOString() }).eq('id', c.id); if (error) return alert(error.message);
+    await loadBoard(); renderCharacters();
   };
   // Pictures from this computer, to the same private bucket the phone uses.
   async function pickPicture(){

@@ -1,3 +1,4 @@
+import { ownRows, unsentRows } from '../lib/projectScope';
 import { create } from 'zustand';
 
 import { isOffline, readCache, writeCache } from '../lib/offlineCache';
@@ -111,7 +112,7 @@ const UNDEFINED_COLUMN = '42703';
  * server had not returned -- including the previous project's, which then showed in this one and
  * were saved into this one's cache, where every later load found them again (handoff §61).
  */
-const own = (list: Chapter[], projectId: string) => list.filter((c) => c.project_id === projectId);
+const own = (list: Chapter[], projectId: string) => ownRows(list, projectId);
 
 const CHAPTER_COLUMNS = 'id, project_id, book, act, "order", title, status, content, notes, annotations, versions';
 
@@ -186,7 +187,7 @@ export const useChapterStore = create<ChapterState>((set, get) => ({
     const merged = rows.map((r) => local.get(r.id) ?? r);
     // Kept only if it is THIS project's: the server lists this project alone, so another
     // project's chapter is always "missing" from it and is not unsent.
-    const unsent = own(get().chapters, projectId).filter((c) => !seen.has(c.id));
+    const unsent = unsentRows(get().chapters, seen, projectId);
     const chapters = [...merged, ...unsent];
     set({ loading: false, chapters });
     writeCache('chapters:' + projectId, chapters);

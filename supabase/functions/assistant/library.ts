@@ -300,10 +300,21 @@ export async function readStoryboard(ctx: ToolContext, input: Row) {
 }
 
 export async function readCharacter(ctx: ToolContext, input: Row) {
-  const [cast, fields, docs] = await Promise.all([
+  const [allCast, allFields, docs] = await Promise.all([
     rows(ctx, 'storyboard_cast', '*'), rows(ctx, 'character_fields', '*').catch(() => [] as Row[]),
     rows(ctx, 'documents', 'id, title'),
   ]);
+  // Characters and segments the writer set aside are out of use (20261211b, handoff §62).
+  const cast = allCast.filter((c) => !c.set_aside_at);
+  const fields = allFields.filter((f) => !f.set_aside_at);
+  if (str(input.character).trim()) {
+    const aside = allCast.filter((c) => c.set_aside_at);
+    let hit: Row | null = null;
+    try { hit = resolve(aside, input.character, (r) => str(r.name), 'character'); } catch { /* not set aside either */ }
+    if (hit && !cast.some((c) => str(c.name).toLowerCase() === str(hit!.name).toLowerCase())) {
+      return `${hit.name} is set aside (since ${str(hit.set_aside_at).slice(0, 10)}): out of use, kept, restorable by the writer. Do not treat them as current.`;
+    }
+  }
   if (!str(input.character).trim()) {
     return cast.map((c) => `- ${c.id}  ${c.name}${c.description ? ` — ${c.description}` : ''}`).join('\n') || 'No characters yet.';
   }

@@ -140,14 +140,14 @@ export default function CharacterScreen({ route, navigation }: Props) {
   function removeWedge() {
     const w = wedge;
     if (!w) return;
-    Alert.alert(`Remove "${w.field.name}"?`, 'The segment goes from every character, with what is written in it.', [
+    Alert.alert(`Set "${w.field.name}" aside?`, "It leaves every character's wheel. What each character wrote in it is kept, and comes back if you restore it from Characters → Set aside.", [
       { text: 'Cancel', style: 'cancel' },
       {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: () => {
+        text: 'Set aside',
+        onPress: async () => {
           setWedge(null);
-          void board.removeCharacterField(w.field.id);
+          const { error } = await board.setAsideCharacterField(w.field.id);
+          if (error) Alert.alert('Not set aside', error);
         },
       },
     ]);
@@ -172,14 +172,13 @@ export default function CharacterScreen({ route, navigation }: Props) {
   }
 
   function remove() {
-    Alert.alert(`Remove ${member!.name || 'this character'}?`, 'Their notes stay on the storyboard and go back to plain yellow. Their bible is not touched.', [
+    Alert.alert(`Set ${member!.name || 'this character'} aside?`, 'They leave the character list, and their notes on the storyboard show plain until they are back. Nothing about them is lost: their picture, wheel and bible link are kept, and they can be restored from Characters → Set aside.', [
       { text: 'Cancel', style: 'cancel' },
       {
-        text: 'Remove',
-        style: 'destructive',
+        text: 'Set aside',
         onPress: async () => {
-          const { error } = await board.removeCast(member!.id);
-          if (error) Alert.alert('Not removed', error);
+          const { error } = await board.setAsideCast(member!.id);
+          if (error) Alert.alert('Not set aside', error);
           else navigation.goBack();
         },
       },
@@ -332,7 +331,7 @@ export default function CharacterScreen({ route, navigation }: Props) {
         )}
 
         <Pressable onPress={remove} style={{ marginTop: 34 }} hitSlop={8}>
-          <Text style={styles.danger}>Remove character</Text>
+          <Text style={styles.small}>Set this character aside</Text>
         </Pressable>
       </ScrollView>
 
@@ -364,7 +363,7 @@ export default function CharacterScreen({ route, navigation }: Props) {
             <View style={styles.sheetRow}>
               {wedge?.renaming ? (
                 <Pressable onPress={removeWedge} hitSlop={8}>
-                  <Text style={styles.dangerSmall}>Remove segment</Text>
+                  <Text style={styles.small}>Set segment aside</Text>
                 </Pressable>
               ) : (
                 <Pressable onPress={() => wedge && setWedge({ ...wedge, renaming: true })} hitSlop={8}>

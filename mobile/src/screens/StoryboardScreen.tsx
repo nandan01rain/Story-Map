@@ -65,7 +65,7 @@ export default function StoryboardScreen({ route, navigation }: Props) {
   const {
     events, threads, links, cast, loading, supported, wallSupported, charactersSupported, error, fetch,
     addEvent, updateEvent, removeEvent, addThread, updateThread, removeThread, toggleLink,
-    addCast, updateCast, removeCast,
+    addCast, updateCast, setAsideCast,
   } = useStoryboardStore();
   const trashStoryEvent = useTrashStore((s) => s.trashStoryEvent);
   const insets = useSafeAreaInsets();
@@ -624,15 +624,14 @@ export default function StoryboardScreen({ route, navigation }: Props) {
             setCastSheet(null);
           }}
           onDelete={(c) => {
-            Alert.alert(`Remove "${c.name || 'this character'}"?`, 'Their notes stay on the wall and go back to plain yellow.', [
+            Alert.alert(`Set "${c.name || 'this character'}" aside?`, 'Their notes stay on the wall and show plain until they are back. Nothing about them is lost; restore them from Characters → Set aside.', [
               { text: 'Cancel', style: 'cancel' },
               {
-                text: 'Remove',
-                style: 'destructive',
+                text: 'Set aside',
                 onPress: async () => {
                   setCastSheet(null);
-                  const res = await removeCast((c as StoryCast).id);
-                  if (res.error) Alert.alert('Not removed', res.error);
+                  const res = await setAsideCast((c as StoryCast).id);
+                  if (res.error) Alert.alert('Not set aside', res.error);
                 },
               },
             ]);

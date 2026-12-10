@@ -122,8 +122,10 @@ export async function proposeSceneChapterLink(ctx: ToolContext, input: Row) {
 export async function proposeCharacterFields(ctx: ToolContext, input: Row) {
   const { data: cast, error } = await ctx.supabase.from('storyboard_cast').select('*').eq('project_id', ctx.projectId);
   if (error) throw new Error(error.message);
-  const c = resolve((cast ?? []) as Row[], input.character, (r) => str(r.name), 'character');
-  const { data: fields } = await ctx.supabase.from('character_fields').select('id, name').eq('project_id', ctx.projectId);
+  // Only characters and segments in use: one set aside is not written to (20261211b).
+  const c = resolve(((cast ?? []) as Row[]).filter((r) => !r.set_aside_at), input.character, (r) => str(r.name), 'character');
+  const { data: allFields } = await ctx.supabase.from('character_fields').select('*').eq('project_id', ctx.projectId);
+  const fields = ((allFields ?? []) as Row[]).filter((f) => !f.set_aside_at);
   const given = (input.fields && typeof input.fields === 'object' ? input.fields : {}) as Record<string, unknown>;
   const values: Record<string, string> = {};
   for (const [k, v] of Object.entries(given)) if (str(v).trim()) values[k.trim()] = str(v).trim();

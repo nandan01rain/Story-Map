@@ -6324,7 +6324,58 @@ in PGlite) lists:
 If rows did move, putting them back is a database write: a migration, after the writer confirms
 which rows are which. Never guessed.
 
-**Found while here, not changed:** removing a character-wheel segment (`removeCharacterField`)
-and removing a character (`removeCast`) are hard deletes, against the nothing-is-deleted rule. A
-removed segment's words stay in each character's `fields` jsonb but are no longer shown. Left for
-the writer to decide.
+**Found while here:** removing a wheel segment or a character was a hard delete. The writer chose
+"set aside" instead — §62.
+
+**Proof that the cleanup cannot drop a chapter or page that belongs to the project** (asked by the
+writer): the two rules the stores run are in `mobile/src/lib/projectScope.ts` (`ownRows`,
+`unsentRows`), and `scripts/test-project-scope.ts` replays the store's fetch sequence over them —
+written offline in Saga-01, switch to another project offline, back, online but unsent, sent; plus a
+phone still carrying the old leak in memory or in the cache. 14/14. The outbox, which is what sends
+a row, is never filtered, so a pending insert reaches the server whatever the screen shows.
+`node scripts/test-project-scope.ts`.
+
+## 62. CHARACTERS AND WHEEL SEGMENTS ARE SET ASIDE, NOT DELETED (2026-12-11, both apps)
+
+Asked for by the writer after §61 found both were hard deletes. Removing a character, or a segment
+of the character wheel, now **sets it aside**: hidden from the list, the wheel and the storyboard's
+colours; kept with everything written in it; in the backup; restorable.
+
+**Database — `20261211b_set_aside_characters.sql` (unrun):** `set_aside_at timestamptz` on
+`storyboard_cast` and `character_fields`, and each table's single `for all` policy split into read,
+add and change, with **no delete policy** — so a delete from code that has not updated removes
+nothing. A whole project's deletion still cascades (foreign keys are not subject to RLS). Proof:
+`supabase/tests/set_aside_characters.mjs`, 10/10.
+
+**Phone:** `storyboardStore` asks for the set-aside ids separately (a 42703 there means the
+migration has not run: `setAsideSupported = false`, and setting aside refuses with the paste
+message, **removing nothing**). `cast`/`characterFields` hold what is in use;
+`castAside`/`fieldsAside` the rest. `setAsideCast`, `restoreCast`, `setAsideCharacterField`,
+`restoreCharacterField` replace the two deletes. A set-aside character's notes keep their `cast_id`
+— they show plain while the character is aside and take the colour back on restore (the old delete
+nulled it, which lost the link for good). Characters gains a folded **Set aside — N** list with
+Restore. *Gather from character bibles* skips a name that is set aside rather than creating it twice,
+and says so.
+
+**The warnings, corrected.** The segment's used to say it "goes from every character, with what is
+written in it" — false even before this change (the words stayed in each character's `fields`). Now:
+it leaves every wheel, what was written is kept and comes back on restore. The character's says
+their notes show plain until they are back, and nothing about them is lost. Neither is styled as
+destructive any more.
+
+**Studio:** the same — *Set this character aside*, *Set segment aside*, the Set aside list with
+Restore, gather skipping set-aside names. Checked in the harness: a character set aside and restored;
+a segment written in, set aside, listed, restored, its words back. No console errors.
+
+**Assistants:** `read_character` lists and reads only characters and segments in use; asked by name
+for a set-aside character it says they are set aside, since when, and not to treat them as current.
+`propose_character_fields` will not target one, and a set-aside segment's name counts as new.
+
+**Restore:** a backup from a database with a column the target lacks (e.g. `set_aside_at` before
+20261211b) used to skip that whole table. `restore.ts` now drops such a column and retries **only
+when no row holds a value in it**; a set-aside character restored into a database without the column
+is still reported as skipped, not silently brought back as in use.
+
+**Limits.** `sweep_ruling` still sweeps every character, set aside or not (it reads documents, not
+the cast). The storyboard's chips for who is in a scene drop a set-aside character while they are
+aside, and show them again on restore.

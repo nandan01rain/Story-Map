@@ -10,6 +10,7 @@ node stage1_retired_versions.mjs
 npx deno@2.9.6 run --allow-read --allow-env --allow-net stage1_guard.ts
 node stage2_rulings.mjs
 node stage3_decisions.mjs
+node set_aside_characters.mjs
 npx deno@2.9.6 run --allow-read --allow-env --allow-net stage3_tool.ts
 ```
 
@@ -37,3 +38,7 @@ npx deno@2.9.6 run --allow-read --allow-env --allow-net stage3_tool.ts
 
 The tables that predate the migrations (projects, chapters, scenes, documents, sticky_notes)
 are recreated by hand at the top of each test, with only the columns the migrations touch.
+- `set_aside_characters.mjs` replays the chain through `20261011c_characters.sql`, runs
+  `20261211b_set_aside_characters.sql` twice, and checks that characters and wheel segments can be set
+  aside and restored with their words kept, that a delete is refused (the row stays), that another
+  account can neither see nor change them, and that deleting a project still removes them (§62).

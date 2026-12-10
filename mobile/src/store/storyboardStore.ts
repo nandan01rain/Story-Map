@@ -47,10 +47,12 @@ export type StoryCast = {
   document_id?: string | null;
   /** Infobox values, keyed by CharacterField id. */
   fields?: Record<string, string>;
+  /** When they were set aside (20261211b); null or absent means in use. Never deleted. */
+  set_aside_at?: string | null;
 };
 
 /** One infobox row, defined for the whole project and shown on every character. */
-export type CharacterField = { id: string; project_id: string; name: string; position: number };
+export type CharacterField = { id: string; project_id: string; name: string; position: number; set_aside_at?: string | null };
 
 /** Sticky-note colours: pale, so handwriting stays readable on every one. */
 export const CAST_COLORS = [
@@ -109,6 +111,14 @@ type StoryboardState = {
   cast: StoryCast[];
   /** The infobox rows every character shows (20261011c). */
   characterFields: CharacterField[];
+  /**
+   * Set aside, not deleted (20261211b, handoff §62): hidden from the list, the wheel and the wall,
+   * kept with everything written in them, and restorable from Characters → Set aside.
+   */
+  castAside: StoryCast[];
+  fieldsAside: CharacterField[];
+  /** False until 20261211b has run: nothing can be set aside, so nothing is removed at all. */
+  setAsideSupported: boolean;
   loading: boolean;
   supported: boolean;
   /**
@@ -142,14 +152,18 @@ type StoryboardState = {
   updateCast: (id: string, patch: Partial<Pick<StoryCast, 'name' | 'color' | 'description' | 'image_path' | 'document_id' | 'fields'>>) => Promise<Result>;
   addCharacterField: (p: { projectId: string; userId: string; name: string }) => Promise<Result>;
   renameCharacterField: (id: string, name: string) => Promise<Result>;
-  removeCharacterField: (id: string) => Promise<Result>;
+  /** Takes a segment off every character's wheel; what is written in it is kept. */
+  setAsideCharacterField: (id: string) => Promise<Result>;
+  restoreCharacterField: (id: string) => Promise<Result>;
   /** One character's value for one infobox row. */
   setFieldValue: (castId: string, fieldId: string, value: string) => Promise<Result>;
   /** A viewable link for a character's picture, signing (and caching) it when needed. */
   imageUrl: (path: string | null | undefined) => Promise<string | null>;
   /** Upload a picked picture for a character and point the character at it. */
   setCastImage: (p: { userId: string; castId: string; uri: string; mimeType: string; ext: string }) => Promise<Result>;
-  removeCast: (id: string) => Promise<Result>;
+  /** Takes a character out of the list and off the wall's colours; nothing about them is lost. */
+  setAsideCast: (id: string) => Promise<Result>;
+  restoreCast: (id: string) => Promise<Result>;
   removeEvent: (id: string) => Promise<Result>;
   addThread: (p: { projectId: string; userId: string; book: number; name: string }) => Promise<{ thread: StoryThread | null; error: string | null }>;
   updateThread: (id: string, patch: Partial<Pick<StoryThread, 'name' | 'color'>>) => Promise<Result>;
@@ -167,6 +181,9 @@ export const useStoryboardStore = create<StoryboardState>((set, get) => ({
   links: [],
   cast: [],
   characterFields: [],
+  castAside: [],
+  fieldsAside: [],
+  setAsideSupported: true,
   loading: false,
   supported: true,
   wallSupported: true,
@@ -213,14 +230,34 @@ export const useStoryboardStore = create<StoryboardState>((set, get) => ({
       set({ loading: false, supported: !missing, error: missing ? null : failed.message });
       return;
     }
+    // Which characters and segments are set aside: asked separately, so a database without the
+    // column (20261211b unrun) loses nothing but the ability to set aside.
+    let setAsideSupported = charactersSupported;
+    const asideCast = new Set<string>(), asideFields = new Set<string>();
+    if (charactersSupported) {
+      const [ac, af] = await Promise.all([
+        supabase.from('storyboard_cast').select('id').eq('project_id', projectId).not('set_aside_at', 'is', null),
+        supabase.from('character_fields').select('id').eq('project_id', projectId).not('set_aside_at', 'is', null),
+      ]);
+      if (ac.error || af.error) setAsideSupported = false;
+      else {
+        for (const r of (ac.data ?? []) as { id: string }[]) asideCast.add(r.id);
+        for (const r of (af.data ?? []) as { id: string }[]) asideFields.add(r.id);
+      }
+    }
+    const allFields = ((f.data ?? []) as CharacterField[]).map((x) => ({ ...x, position: Number(x.position) })).sort(byPosition);
+    const allCast = ((c.data ?? []) as StoryCast[]).map((x) => ({ ...x, position: Number(x.position) })).sort(byPosition);
     if (get().projectId !== projectId) return;
     set({
       loading: false,
       supported: true,
       wallSupported,
       charactersSupported,
-      characterFields: ((f.data ?? []) as CharacterField[]).map((x) => ({ ...x, position: Number(x.position) })).sort(byPosition),
-      cast: ((c.data ?? []) as StoryCast[]).map((x) => ({ ...x, position: Number(x.position) })).sort(byPosition),
+      setAsideSupported,
+      characterFields: allFields.filter((x) => !asideFields.has(x.id)),
+      fieldsAside: allFields.filter((x) => asideFields.has(x.id)),
+      cast: allCast.filter((x) => !asideCast.has(x.id)),
+      castAside: allCast.filter((x) => asideCast.has(x.id)),
       events: ((e.data ?? []) as StoryEvent[])
         .map((x) => ({ ...x, position: Number(x.position), x: x.x == null ? null : Number(x.x), y: x.y == null ? null : Number(x.y) }))
         .sort(byPosition),
@@ -347,14 +384,31 @@ export const useStoryboardStore = create<StoryboardState>((set, get) => ({
     return { error: null };
   },
 
-  // The row goes from every character; values already written under it stay in each
-  // character's `fields`, unused, so re-adding a field of the same purpose starts clean.
-  removeCharacterField: async (id) => {
-    const before = get().characterFields;
-    set({ characterFields: before.filter((x) => x.id !== id) });
-    const { error } = await supabase.from('character_fields').delete().eq('id', id);
+  // Off every character's wheel; what each character wrote in it stays in their `fields` and is
+  // there again when the segment is restored. Never deleted (the database refuses it, 20261211b).
+  setAsideCharacterField: async (id) => {
+    if (!get().setAsideSupported) return { error: 'Set aside needs supabase/migrations/20261211b_set_aside_characters.sql pasted into the Supabase SQL editor once. Nothing has been removed.' };
+    const { characterFields: before, fieldsAside } = get();
+    const field = before.find((x) => x.id === id);
+    if (!field) return { error: null };
+    const at = new Date().toISOString();
+    set({ characterFields: before.filter((x) => x.id !== id), fieldsAside: [...fieldsAside, { ...field, set_aside_at: at }] });
+    const { error } = await supabase.from('character_fields').update({ set_aside_at: at }).eq('id', id);
     if (error) {
-      set({ characterFields: before });
+      set({ characterFields: before, fieldsAside });
+      return { error: error.message };
+    }
+    return { error: null };
+  },
+
+  restoreCharacterField: async (id) => {
+    const { characterFields: before, fieldsAside } = get();
+    const field = fieldsAside.find((x) => x.id === id);
+    if (!field) return { error: null };
+    set({ characterFields: [...before, { ...field, set_aside_at: null }].sort(byPosition), fieldsAside: fieldsAside.filter((x) => x.id !== id) });
+    const { error } = await supabase.from('character_fields').update({ set_aside_at: null }).eq('id', id);
+    if (error) {
+      set({ characterFields: before, fieldsAside });
       return { error: error.message };
     }
     return { error: null };
@@ -400,20 +454,32 @@ export const useStoryboardStore = create<StoryboardState>((set, get) => ({
     }
   },
 
-  // Removing a character un-colours their notes (on delete set null) and moves nothing.
-  removeCast: async (id) => {
-    const { cast, events } = get();
-    set({
-      cast: cast.filter((x) => x.id !== id),
-      events: events.map((e) => ({
-        ...e,
-        cast_id: e.cast_id === id ? null : e.cast_id,
-        character_ids: (e.character_ids ?? []).filter((c) => c !== id),
-      })),
-    });
-    const { error } = await supabase.from('storyboard_cast').delete().eq('id', id);
+  // Setting a character aside leaves every note and scene pointing at them untouched: their notes
+  // show plain while they are aside (nothing in the list to colour them by) and take their colour
+  // back on restore. Never deleted (the database refuses it, 20261211b).
+  setAsideCast: async (id) => {
+    if (!get().setAsideSupported) return { error: 'Set aside needs supabase/migrations/20261211b_set_aside_characters.sql pasted into the Supabase SQL editor once. Nothing has been removed.' };
+    const { cast, castAside } = get();
+    const member = cast.find((x) => x.id === id);
+    if (!member) return { error: null };
+    const at = new Date().toISOString();
+    set({ cast: cast.filter((x) => x.id !== id), castAside: [...castAside, { ...member, set_aside_at: at }] });
+    const { error } = await supabase.from('storyboard_cast').update({ set_aside_at: at }).eq('id', id);
     if (error) {
-      set({ cast, events });
+      set({ cast, castAside });
+      return { error: error.message };
+    }
+    return { error: null };
+  },
+
+  restoreCast: async (id) => {
+    const { cast, castAside } = get();
+    const member = castAside.find((x) => x.id === id);
+    if (!member) return { error: null };
+    set({ cast: [...cast, { ...member, set_aside_at: null }].sort(byPosition), castAside: castAside.filter((x) => x.id !== id) });
+    const { error } = await supabase.from('storyboard_cast').update({ set_aside_at: null }).eq('id', id);
+    if (error) {
+      set({ cast, castAside });
       return { error: error.message };
     }
     return { error: null };

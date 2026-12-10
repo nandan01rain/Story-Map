@@ -1,3 +1,4 @@
+import { ownRows, unsentRows } from '../lib/projectScope';
 import { create } from 'zustand';
 
 import { isOffline, readCache, writeCache } from '../lib/offlineCache';
@@ -121,7 +122,7 @@ export const usePageStore = create<PageState>((set, get) => ({
   fetchPages: async (projectId) => {
     // One project's pages only -- the same leak chapters had (handoff §61): another project's
     // pages in memory were kept as "unsent" and written into this project's cache.
-    const own = (list: Page[]) => list.filter((p) => p.project_id === projectId);
+    const own = (list: Page[]) => ownRows(list, projectId);
     if (get().pages.some((p) => p.project_id !== projectId)) set({ pages: own(get().pages) });
     set({ loading: true, error: null });
     if (get().pages.length === 0) {
@@ -164,7 +165,7 @@ export const usePageStore = create<PageState>((set, get) => ({
     });
     // Anything local the server has never seen -- created in the air -- is kept.
     const seen = new Set(rows.map((r) => r.id));
-    const unsent = own(get().pages).filter((p) => !seen.has(p.id));
+    const unsent = unsentRows(get().pages, seen, projectId);
     const pages = [...unsent, ...merged];
     set({ loading: false, legacySchema: false, pages });
     writeCache('pages:' + projectId, pages);

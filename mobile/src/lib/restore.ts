@@ -212,7 +212,17 @@ async function upsert(table: string, rows: Row[], report: RestoreReport): Promis
   const size = 100;
   let written = 0;
   for (let i = 0; i < rows.length; i += size) {
-    const { error } = await supabase.from(table).upsert(rows.slice(i, i + size), { onConflict: 'id', ignoreDuplicates: table === 'decisions' });
+    let chunk = rows.slice(i, i + size);
+    let { error } = await supabase.from(table).upsert(chunk, { onConflict: 'id', ignoreDuplicates: table === 'decisions' });
+    // A backup from a newer database into an older one: a column the database does not have yet
+    // (e.g. set_aside_at before 20261211b) is dropped and the chunk tried again -- but only when no
+    // row holds anything in it, so nothing in the backup is lost by doing so.
+    for (let tries = 0; error && tries < 5; tries++) {
+      const col = /could not find the '([^']+)' column/i.exec(error.message)?.[1];
+      if (!col || chunk.some((r) => r[col] !== null && r[col] !== undefined)) break;
+      chunk = chunk.map(({ [col]: _gone, ...rest }) => rest);
+      ({ error } = await supabase.from(table).upsert(chunk, { onConflict: 'id', ignoreDuplicates: table === 'decisions' }));
+    }
     if (error) {
       report.skipped.push({ table, reason: error.message });
       return;
