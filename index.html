@@ -2338,6 +2338,11 @@ let scenes = [];
 let actLabels = {};
 let nextId = 1;
 let currentProjectId = null;
+/* The project whose rows are in memory right now. A save is refused unless it equals
+   currentProjectId: between opening a project and its rows arriving, memory still holds the
+   previous project's chapters, and a save in that gap used to write them under the new
+   project's id -- moving them into it (found 2026-12-11, handoff §61). */
+let loadedProjectId = null;
 let currentProjectName = null;
 let documents = [];
 let aiEnabled = false;
@@ -2371,6 +2376,8 @@ function loadData(){
     if(userError || !user) throw userError || new Error('No signed-in user');
     const userId = user.id;
     if(!currentProjectId) throw new Error('No project selected');
+    const requested = currentProjectId;
+    loadedProjectId = null;
 
     return Promise.all([
       window.sbClient.from('chapters').select('*').eq('user_id', userId).eq('project_id', currentProjectId),
@@ -2383,6 +2390,8 @@ function loadData(){
       [chaptersRes, scenesRes, documentsRes, stickyNotesRes, trashRes, settingsRes].forEach(res => {
         if(res.error) throw res.error;
       });
+      // Another project was opened while this one loaded: its own load installs its rows.
+      if(currentProjectId !== requested) throw new Error('Project changed while loading');
 
       detectChapterTimeSchema(chaptersRes.data);
       chapters = chaptersRes.data.map(row => ({
@@ -2425,6 +2434,7 @@ function loadData(){
         ...row.payload
       }));
       primeSavedRows();
+      loadedProjectId = requested;
 
       const settingsPromise = settingsRes.data
         ? Promise.resolve(settingsRes.data)
@@ -2503,7 +2513,7 @@ async function detectChapterTimeSchema(rows){
 function buildChapterRows(userId){
   return chapters.map(ch => {
     const row = {
-      id: ch.id, user_id: userId, project_id: currentProjectId, book: ch.book, act: ch.act, order: ch.order,
+      id: ch.id, user_id: userId, project_id: ch.projectId || currentProjectId, book: ch.book, act: ch.act, order: ch.order,
       title: ch.title, status: ch.status, content: ch.content || '', notes: ch.notes || '',
       annotations: ch.annotations || [], versions: ch.versions || [],
       updated_at: new Date().toISOString()
@@ -2517,7 +2527,7 @@ function buildChapterRows(userId){
 }
 function buildSceneRows(userId){
   return scenes.map(s => ({
-    id: s.id, user_id: userId, project_id: currentProjectId, chapter_id: s.chapterId, order: s.order,
+    id: s.id, user_id: userId, project_id: s.projectId || currentProjectId, chapter_id: s.chapterId, order: s.order,
     title: s.title, status: s.status, summary: s.summary || '',
     requires: s.requires || [], provides: s.provides || [],
     deferred_requires: s.deferredRequires || [], notes: s.notes || '', pov: s.pov || '',
@@ -2526,14 +2536,14 @@ function buildSceneRows(userId){
 }
 function buildDocumentRows(userId){
   return documents.map(d => ({
-    id: d.id, user_id: userId, project_id: currentProjectId, title: d.title, type: d.type, content: d.content || '',
+    id: d.id, user_id: userId, project_id: d.projectId || currentProjectId, title: d.title, type: d.type, content: d.content || '',
     updated_at: new Date().toISOString()
   }));
 }
 function buildStickyNoteRows(userId){
   return stickyNotes.map(n => {
     const row = {
-      id: n.id, user_id: userId, project_id: currentProjectId, content: n.content || '',
+      id: n.id, user_id: userId, project_id: n.projectId || currentProjectId, content: n.content || '',
       created_at: new Date(n.createdAt || Date.now()).toISOString(),
       rotation: Number(n.rotation) || 0
     };
@@ -2554,7 +2564,7 @@ function buildStickyNoteRows(userId){
 function buildTrashRows(userId){
   return trash.map(t => {
     const { id, type, deletedAt, projectId, ...payload } = t;
-    return { id, user_id: userId, project_id: currentProjectId, type, payload, deleted_at: new Date(deletedAt || Date.now()).toISOString() };
+    return { id, user_id: userId, project_id: projectId || currentProjectId, type, payload, deleted_at: new Date(deletedAt || Date.now()).toISOString() };
   });
 }
 /* Everything as just loaded counts as saved, so the first save after a load sends only what
@@ -2575,6 +2585,10 @@ function saveData(){
     const userId = user.id;
     if(!currentProjectId) throw new Error('No project selected');
 
+    if(loadedProjectId !== currentProjectId){
+      console.warn('Save skipped: this project has not finished loading.');
+      return;
+    }
     const chapterRows = changedRows('chapters', buildChapterRows(userId));
 
     const chapterUpsert = chapterRows.length
@@ -7128,6 +7142,7 @@ function requestGeoRefresh(){
     switchProjectBtn.style.display = 'none';
     appSettingsBtn.style.display = 'none';
     currentProjectId = null;
+    loadedProjectId = null;
     setThemeColor({ day: '#c4a778', night: '#100b07', sunset: '#6b5a6e' }[authTimeMode]);
   }
 
@@ -7147,6 +7162,7 @@ function requestGeoRefresh(){
 
   async function enterProject(projectId){
     currentProjectId = projectId;
+    loadedProjectId = null;
     // The load screen's wheel stops on this one next time.
     try { localStorage.setItem('storymap-last-project', projectId); } catch(e) {}
     projectScreen.style.display = 'none';

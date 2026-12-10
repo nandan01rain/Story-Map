@@ -105,6 +105,14 @@ type ChapterState = {
 };
 
 const UNDEFINED_COLUMN = '42703';
+/**
+ * Only one project's chapters, ever: what is kept in memory for a project and what is written to
+ * its cache. Until 2026-12-11 the "unsent" merge in fetchChapters kept EVERY chapter in memory the
+ * server had not returned -- including the previous project's, which then showed in this one and
+ * were saved into this one's cache, where every later load found them again (handoff §61).
+ */
+const own = (list: Chapter[], projectId: string) => list.filter((c) => c.project_id === projectId);
+
 const CHAPTER_COLUMNS = 'id, project_id, book, act, "order", title, status, content, notes, annotations, versions';
 
 export const useChapterStore = create<ChapterState>((set, get) => ({
@@ -118,13 +126,16 @@ export const useChapterStore = create<ChapterState>((set, get) => ({
     // the flag -- the Reader, opened from the Editor while the list's own refetch was still
     // out -- must not go blank for it. Before this it did, for as long as the network took,
     // which on a dead-but-connected network was indefinitely (2026-09-19).
+    // Another project's chapters are never this project's, whatever is in memory.
+    if (get().chapters.some((c) => c.project_id !== projectId)) set({ chapters: own(get().chapters, projectId) });
     set({ loading: get().chapters.length === 0, error: null });
 
     // Paint from the last-known-good copy first, so the list is readable before the network
-    // is asked anything -- and remains readable if it never answers.
+    // is asked anything -- and remains readable if it never answers. Filtered, because a cache
+    // written before the fix can hold another project's chapters.
     if (get().chapters.length === 0) {
       const cached = await readCache<Chapter[]>('chapters:' + projectId);
-      if (cached) set({ chapters: cached, loading: false });
+      if (cached) set({ chapters: own(cached, projectId), loading: false });
     }
 
     // Typed loosely on purpose: the column list is a runtime string (it has two shapes), and
@@ -170,10 +181,12 @@ export const useChapterStore = create<ChapterState>((set, get) => ({
     })) as Chapter[];
     // Same rule as pages: the server's copy may be older than one still waiting to send, and
     // a chapter written on a plane has never been seen there at all.
-    const local = new Map(get().chapters.map((c) => [c.id, c]));
+    const local = new Map(own(get().chapters, projectId).map((c) => [c.id, c]));
     const seen = new Set(rows.map((r) => r.id));
     const merged = rows.map((r) => local.get(r.id) ?? r);
-    const unsent = get().chapters.filter((c) => !seen.has(c.id));
+    // Kept only if it is THIS project's: the server lists this project alone, so another
+    // project's chapter is always "missing" from it and is not unsent.
+    const unsent = own(get().chapters, projectId).filter((c) => !seen.has(c.id));
     const chapters = [...merged, ...unsent];
     set({ loading: false, chapters });
     writeCache('chapters:' + projectId, chapters);
@@ -197,7 +210,7 @@ export const useChapterStore = create<ChapterState>((set, get) => ({
     const chapters = get().chapters.map((c) => (c.id === chapterId ? { ...c, ...patch } : c));
     set({ chapters });
     const ch = chapters.find((c) => c.id === chapterId);
-    if (ch) writeCache('chapters:' + ch.project_id, chapters);
+    if (ch) writeCache('chapters:' + ch.project_id, own(chapters, ch.project_id));
     await enqueue({
       table: 'chapters',
       kind: 'update',
@@ -247,7 +260,7 @@ export const useChapterStore = create<ChapterState>((set, get) => ({
     };
     const chapters = [...get().chapters, chapter];
     set({ chapters });
-    writeCache('chapters:' + projectId, chapters);
+    writeCache('chapters:' + projectId, own(chapters, projectId));
 
     await enqueue({
       table: 'chapters',
@@ -276,7 +289,7 @@ export const useChapterStore = create<ChapterState>((set, get) => ({
       }),
     });
     const first = get().chapters[0];
-    if (first) writeCache('chapters:' + first.project_id, get().chapters);
+    if (first) writeCache('chapters:' + first.project_id, own(get().chapters, first.project_id));
     return { error: null };
   },
 }));

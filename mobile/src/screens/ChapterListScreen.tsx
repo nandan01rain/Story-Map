@@ -41,7 +41,9 @@ const ITEM_HEIGHT = ROW_HEIGHT + LABEL_HEIGHT;
 // is enough to browse/open every chapter, so nothing is blocked on Map existing yet.
 export default function ChapterListScreen({ route, navigation }: Props) {
   const { projectId, projectName } = route.params;
-  const { chapters, loading, error, fetchChapters, createChapter } = useChapterStore();
+  const { chapters: allChapters, loading, error, fetchChapters, createChapter } = useChapterStore();
+  // This project's chapters only, even if memory briefly holds another's (handoff §61).
+  const chapters = useMemo(() => allChapters.filter((c) => c.project_id === projectId), [allChapters, projectId]);
   const [epubOpen, setEpubOpen] = useState(false);
   // Which file the sheet builds. EPUB for reading; Word for an editor, an agent or a
   // typesetter -- standard manuscript shape, which is what Vellum's importer keys on.

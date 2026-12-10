@@ -119,10 +119,14 @@ export const usePageStore = create<PageState>((set, get) => ({
   legacySchema: false,
 
   fetchPages: async (projectId) => {
+    // One project's pages only -- the same leak chapters had (handoff §61): another project's
+    // pages in memory were kept as "unsent" and written into this project's cache.
+    const own = (list: Page[]) => list.filter((p) => p.project_id === projectId);
+    if (get().pages.some((p) => p.project_id !== projectId)) set({ pages: own(get().pages) });
     set({ loading: true, error: null });
     if (get().pages.length === 0) {
       const cached = await readCache<Page[]>('pages:' + projectId);
-      if (cached) set({ pages: cached, loading: false });
+      if (cached) set({ pages: own(cached), loading: false });
     }
     const full = await supabase
       .from('sticky_notes')
@@ -150,7 +154,7 @@ export const usePageStore = create<PageState>((set, get) => ({
     // A fetch must not overwrite a page that is still waiting to be sent: the server's copy
     // is older than the one in hand, and replacing it would undo work that has not synced.
     const rows = (full.data ?? []).map(asPage);
-    const local = new Map(get().pages.map((p) => [p.id, p]));
+    const local = new Map(own(get().pages).map((p) => [p.id, p]));
     const merged = rows.map((r) => {
       const mine = local.get(r.id);
       if (!mine) return r;
@@ -160,7 +164,7 @@ export const usePageStore = create<PageState>((set, get) => ({
     });
     // Anything local the server has never seen -- created in the air -- is kept.
     const seen = new Set(rows.map((r) => r.id));
-    const unsent = get().pages.filter((p) => !seen.has(p.id));
+    const unsent = own(get().pages).filter((p) => !seen.has(p.id));
     const pages = [...unsent, ...merged];
     set({ loading: false, legacySchema: false, pages });
     writeCache('pages:' + projectId, pages);

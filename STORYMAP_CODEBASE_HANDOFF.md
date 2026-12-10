@@ -6269,3 +6269,62 @@ backup with decisions, saved and restored for real.
 - The "about" title of a question is as it read when asked, and is not updated if the chapter is
   renamed.
 - Decisions are not in the main search, only in their own screen's search.
+
+## 61. ANOTHER PROJECT'S CHAPTERS SHOWING IN SAGA-01 (2026-12-11, both apps)
+
+**Reported:** the old trial project's chapters appeared mixed into Saga-01.
+
+**Cause 1, phone, certain (display and cache only):**
+- `fetchChapters` in `chapterStore.ts` kept every chapter in memory that the server had not
+  returned, as "unsent", so that offline-written chapters survive a refetch. It never checked the
+  project.
+- So, opening Saga-01 after the trial project: the server returned Saga-01's chapters, and every
+  trial chapter still in memory was "missing" from that answer and was kept.
+- The mixed list was written into Saga-01's offline cache (`chapters:<id>`), so every later launch
+  painted the trial chapters from the cache and kept them again.
+- `ChapterListScreen` used the whole list unfiltered. `pageStore.fetchPages` had the identical
+  merge.
+- **Why it changed no data:** the phone's writes (`updateChapter`, `reorderChapters`) carry only
+  the id and the changed fields, never `project_id`. A reorder over the mixed list could have
+  changed a trial chapter's `act`/`order`, but not which project it is in.
+
+**Cause 2, web app, possible (would move rows in the database):**
+- `buildChapterRows` (and the scene, document, page and trash builders) stamped
+  `project_id: currentProjectId` on every row.
+- Between `enterProject()` setting the new project and `loadData()` replacing memory, memory still
+  held the previous project's rows. A save in that gap (an editor autosave still pending, for
+  instance) wrote them under the new project, moving them.
+- Before 2026-10-12 (§46) every save re-sent every row, so any such save moved the whole previous
+  project. After that, only rows changed since loading.
+
+**Fixes:**
+- **Phone (`chapterStore.ts`):** one project only.
+  - Memory is cut to the requested project at the start of a fetch.
+  - The cache is filtered when read, which repairs a polluted cache on the next open.
+  - "Unsent" means this project's chapters only.
+  - Every cache write is filtered.
+- **Phone, elsewhere:** `pageStore.ts` gets the same treatment, and `ChapterListScreen` filters by
+  `projectId` as a second guard.
+- **Web (`index.html`):**
+  - `loadedProjectId` records which project's rows are in memory, and `saveData` refuses to save
+    unless it equals `currentProjectId`. It is reset on entering a project, on sign-out and at the
+    start of each load, and set only when the load finishes for the project still current.
+  - A load that finishes after the writer has opened another project installs nothing.
+  - Each row keeps its own `projectId` (`ch.projectId || currentProjectId`), so even a stray save
+    can no longer move a row.
+
+**Read-only check:** `supabase/diagnostics/20261211_check_mixed_chapters.sql` (three SELECTs; dry-run
+in PGlite) lists:
+1. each project's counts;
+2. Saga-01's chapters with a `demo_title` column marking the demo pack's titles (The Southern
+   Wing). The match is by title words, so a Saga chapter titled e.g. "The Key" would also be
+   marked;
+3. titles found in more than one project.
+
+If rows did move, putting them back is a database write: a migration, after the writer confirms
+which rows are which. Never guessed.
+
+**Found while here, not changed:** removing a character-wheel segment (`removeCharacterField`)
+and removing a character (`removeCast`) are hard deletes, against the nothing-is-deleted rule. A
+removed segment's words stay in each character's `fields` jsonb but are no longer shown. Left for
+the writer to decide.
