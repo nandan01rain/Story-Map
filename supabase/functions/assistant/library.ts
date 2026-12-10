@@ -407,3 +407,70 @@ export async function checkUnplacedScenes(ctx: ToolContext) {
     ? `${idle.length} scene(s) neither on a storyboard nor made into a chapter:\n` + idle.slice(0, 60).map((s) => `- ${s.id}  ${s.title}`).join('\n') + (idle.length > 60 ? `\n[${idle.length - 60} more]` : '')
     : 'Every scene is on a storyboard or has become a chapter.';
 }
+
+// ---- the decision record (handoff §60) -----------------------------------------------------
+
+const DECISION_LABEL: Record<string, string> = {
+  ruling: 'Ruling made', ruling_wording: 'Ruling reworded', ruling_status: 'Ruling no longer in force',
+  term_retired: 'Wording retired', term_withdrawn: 'Retired wording withdrawn', marked_fine: 'Marked fine',
+  undecided: 'Undecided', settled: 'Settled', correction: 'Correction', flag_dismissed: 'Flag dismissed', flag_overridden: 'Flag overridden',
+};
+const DECISION_GROUPS: Record<string, string[]> = {
+  questions: ['undecided', 'settled'],
+  rulings: ['ruling', 'ruling_wording', 'ruling_status', 'term_retired', 'term_withdrawn'],
+  fine: ['marked_fine', 'flag_dismissed', 'flag_overridden'],
+};
+
+/**
+ * The writer's decisions, dated, in the writer's words: rulings, places marked fine with the reason,
+ * open questions and how they were settled, and corrections. Read-only. So an answer can say "you
+ * decided this on [date] because [reason]" -- quoting, never paraphrasing into a verdict.
+ */
+export async function listDecisions(ctx: ToolContext, input: Row) {
+  const { data, error } = await ctx.supabase
+    .from('decisions')
+    .select('id, kind, subject, reason, decided_on, source_kind, source_id, ruling_id, quote, detail, status, refers_to, settled_by')
+    .eq('project_id', ctx.projectId)
+    .order('decided_on', { ascending: true })
+    .order('created_at', { ascending: true });
+  if (error) {
+    if (error.code === '42P01' || error.code === 'PGRST205') return 'The decision record is not set up yet (20261211_decisions.sql has not been run). There are no recorded decisions to cite.';
+    throw new Error(`decisions: ${error.message}`);
+  }
+  const all = (data ?? []) as Row[];
+  const group = DECISION_GROUPS[str(input.kind)] ?? null;
+  const about = str(input.about).trim().toLowerCase();
+  const source = str(input.source_id).trim();
+  const fixes = new Map<string, Row[]>();
+  for (const d of all) if (d.kind === 'correction' && d.refers_to) fixes.set(str(d.refers_to), [...(fixes.get(str(d.refers_to)) ?? []), d]);
+  const byId = new Map(all.map((d) => [str(d.id), d]));
+  // A question is found by its answer too, and an entry by its corrections (and its answer's).
+  const text = (d: Row) => {
+    const answer = d.settled_by ? byId.get(str(d.settled_by)) : null;
+    const own = [d, ...(answer ? [answer] : [])];
+    return own.flatMap((x) => [x.subject, x.reason, x.quote, ...(fixes.get(str(x.id)) ?? []).map((c) => c.reason)]).map(str).join(' ').toLowerCase();
+  };
+  const list = all.filter((d) =>
+    d.kind !== 'correction' &&
+    !(d.kind === 'settled' && d.refers_to && byId.has(str(d.refers_to))) &&
+    (!group || group.includes(str(d.kind))) &&
+    (!source || d.source_id === source || d.ruling_id === source) &&
+    (!about || about.split(/\s+/).every((w) => text(d).includes(w))));
+  const cap = 60;
+  const lines = list.slice(-cap).map((d) => {
+    const parts = [`- ${d.decided_on}  [${DECISION_LABEL[str(d.kind)] ?? d.kind}]${d.kind === 'undecided' ? (d.status === 'open' ? ' OPEN' : ' (settled)') : ''}`];
+    if (str(d.subject)) parts.push(` ${d.subject}`);
+    if (str(d.reason)) parts.push(` — "${d.reason}"`);
+    if (str(d.quote)) parts.push(`  quoting: "${d.quote}"`);
+    const det = (d.detail ?? {}) as Row;
+    if (d.kind === 'ruling_status') parts.push(`  (${str(det.from)} → ${str(det.to)})`);
+    if (d.kind === 'ruling_wording') parts.push(`  (was: "${str((det.from as Row | undefined)?.statement)}")`);
+    if (d.source_kind) parts.push(`  [about ${d.source_kind} ${d.source_id}]`);
+    const settled = d.settled_by ? byId.get(str(d.settled_by)) : null;
+    if (settled) parts.push(`\n    settled ${settled.decided_on}: "${settled.reason}"`);
+    for (const c of [...(fixes.get(str(d.id)) ?? []), ...(settled ? fixes.get(str(settled.id)) ?? [] : [])]) parts.push(`\n    correction ${c.decided_on}: "${c.reason}"`);
+    return parts.join('');
+  });
+  if (!lines.length) return all.length ? 'No recorded decision matches.' : 'No decisions recorded yet.';
+  return `Decisions in the writer's own words, oldest first${list.length > cap ? ` (the latest ${cap} of ${list.length})` : ''}. Quote them with their dates; a correction stands beside the entry it names. Where two disagree, report both -- do not choose.\n` + lines.join('\n');
+}

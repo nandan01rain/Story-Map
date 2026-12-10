@@ -6181,3 +6181,91 @@ rulings defaults and mimics the history trigger) checked: R1 saved; R2 linking R
 left R1 in force; R3 linking both with "Mark" superseded both; R2's wording edited, the old label and
 statement listed under Earlier wording with the date. No console errors. `tsc` clean.
 **Not verified:** the phone screens on a device; a backup taken and restored with rulings in it.
+
+## 60. STAGE 3: THE DECISION RECORD (2026-12-11, both apps)
+
+**What it is:** one table, `decisions`, holding every decision made in the app, dated, in the
+writer's words, never deleted and never rewritten. The questioner (Stage 6) reads it so it can say
+"you decided this on [date] because [reason]". Migration: `supabase/migrations/20261211_decisions.sql`,
+pasted after `20261210b_rulings.sql`.
+
+**The kinds, and who writes them:**
+- **Written by the database**, via triggers on `rulings`, `retired_terms` and `sweep_dismissals`, so
+  the record is complete whichever app (or a future assistant) makes the change:
+  - `ruling`, `ruling_wording` (old and new in `detail`), `ruling_status` (from and to);
+  - `term_retired`, `term_withdrawn`;
+  - `marked_fine` (the reason, plus the snippet as `quote`).
+  - If the entry cannot be written, the change fails with it, so nothing is saved unrecorded.
+- **Written by the writer:**
+  - `undecided`: an open question, optionally about a chapter, scene sketch, character, document
+    or ruling, with its title kept in `detail.title`;
+  - `settled`: names its question in `refers_to`, and the database then marks the question settled;
+  - `correction`: names the entry it corrects; both stay.
+- **Reserved for Stages 5 and 6:** `flag_dismissed`, `flag_overridden`.
+
+**The rules, enforced in SQL:**
+- No delete policy.
+- `decisions_guard` refuses every update except an open question becoming settled (status,
+  `settled_by`, `settled_on` only), plus a write-back of identical values (a restore into the same
+  project).
+- `decisions_before_insert` makes a question start open and everything else start recorded,
+  whatever the app sends. A `settled` or `correction` entry must name its target.
+- `decisions_settle` refuses to settle anything that is not an open question.
+- `origin` (unique where set) marks what the database wrote, e.g. `ruling:<id>`. The one-time copy
+  and the triggers both skip an origin already present, so the file runs twice safely and a restore
+  never doubles entries.
+
+**The one-time copy:** every existing ruling, with its wording as first made (the oldest in
+`history`) and its own date; each earlier wording as a change; a non-active status; terms, with
+withdrawals; and every place already marked fine.
+
+**Phone:** Project → **Decisions** (`DecisionsScreen.tsx`, `decisionStore.ts`):
+- open questions on top; the timeline is grouped by date;
+- filters: All, Questions, Rulings, Marked fine, Corrections; plus a word search that also finds a
+  question by its answer and an entry by its corrections;
+- each entry opens what it is about; Settle… and Correct… open a sheet;
+- "+ Something undecided" with an optional "about" picker (chapters, scenes, characters, documents);
+- a ruling's impact page links "Decisions on this ruling ›" (the screen narrowed by `rulingId`).
+
+**Studio:** a **Decisions** tab with the same screen, plus a "Decisions" entry in index.html's menu.
+Settling and correcting use the browser's prompt box, as the rulings tab does.
+
+**Backups:** snapshot version 6 carries `decisions`. Restore writes them **first** (before rulings),
+oldest first, with `ignoreDuplicates` (an entry already there is never overwritten). It remaps the
+ids inside `origin`, so the restored ruling entry is kept and the trigger adds none. A restored
+question arrives open, and is settled again when its restored settling entry names it.
+
+**Assistants (not deployed):**
+- `list_decisions` is a read-only tool for both agents: filter by words, group or the id it
+  concerns. It tells the model to quote with dates and to report conflicting entries without
+  choosing between them.
+- A line in the shared CANON instruction says to check the record before raising something.
+- Neither agent has any tool that writes to the record.
+
+**Verified:**
+- `supabase/tests/stage3_decisions.mjs`, **29/29**: the copy (seven entries, nothing doubled on a
+  second run); each kind logged once; a no-change update logs nothing; a refused log refuses the
+  ruling; questions start open whatever is sent; settling, a second settling refused and leaving no
+  entry; reason, kind and a quiet reopen all refused; a correction added; delete refused; another
+  account sees and writes nothing; a restored ruling entry kept rather than doubled; a question and
+  its settling restored in one statement come back settled; deleting the whole project still
+  works.
+- `stage3_tool.ts`, **15/15**: the tool's output, its filters, that it writes nothing, that no
+  agent has a writing tool, and its message when the migration is unrun.
+- Stages 1 and 2 still pass (17/17, 30/30), and the Stage 1 guard is 11/11.
+- `tsc` and `deno check` are clean.
+- The studio harness: ruling → "Decisions on this ruling" with the ruling pre-selected; a question
+  recorded and shown on top; settled; the answer corrected; found by the correction's words; the
+  Rulings filter. No console errors in the studio or index.html.
+
+**Not verified:** the live database (the migration is unpasted); the phone screen on a device; a
+backup with decisions, saved and restored for real.
+
+**Known limits:**
+- A ruling's supersede or withdraw records no reason: the apps do not ask for one, and the trigger
+  cannot know it. A correction can add one.
+- A restored question's `settled_on` becomes the restore time; the settling entry's own date is
+  kept.
+- The "about" title of a question is as it read when asked, and is not updated if the chapter is
+  renamed.
+- Decisions are not in the main search, only in their own screen's search.

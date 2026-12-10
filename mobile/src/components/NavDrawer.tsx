@@ -69,6 +69,7 @@ export default function NavDrawer({
   onOpenWriter,
   onOpenReport,
   onOpenRulings,
+  onOpenDecisions,
   onOpenChronology,
   onOpenSettings,
   onOpenNotes,
@@ -93,6 +94,7 @@ export default function NavDrawer({
   onOpenWriter: () => void;
   onOpenReport: () => void;
   onOpenRulings: () => void;
+  onOpenDecisions: () => void;
   onOpenChronology: () => void;
   onOpenSettings: () => void;
   onOpenNotes: () => void;
@@ -181,6 +183,8 @@ export default function NavDrawer({
     { key: 'report', icon: 'list', label: 'Prose report', onPress: onOpenReport },
     // Decisions in the writer's words, and where their retired wording still is (handoff §59).
     { key: 'rulings', icon: 'flag', label: 'Rulings', onPress: onOpenRulings },
+    // Every decision, dated and never changed; open questions on top (handoff §60).
+    { key: 'decisions', icon: 'marker', label: 'Decisions', onPress: onOpenDecisions },
     { key: 'switch-project', icon: 'swap', label: 'Switch project', onPress: onSwitchProject },
     { key: 'settings', icon: 'gear', label: 'Settings', onPress: onOpenSettings },
     { key: 'sign-out', icon: 'exit', label: 'Sign out', onPress: onSignOut },

@@ -172,6 +172,9 @@ export default function RulingImpactScreen({ route, navigation }: Props) {
                 </View>
               )}
             </View>
+            <Pressable onPress={() => navigation.navigate('Decisions', { projectId, rulingId: ruling.id })} hitSlop={6}>
+              <Text style={styles.small}>Decisions on this ruling ›</Text>
+            </Pressable>
             {ruling.status === 'active' && (
               <Pressable onPress={() => Alert.alert('Mark this ruling no longer in force?', 'It stays in the ledger, marked, with everything it recorded.', [
                 { text: 'Cancel', style: 'cancel' },

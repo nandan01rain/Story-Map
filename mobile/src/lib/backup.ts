@@ -51,7 +51,7 @@ const DOCS_MIRRORED_KEY = 'backup-docs-mirrored:';
 const PICTURES_MIRRORED_KEY = 'backup-pictures-mirrored:';
 const DEBOUNCE_MS = 20_000;
 /** Bumped when the snapshot's shape changes, so a restore can tell what it is reading. */
-export const SNAPSHOT_VERSION = 5;
+export const SNAPSHOT_VERSION = 6;
 
 export type Snapshot = {
   snapshotVersion: number;
@@ -85,6 +85,8 @@ export type Snapshot = {
   rulings?: unknown[];
   retiredTerms?: unknown[];
   sweepDismissals?: unknown[];
+  /** Since version 6 (20261211): the decision record, every entry. */
+  decisions?: unknown[];
   graphNodes: unknown[];
   graphEdges: unknown[];
   trash: unknown[];
@@ -274,6 +276,7 @@ export async function collectSnapshot(projectId: string, opts: { pictures?: bool
     rulings,
     retiredTerms,
     sweepDismissals,
+    decisions,
     graphNodes,
     graphEdges,
     trash,
@@ -292,6 +295,7 @@ export async function collectSnapshot(projectId: string, opts: { pictures?: bool
       table('rulings', projectId, incomplete),
       table('retired_terms', projectId, incomplete),
       table('sweep_dismissals', projectId, incomplete),
+      table('decisions', projectId, incomplete),
       table('graph_nodes', projectId, incomplete),
       table('graph_edges', projectId, incomplete),
       table('trash', projectId, incomplete),
@@ -338,6 +342,7 @@ export async function collectSnapshot(projectId: string, opts: { pictures?: bool
     rulings,
     retiredTerms,
     sweepDismissals,
+    decisions,
     graphNodes,
     graphEdges,
     trash,

@@ -338,6 +338,24 @@ svg.strings{position:absolute;top:0;left:0;pointer-events:none;z-index:40}
 .rl-edit{margin-top:0}
 .rl-old{border-left:2px solid var(--border-dim);padding-left:10px;margin:4px 0}
 .rl-oldtext{font-family:var(--serif);font-size:14.5px;line-height:1.45;color:var(--dim)}
+.dr{padding:16px 22px;max-width:860px;margin:0 auto}
+.dr-top{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:12px}
+.dr-top input{flex:1 1 220px;font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:6px 9px}
+.dr-ask{border:1px dashed var(--border);border-radius:10px;padding:10px 12px;margin-bottom:14px}
+.dr-ask textarea{width:100%;box-sizing:border-box;font-family:var(--serif);font-size:15px;color:var(--text);background:transparent;border:0;resize:vertical}
+.dr-askrow{display:flex;gap:8px;align-items:center}
+.dr-askrow select{flex:1;max-width:420px;font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:5px 7px}
+.dr-day{font-family:var(--mono);font-size:11px;color:var(--faint,var(--dim));margin:16px 0 6px}
+.dr-entry{border:1px solid var(--border-dim);border-radius:8px;padding:10px 12px;margin-bottom:8px}
+.dr-entry.open{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 6%,transparent)}
+.dr-kind{font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+.dr-subject{font-family:var(--heading);font-size:15px;margin-top:2px}
+.dr-reason{font-family:var(--serif);font-size:15px;line-height:1.45}
+.dr-quote{font-family:var(--serif);font-style:italic;font-size:14px;color:var(--dim)}
+.dr-ans{border-left:2px solid var(--gold);padding-left:10px;margin-top:6px}
+.dr-fix{border-left:2px solid var(--border-dim);padding-left:10px;margin-top:4px;font-style:italic;font-size:13.5px;color:var(--dim)}
+.dr-acts{display:flex;gap:16px;align-items:center;margin-top:6px;font-size:13.5px}
+.dr-acts .spacer{flex:1}
 .rl-group{font-family:var(--heading);color:var(--gold);font-size:13px;margin:18px 0 6px}
 .rl-form label,.rl-form .rf-row{display:flex;flex-direction:column;gap:4px;margin-top:10px;font-family:var(--heading);font-size:12px;letter-spacing:.08em;color:var(--gold)}
 .rl-form input,.rl-form textarea,.rl-form select{font:inherit;font-family:var(--serif);font-size:15px;letter-spacing:0;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:7px 9px}
@@ -491,6 +509,7 @@ textarea.wr-ta{field-sizing:content;width:100%;border:none;background:none;resiz
   <button class="tab" data-tab="characters">Characters</button>
   <button class="tab" data-tab="documents">Documents</button>
   <button class="tab" data-tab="rulings">Rulings</button>
+  <button class="tab" data-tab="decisions">Decisions</button>
   <span class="spacer"></span>
   <button class="x" id="close" title="Close">&times;</button>
 </div>
@@ -2412,6 +2431,7 @@ function drawRulingPane(){
       ${(r.replaces_refs || []).length ? `<div class="status">Linked: ${(r.replaces_refs || []).map((x) => esc(x.type === 'document' ? (S.docs.find((d) => d.id === x.id)?.title || 'a document') : 'Ruling: ' + (RL.rulings.find((y) => y.id === x.id)?.label || '…'))).join(' · ')}</div>` : ''}
       <div class="status">${anchor ? `Applies from ${esc(bookName(anchor.book))} · ${esc(anchor.title || 'Untitled')} on.` : 'Applies always — it rewrites the past.'}</div>
       <div class="rl-terms">${terms.map((t) => `<span class="rl-term ${t.status !== 'active' ? 'off' : ''}" title="${t.status === 'active' ? 'Double-click to withdraw it' : 'Withdrawn'}" data-t="${t.id}">${esc(t.term)}${t.note ? ` <i>— ${esc(t.note)}</i>` : ''}</span>`).join('')}<a href="#" id="rl-addt">+ a term</a></div>
+      <a href="#" id="rl-decisions" class="status">Decisions on this ruling ›</a>
       ${r.status === 'active' ? '<a href="#" id="rl-status" class="status">Superseded or withdrawn?</a>' : ''}
     </div>
     <div class="rl-bar"><span class="rl-count" id="rl-count">Sweeping…</span><button class="btn" id="rl-run">Re-run</button></div>
@@ -2429,6 +2449,7 @@ function drawRulingPane(){
     const { data, error } = await sb.from('retired_terms').insert({ user_id: userId, project_id: projectId, ruling_id: r.id, term: term.trim(), note: note.trim() }).select('*').single();
     if (error) return alert(error.message); RL.terms.push(data); drawRulingList(); drawRulingPane();
   };
+  $('#rl-decisions').onclick = (e) => { e.preventDefault(); go('decisions', { ruling: r.id }); };
   const ed = $('#rl-edit');
   if (ed) ed.onclick = (e) => { e.preventDefault(); RL.editing = r.id; drawRulingPane(); };
   const hi = $('#rl-hist');
@@ -2551,6 +2572,131 @@ function drawRulingForm(pane){
   };
 }
 
+/* ====================================================================== decisions */
+// THE DECISION RECORD (2026-12-11, handoff §60): every decision made in the app, dated, in the
+// writer's words; open questions on top until settled. Nothing can be changed or deleted (the
+// database refuses it) -- a mistake gets a correction beside it. Rulings, their wording, terms and
+// places marked fine are logged by the database itself; here the writer adds questions, settles
+// them and corrects entries.
+const DC_KIND = { ruling: 'Ruling made', ruling_wording: 'Ruling reworded', ruling_status: 'Ruling no longer in force', term_retired: 'Wording retired',
+  term_withdrawn: 'Retired wording withdrawn', marked_fine: 'Marked fine', undecided: 'Undecided', settled: 'Settled', correction: 'Correction',
+  flag_dismissed: 'Flag dismissed', flag_overridden: 'Flag overridden' };
+const DC_GROUPS = [['all', 'All', []], ['questions', 'Questions', ['undecided', 'settled']],
+  ['rulings', 'Rulings', ['ruling', 'ruling_wording', 'ruling_status', 'term_retired', 'term_withdrawn']],
+  ['fine', 'Marked fine', ['marked_fine', 'flag_dismissed', 'flag_overridden']], ['corrections', 'Corrections', ['correction']]];
+const DC_SOURCE = { ruling: 'Ruling', chapter: 'Chapter', scene: 'Chapter scene', sketch: 'Scene', character: 'Character', document: 'Document', page: 'Page', storyboard: 'Storyboard note' };
+const DR = { list: [], missing: false, group: 'all', find: '', ruling: null };
+
+async function loadDecisions(){
+  const { data, error } = await sb.from('decisions').select('*').eq('project_id', projectId).order('decided_on', { ascending: false }).order('created_at', { ascending: false });
+  DR.missing = !!error && (error.code === '42P01' || error.code === 'PGRST205');
+  if (error && !DR.missing) throw error;
+  DR.list = data || [];
+}
+
+async function renderDecisions(opts = {}){
+  DR.ruling = opts.ruling || null;
+  await Promise.all([loadDecisions(), loadRulings().catch(() => {}), loadBoard().catch(() => {}), loadSketches().catch(() => {}), loadDocs()]);
+  if (DR.missing) { view.innerHTML = '<div class="note-msg">The decision record needs supabase/migrations/20261211_decisions.sql pasted into the Supabase SQL editor once.</div>'; return; }
+  const ruling = DR.ruling && RL.rulings.find((r) => r.id === DR.ruling);
+  const opt = (kind, id, title) => `<option value="${kind}:${id}" data-title="${esc(title)}">${esc(title)}</option>`;
+  view.innerHTML = `<div class="dr">
+    <div class="dr-top">
+      <input id="dr-find" placeholder="Find in the record" value="${esc(DR.find)}">
+      ${DC_GROUPS.map(([k, label]) => `<button class="chip ${DR.group === k ? 'on' : ''}" data-g="${k}">${label}</button>`).join('')}
+      ${ruling ? `<span class="status">On ${esc(ruling.label || 'one ruling')} · <a href="#" id="dr-allr">all decisions</a></span>` : ''}
+    </div>
+    <div class="dr-ask">
+      <textarea id="dr-q" rows="2" placeholder="Something undecided — the question, in your words."></textarea>
+      <div class="dr-askrow"><select id="dr-about"><option value="">About (optional)…</option>
+        ${ruling ? `<optgroup label="Ruling">${opt('ruling', ruling.id, ruling.label || 'this ruling')}</optgroup>` : ''}
+        <optgroup label="Chapters">${S.chapters.map((c) => opt('chapter', c.id, `${bookName(c.book)} · ${c.title || 'Untitled'}`)).join('')}</optgroup>
+        <optgroup label="Scenes">${(S.treatments || []).map((t) => opt('sketch', t.id, t.title || 'Untitled scene')).join('')}</optgroup>
+        <optgroup label="Characters">${S.cast.map((c) => opt('character', c.id, c.name || 'Unnamed')).join('')}</optgroup>
+        <optgroup label="Documents">${S.docs.filter((d) => !isRetiredDoc(d)).map((d) => opt('document', d.id, d.title)).join('')}</optgroup>
+      </select><button class="btn solid" id="dr-add">Record it</button></div>
+    </div>
+    <div id="dr-list"></div>
+  </div>`;
+  if (ruling) $('#dr-about').value = `ruling:${ruling.id}`;
+  const a = $('#dr-allr'); if (a) a.onclick = (e) => { e.preventDefault(); go('decisions'); };
+  $('#dr-find').oninput = (e) => { DR.find = e.target.value; drawDecisions(); };
+  view.querySelectorAll('[data-g]').forEach((b) => (b.onclick = () => { DR.group = b.dataset.g; view.querySelectorAll('[data-g]').forEach((x) => x.classList.toggle('on', x === b)); drawDecisions(); }));
+  $('#dr-add').onclick = async () => {
+    const subject = $('#dr-q').value.trim(); if (!subject) return alert('Write the question, in your own words.');
+    const sel = $('#dr-about'), v = sel.value, [kind, id] = v ? v.split(':') : [null, null];
+    const title = v ? sel.selectedOptions[0].dataset.title : null;
+    const { error } = await sb.from('decisions').insert({ user_id: userId, project_id: projectId, kind: 'undecided', subject,
+      source_kind: kind, source_id: id, ruling_id: kind === 'ruling' ? id : null, detail: title ? { title } : {} });
+    if (error) return alert(error.message);
+    $('#dr-q').value = ''; await loadDecisions(); drawDecisions();
+  };
+  drawDecisions();
+}
+
+function drawDecisions(){
+  const mine = DR.list.filter((d) => !DR.ruling || d.ruling_id === DR.ruling);
+  const byId = new Map(mine.map((d) => [d.id, d]));
+  const fixes = new Map();
+  for (const d of mine) if (d.kind === 'correction' && d.refers_to) fixes.set(d.refers_to, [...(fixes.get(d.refers_to) || []), d]);
+  const kinds = DC_GROUPS.find(([k]) => k === DR.group)[2];
+  const f = DR.find.trim().toLowerCase();
+  const textOf = (d) => { const ans = d.settled_by && byId.get(d.settled_by); return [d, ...(ans ? [ans] : [])].flatMap((x) => [x.subject, x.reason, x.quote, ...(fixes.get(x.id) || []).map((c) => c.reason)]).join(' ').toLowerCase(); };
+  const matches = (d) => (!kinds.length || kinds.includes(d.kind)) && (!f || textOf(d).includes(f));
+  const open = mine.filter((d) => d.kind === 'undecided' && d.status === 'open' && matches(d));
+  const timeline = mine.filter((d) => !(d.kind === 'undecided' && d.status === 'open') && (DR.group === 'corrections' || d.kind !== 'correction')
+    && !(d.kind === 'settled' && d.refers_to && byId.has(d.refers_to) && DR.group !== 'questions') && matches(d));
+  const quoted = (d) => ['term_retired', 'term_withdrawn', 'marked_fine'].includes(d.kind) ? `“${esc(d.subject)}”` : esc(d.subject);
+  const fixHtml = (d) => (fixes.get(d.id) || []).map((c) => `<div class="dr-fix">Correction, ${esc(c.decided_on)}: ${esc(c.reason)}</div>`).join('');
+  const entry = (d) => {
+    const det = d.detail || {}, ans = d.settled_by && byId.get(d.settled_by);
+    const extra = d.kind === 'ruling_status' ? `${esc(det.from || '')} → ${esc(det.to || '')}` : d.kind === 'ruling_wording' && det.from ? `Was: ${esc(det.from.statement || det.from.label || '')}` : '';
+    const place = d.source_kind ? [DC_SOURCE[d.source_kind], det.title || (d.source_kind === 'ruling' && !DR.ruling ? RL.rulings.find((r) => r.id === d.source_id)?.label : '')].filter(Boolean).join(' · ') : '';
+    return `<div class="dr-entry ${d.kind === 'undecided' && d.status === 'open' ? 'open' : ''}" data-d="${d.id}">
+      <div class="dr-kind">${esc(DC_KIND[d.kind] || d.kind)}</div>
+      ${d.subject ? `<div class="dr-subject">${quoted(d)}</div>` : ''}
+      ${d.reason ? `<div class="dr-reason">${esc(d.reason)}</div>` : ''}
+      ${extra ? `<div class="status">${extra}</div>` : ''}
+      ${d.quote ? `<div class="dr-quote">“${esc(d.quote)}”</div>` : ''}
+      ${ans ? `<div class="dr-ans"><div class="dr-kind">Settled ${esc(ans.decided_on)}</div><div class="dr-reason">${esc(ans.reason)}</div>${fixHtml(ans)}</div>` : ''}
+      ${fixHtml(d)}
+      <div class="dr-acts">${place ? (d.source_kind === 'page' ? `<span class="status">${esc(place)} (open in the web app)</span>` : `<a href="#" data-a="open">${esc(place)} ›</a>`) : ''}<span class="spacer"></span>
+        ${d.kind === 'undecided' && d.status === 'open' ? '<a href="#" data-a="settle">Settle…</a>' : ''}<a href="#" data-a="correct" class="status">Correct…</a></div>
+    </div>`;
+  };
+  let html = open.length ? `<h4 class="rl-group">Still undecided — ${open.length}</h4>${open.map(entry).join('')}` : '';
+  let day = null;
+  for (const d of timeline) { if (d.decided_on !== day) { day = d.decided_on; html += `<div class="dr-day">${esc(day)}</div>`; } html += entry(d); }
+  $('#dr-list').innerHTML = html || `<p class="note-msg">${f || DR.group !== 'all' ? 'Nothing in the record matches.' : 'Nothing recorded yet. Rulings and the places you mark fine are recorded here as you make them; an open question can be added above.'}</p>`;
+  $('#dr-list').onclick = async (e) => {
+    const a = e.target.closest('[data-a]'); if (!a) return; e.preventDefault();
+    const d = byId.get(a.closest('[data-d]').dataset.d); if (!d) return;
+    if (a.dataset.a === 'open') return openDecisionSource(d);
+    const settle = a.dataset.a === 'settle';
+    const text = prompt(settle ? `How is it settled?\n${d.subject}\n\nYour answer, and why.` : `The correction to:\n${d.subject || d.reason}\n\nThe entry stays as it is; this is kept beside it, dated.`);
+    if (!text || !text.trim()) return;
+    const { error } = await sb.from('decisions').insert({ user_id: userId, project_id: projectId, kind: settle ? 'settled' : 'correction', subject: d.subject,
+      reason: text.trim(), source_kind: d.source_kind, source_id: d.source_id, ruling_id: d.ruling_id, refers_to: d.id });
+    if (error) return alert(error.message);
+    await loadDecisions(); drawDecisions();
+  };
+}
+
+async function openDecisionSource(d){
+  const id = d.source_id; if (!id) return;
+  if (d.source_kind === 'ruling') return go('rulings', { ruling: id });
+  if (d.source_kind === 'chapter') return go('write', { chapter: id });
+  if (d.source_kind === 'scene') { const { data } = await sb.from('scenes').select('chapter_id').eq('id', id).maybeSingle(); return data ? go('write', { chapter: data.chapter_id }) : null; }
+  if (d.source_kind === 'sketch') {
+    // A place marked fine names the scene's version; a question names the scene itself.
+    const { data } = await sb.from('treatment_versions').select('treatment_id').eq('id', id).maybeSingle();
+    return go('sketches', { sketch: data?.treatment_id || id });
+  }
+  if (d.source_kind === 'character') return go('characters', { character: id });
+  if (d.source_kind === 'document') return go('documents', { doc: id });
+  if (d.source_kind === 'storyboard') return go('storyboard');
+}
+
 /* ====================================================================== routing */
 async function go(next, opts = {}){
   if (tab === 'write' && next !== 'write' && !(await flushWrite()) && !confirm('A chapter could not be saved — it was changed somewhere else. Leave the Writer anyway?')) return;
@@ -2565,6 +2711,7 @@ async function go(next, opts = {}){
     else if (tab === 'sketches') await renderSketches(opts);
     else if (tab === 'characters') await renderCharacters(opts);
     else if (tab === 'rulings') await renderRulings(opts);
+    else if (tab === 'decisions') await renderDecisions(opts);
     else await renderDocuments(opts);
   } catch (e) {
     view.innerHTML = `<div class="note-msg">${esc(e.message || String(e))}${/storyboard/.test(e.message || '') ? '<br>The storyboard needs supabase/migrations/20260924_storyboard.sql.' : ''}</div>`;

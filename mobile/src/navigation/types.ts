@@ -47,6 +47,8 @@ export type SignedInStackParamList = {
   RulingNew: { projectId: string };
   /** One ruling's impact summary: every place its retired wording still appears. */
   RulingImpact: { projectId: string; rulingId: string };
+  /** The decision record: every decision, dated, never changed. `rulingId` narrows it to one ruling. */
+  Decisions: { projectId: string; rulingId?: string };
   Journal: { projectId?: string } | undefined;
   JournalPage: { pageId: string; projectId?: string };
   /** Photographs of notebook pages, straightened and kept exactly as written. */

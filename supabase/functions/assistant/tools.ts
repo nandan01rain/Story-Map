@@ -57,6 +57,12 @@ const TOOLS: Record<string, { spec: ToolSpec; run: Run }> = {
       input_schema: obj({ contains: s('Optional words the scene must contain.'), include_history: HISTORY }) },
     run: lib.listScenes,
   },
+  list_decisions: {
+    spec: { name: 'list_decisions', description: "The writer's decision record, dated and in their words: rulings and their wording, places marked fine with the reason, open questions and how they were settled, corrections. Use it to say \"you decided this on [date] because [reason]\", quoting; never to rule on it.",
+      input_schema: obj({ about: s('Optional words the decision must mention.'), kind: { type: 'string', enum: ['all', 'questions', 'rulings', 'fine'], description: 'Optional: only this group.' },
+        source_id: s('Optional: only decisions about this chapter, scene, character, document or ruling id.') }) },
+    run: lib.listDecisions,
+  },
   read_scene: {
     spec: { name: 'read_scene', description: "Read a scene's text (its live version).", input_schema: obj({ scene: s('Scene id or title.'), offset: n('Character offset to continue from.'), include_history: HISTORY }, ['scene']) },
     run: lib.readScene,
@@ -116,7 +122,7 @@ const TOOLS: Record<string, { spec: ToolSpec; run: Run }> = {
   },
 };
 
-const READ = ['search_library', 'keyword_search', 'outline', 'list_documents', 'read_document', 'read_chapter', 'list_scenes', 'read_scene', 'list_pages', 'read_page', 'read_storyboard', 'read_character'];
+const READ = ['search_library', 'keyword_search', 'outline', 'list_documents', 'read_document', 'read_chapter', 'list_scenes', 'read_scene', 'list_pages', 'read_page', 'read_storyboard', 'read_character', 'list_decisions'];
 const CHECKS = ['check_open_plants', 'check_unmet_requirements', 'check_idle_threads', 'check_pov_gaps', 'check_unused_pages', 'check_unplaced_scenes'];
 const ORGANISE = ['propose_new_scene', 'propose_storyboard_note', 'propose_scene_chapter_link', 'propose_character_fields'];
 

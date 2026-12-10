@@ -9,6 +9,8 @@ npm install
 node stage1_retired_versions.mjs
 npx deno@2.9.6 run --allow-read --allow-env --allow-net stage1_guard.ts
 node stage2_rulings.mjs
+node stage3_decisions.mjs
+npx deno@2.9.6 run --allow-read --allow-env --allow-net stage3_tool.ts
 ```
 
 - `stage1_retired_versions.mjs` replays the applied migration chain, then runs
@@ -24,6 +26,12 @@ node stage2_rulings.mjs
   - "applies from a chapter" marking earlier hits;
   - a withdrawn term not swept;
   - deletes refused on all three tables, and another account seeing nothing.
+- `stage3_decisions.mjs` replays the chain with rulings already in use, runs `20261211_decisions.sql`
+  twice, and checks the one-time copy, the logging triggers, open questions and their settling,
+  that entries cannot be rewritten or deleted, restores that neither double nor lose an entry, and
+  that deleting a whole project still works.
+- `stage3_tool.ts` checks the assistants' read-only `list_decisions` tool against a fake database,
+  with the record and without it.
 - `stage1_guard.ts` checks the assistant's code guard (`library.ts`) against a database that does
   NOT have the migration yet, which is the live project today.
 

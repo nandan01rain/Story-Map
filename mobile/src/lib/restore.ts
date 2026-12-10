@@ -64,6 +64,7 @@ export function describeSnapshot(s: Snapshot): string {
     `${s.storyboardEvents?.length ?? 0} storyboard events`,
     `${s.characterImages?.length ?? 0} character pictures`,
     `${s.rulings?.length ?? 0} rulings`,
+    `${s.decisions?.length ?? 0} decisions`,
   ];
   const warn = s.incomplete?.length ? ` Incomplete when saved: ${s.incomplete.join(', ')}.` : '';
   return `${name}, saved ${when}. ${bits.join(', ')}.${warn}`;
@@ -84,6 +85,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Every table a snapshot carries, parents before children (the foreign keys are real). */
 const TABLES: [table: string, key: keyof Snapshot][] = [
   ['chapters', 'chapters'],
+  // The decision record before the rulings: saving a ruling logs it, and the database keeps an
+  // entry already there (same origin) rather than adding a second, so the restored record -- with
+  // the wording as first made and its real dates -- is the one that stays (20261211_decisions.sql).
+  ['decisions', 'decisions'],
   // Rulings before documents: a document a ruling retired points at it (documents.retired_by),
   // and the database refuses the link to a ruling not yet there. A ruling needs only its
   // chapter (applies_chapter_id); what it replaces is jsonb, remapped like any other id.
@@ -196,12 +201,18 @@ async function restorePictures(
 
 async function upsert(table: string, rows: Row[], report: RestoreReport): Promise<void> {
   if (rows.length === 0) return;
+  // The decision record is never rewritten (the database refuses it): an entry already there is
+  // left alone, never overwritten with the backup's copy. Oldest first, so a question is in place
+  // before the entry that settles it.
+  if (table === 'decisions') {
+    rows = [...rows].sort((a, b) => String(a.created_at ?? '').localeCompare(String(b.created_at ?? '')));
+  }
   // Chunked: a saga's worth of chapters in one request is a large body, and one failure in
   // a chunk should not cost the rest.
   const size = 100;
   let written = 0;
   for (let i = 0; i < rows.length; i += size) {
-    const { error } = await supabase.from(table).upsert(rows.slice(i, i + size), { onConflict: 'id' });
+    const { error } = await supabase.from(table).upsert(rows.slice(i, i + size), { onConflict: 'id', ignoreDuplicates: table === 'decisions' });
     if (error) {
       report.skipped.push({ table, reason: error.message });
       return;
@@ -238,8 +249,17 @@ export async function restoreSnapshot(
   const ids = projectId === sourceId ? null : freshIds(snapshot, projectId);
   const at = (rows: unknown[] | undefined) =>
     (rows ?? []).map((r) => retarget((ids ? remap(r, ids) : r) as Row, projectId as string, userId));
+  // A decision's `origin` ("ruling:<id>") carries an id inside a string, which `remap` leaves alone
+  // (it swaps whole strings only); swap it here so the database recognises the restored entry.
+  const remapOrigin = (row: Row): Row => {
+    if (!ids || typeof row.origin !== 'string') return row;
+    return { ...row, origin: row.origin.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, (m) => ids.get(m) ?? m) };
+  };
 
-  const rows = new Map(TABLES.map(([table, key]) => [table, at(snapshot[key] as unknown[] | undefined)]));
+  const rows = new Map(TABLES.map(([table, key]) => {
+    const list = at(snapshot[key] as unknown[] | undefined);
+    return [table, table === 'decisions' ? list.map(remapOrigin) : list];
+  }));
   await restorePictures(snapshot, rows.get('storyboard_cast') ?? [], ids, userId, report);
   for (const [table] of TABLES) await upsert(table, rows.get(table) ?? [], report);
 
