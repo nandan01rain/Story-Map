@@ -123,7 +123,7 @@ export default function NavDrawer({
     ? require('../../assets/drawer-night-header.webp')
     : require('../../assets/drawer-day-header.webp');
   const cityArt = mode === 'night'
-    ? require('../../assets/drawer-night-city.webp')
+    ? require('../../assets/drawer-night-city-warm.webp')
     : require('../../assets/drawer-day-city.webp');
   const headerH = panelWidth / HEADER_RATIO;
   const cityH = panelWidth / CITY_RATIO;

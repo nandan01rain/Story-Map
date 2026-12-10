@@ -5960,3 +5960,46 @@ column on `storyboard_events`, which means a migration, so it is to be asked abo
 - no console errors.
 
 Phone: typecheck clean, not yet seen on a device.
+
+## 57. NO BLUE: BEIGE, IVORY AND GOLD, AND A WARM DARK NIGHT (2026-12-10, both apps)
+
+The writer: "stick to the beige, ivory, gold themes, ditch the blue". They chose to keep a night
+mode, but as a **warm dark**. Royal-blue night (2026-08-30 → 2026-12-10) is gone.
+
+- **Night palette**, token for token in `mobile/src/theme.ts` `NIGHT_COLORS`, `index.html` `:root`
+  and `studio.html` `:root`:
+  - bg `#17110b` (espresso), panel `#241a11` (leather), panel-2 / borderDim `#2f2317`, border
+    `#4d3a26`;
+  - text `#efe3c8` (ivory), textDim `#c4b08b` (beige), textFaint `#94805f`, gold `#c69a3a`;
+  - the header bar (chrome) `#1f170e`.
+
+  The old brown night failed by being one note all the way down; this one keeps steps. Day is
+  unchanged.
+- **Artwork:** `scripts/warm-art.py` gradient-maps each picture on its own luminance, so shapes and
+  lights survive and only the temperature changes.
+  - Night goes to espresso, amber, gold and ivory; day's blue sky goes to a sepia-and-ivory
+    daytime. Sunset was always warm and is left alone.
+  - The originals are untouched; the apps now name the `*-warm.webp` copies: the sign-in and
+    landing day and night scenes (phone `env/bg-*-warm.webp`, web `assets/auth-bg-env-*-warm.webp`)
+    and the drawer's night city plate.
+- **The braid** (`scripts/build-braid-3d.mjs`, rebuilt with `--embed`):
+  - night ground `#100b07`, with warm book bands;
+  - characters ivory and subplots copper by night, umber and rust by day (both were blue);
+  - lamplight instead of moonlight for the ambient and rim lights and the stars.
+- **Semantic colours:**
+  - notes are amber (`ANNOTATION_COLORS.note` on the phone, and the web editor's note marks), not
+    steel blue;
+  - the threads' automatic palette swaps its blue for bronze `#9c6b3c` (both apps);
+  - the chapter drawer's word count is quiet (`textDim`) while under three-quarters of the target,
+    then gold, then red, where it used to be blue;
+  - the Reel's and Scrapbook's handwriting ink is umber.
+  - The browser-bar colour on the sign-in screen follows the warm art.
+- **Left alone on purpose:** the writer's own creative choices (the journal's pens, washi tapes and
+  stickers, and the pastel colours they can give characters) and third-party logos (Google and
+  Microsoft on the sign-in buttons).
+
+**Checked:** typecheck clean; the braid diff is colour-only; a scan of every stylesheet and
+component finds no scheme blue left outside those exceptions. The studio harness renders on
+espresso (`rgb(23,17,11)`), and the web sign-in shows the sepia day scene with no console errors.
+Shell cache v13. Phone not yet seen on a device.
+

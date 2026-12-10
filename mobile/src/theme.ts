@@ -65,7 +65,7 @@ export type ThemeColors = {
   chrome: string;
   /**
    * The nav drawer, which is the one surface that changes MATERIAL rather than shade.
-   * At night it is cream paper laid on a blue page; by day it is olive with gold lettering
+   * At night it is cream paper laid on an espresso page; by day it is olive with gold lettering
    * on cream. The inversion is the same in both directions, which is what makes them read
    * as one design at two hours rather than as two designs.
    */
@@ -80,27 +80,26 @@ export type ThemeColors = {
 // explicit instruction; gold/error and every icon color stay identical in both palettes,
 // also per instruction -- nothing consumes a raw gold/error hex anymore except this file,
 // so "keep gold as-is" is enforced by construction, not by convention.
-// Night is ROYAL BLUE, not brown (2026-08-30), matching the PWA token for token. The
-// leather-and-lamplight reading was one note all the way down and gave the gold nothing to
-// sit against; it also fought the sign-in artwork, which has always been a blue night. The
-// braid is drawn on this same midnight, so opening it no longer changes the temperature of
-// the whole screen.
+// Night is a WARM DARK (2026-12-10): the writer's palette is beige, ivory and gold, and the blue
+// went -- here, in the PWA token for token, in the braid, and from the artwork, which
+// scripts/warm-art.py re-tones to the same espresso, amber and ivory. (Royal blue was
+// night from 2026-08-30; before that, brown.) The earlier brown failed by being one note all the
+// way down, so this one keeps clear STEPS -- espresso page, leather panels, a lighter border, ivory
+// text, beige for the quieter text -- and the gold has a ground darker than itself to sit on.
 export const NIGHT_COLORS: ThemeColors = {
-  bg: '#0d1533',
-  panel: '#17224c',
-  border: '#33447c',
-  borderDim: '#1e2b5c',
-  text: '#e9e2ce',
-  textDim: '#9dabcd',
-  textFaint: '#7c88a8',
+  bg: '#17110b',
+  panel: '#241a11',
+  border: '#4d3a26',
+  borderDim: '#2f2317',
+  text: '#efe3c8',
+  textDim: '#c4b08b',
+  textFaint: '#94805f',
   gold: '#c69a3a',
   error: '#b8542e',
-  // The night city's own sky, sampled a quarter of the way down it. Deeper and cooler than
-  // the `#17224c` panel the bar used to borrow -- that was a violet navy belonging to
-  // nothing on screen, which is what made the bar read as plain against the artwork. The
-  // header keeps its bottom hairline (`border`), so sitting close to `bg` in value costs it
-  // no definition.
-  chrome: '#0c1f38',
+  // A shade above the page, so the bar reads as a band; it keeps its bottom hairline (`border`)
+  // too. Not sampled from the night city: its warm sky a quarter of the way down is mid amber, far
+  // too light for a bar of ivory titles.
+  chrome: '#1f170e',
   // BOTH drawers are parchment now (2026-09-05): day and night are the same two plates with
   // a sun or a crescent over the rose, so they are one object at two hours rather than two
   // objects. The cream is the plate's OWN bottom edge, read back off the ENCODED header's last

@@ -99,6 +99,6 @@ const styles = StyleSheet.create({
   card: { marginTop: 10, marginHorizontal: 6, minHeight: 170, backgroundColor: '#fbf6ea', borderWidth: 1, borderColor: '#5a4632', borderRadius: 3, paddingHorizontal: 9, paddingVertical: 8 },
   title: { fontFamily: FONTS.handBold, fontSize: 19, lineHeight: 20, color: '#2b2118' },
   who: { fontFamily: FONTS.handBody, fontSize: 13, color: '#8a6420', marginTop: 2 },
-  summary: { fontFamily: FONTS.handBody, fontSize: 14.5, lineHeight: 19, color: '#1f3a5f', marginTop: 4 },
+  summary: { fontFamily: FONTS.handBody, fontSize: 14.5, lineHeight: 19, color: '#4a3420', marginTop: 4 },
   ch: { fontFamily: FONTS.handBold, fontSize: 14, color: '#a3271b', marginTop: 6 },
 });

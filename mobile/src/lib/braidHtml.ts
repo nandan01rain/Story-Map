@@ -14,7 +14,7 @@ export const BRAID_HTML = String.raw`<!doctype html>
      already has a material language (the painted map, the Margin's parchment) that the
      braid was the only surface ignoring. */
   :root {
-    --ground: #03060d;
+    --ground: #100b07;
     --ink: #f0c464;
     --quiet: #a8813a;
     --rule: rgba(242,185,60,0.18);
@@ -185,8 +185,8 @@ export const BRAID_HTML = String.raw`<!doctype html>
        locations and documents; none of those exist here, and a legend for absent things
        is worse than no legend. -->
   <div id="legend">
-    <span><i style="background:#6f7ad0"></i>Characters</span>
-    <span><i style="background:#6f74c4"></i>Subplots</span>
+    <span><i style="background:#d8c39a"></i>Characters</span>
+    <span><i style="background:#c98a5c"></i>Subplots</span>
     <span><i style="background:#3fb3a8"></i>Mythic threads</span>
     <span><i style="background:#86c46a"></i>Still open</span>
     <span><i style="background:#74b45f"></i>Plants</span>
@@ -1097,27 +1097,30 @@ const axis = spine.axis, N = axis.slots;
 // to white produces nothing at all, so day drops the glow entirely and lets colour and the
 // casing do the work. That is also what thread on paper actually looks like: it does not
 // glow, it sits there.
+// No blue in either (2026-12-10): the writer's palette is beige, ivory and gold. Night's ground is
+// espresso rather than a blue-black sky, its book bands warm darks, and the two lines that were
+// blue -- characters and subplots -- are ivory and copper by night, umber and rust by day.
 const PALETTES = {
   night: {
-    ground:  0x03060d,
+    ground:  0x100b07,
     chapter: 0xe8b45a, scene: 0xa8926b, event: 0x8b8478,
     plant:   0x74b45f, reveal: 0xc4483c, note: 0xd39a4a,
-    thread:  0x3fb3a8, character: 0x6f7ad0,
-    spine:   0xf5be48, ribbonOpen: 0x86c46a, ribbon: 0x6f74c4,
+    thread:  0x3fb3a8, character: 0xd8c39a,
+    spine:   0xf5be48, ribbonOpen: 0x86c46a, ribbon: 0xc98a5c,
     gold:    0xf2b93c,
     ink: '#f0c464', quiet: '#bb8f3c', band: '#f0c464', act: '#bb8f3c',
-    books: [0x0c1226, 0x0f1329, 0x0a1327, 0x101228, 0x0c0f20],
+    books: [0x1c140c, 0x21170e, 0x1a130b, 0x23180f, 0x18110a],
     glow: 1, sky: true,
-    css: { ground: '#03060d', ink: '#f0c464', quiet: '#a8813a',
-           rule: 'rgba(242,185,60,0.18)', accent: '#f2b93c', pop: 'rgba(3,6,13,0.96)' },
+    css: { ground: '#100b07', ink: '#f0c464', quiet: '#a8813a',
+           rule: 'rgba(242,185,60,0.18)', accent: '#f2b93c', pop: 'rgba(16,11,7,0.96)' },
   },
   day: {
-    // A warm white page rather than a blue-black sky.
+    // A warm white page rather than a dark one.
     ground:  0xfaf7f0,
     chapter: 0xb8862a, scene: 0x8a7f6a, event: 0x7d7568,
     plant:   0x3f7f34, reveal: 0xa8332a, note: 0x9c6a1f,
-    thread:  0x1f7f77, character: 0x3f4a9e,
-    spine:   0xb8860b, ribbonOpen: 0x3f7f34, ribbon: 0x4a4fa0,
+    thread:  0x1f7f77, character: 0x6b4a2a,
+    spine:   0xb8860b, ribbonOpen: 0x3f7f34, ribbon: 0x9a4f2a,
     gold:    0xa8791f,
     ink: '#2b2318', quiet: '#6f6250', band: '#8a6a2a', act: '#8a7f6a',
     books: [0xefe6d4, 0xeae4d6, 0xe9e6dc, 0xece3d8, 0xefe8d8],
@@ -1352,11 +1355,11 @@ scene.background = new THREE.Color(C.ground);
 scene.fog = new THREE.Fog(C.ground, 520, 1800);
 
 const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 1, 4000);
-scene.add(new THREE.AmbientLight(THEME === 'day' ? 0xffffff : 0xdfe6f5, THEME === 'day' ? 0.9 : 0.55));
+scene.add(new THREE.AmbientLight(THEME === 'day' ? 0xffffff : 0xf5ead8, THEME === 'day' ? 0.9 : 0.55));
 const key = new THREE.DirectionalLight(THEME === 'day' ? 0xfff6e8 : 0xffeed4, THEME === 'day' ? 0.75 : 1.15);
 key.position.set(-0.4, 1, 0.8);
 scene.add(key);
-const rim = new THREE.DirectionalLight(THEME === 'day' ? 0xcfd8e8 : 0x8fa8d8, THEME === 'day' ? 0.25 : 0.42);
+const rim = new THREE.DirectionalLight(THEME === 'day' ? 0xe8dcc8 : 0xd8b48a, THEME === 'day' ? 0.25 : 0.42);
 rim.position.set(0.6, -0.5, -0.9);
 scene.add(rim);
 
@@ -1429,7 +1432,7 @@ function buildSky() {
     // Size in PIXELS, not world units: attenuated points nine hundred units away are
     // sub-pixel and simply do not appear. Fixed size also means the sky does not swell as
     // the camera dollies, which would read as motion.
-    map: dotTex, color: 0xc8d6f5, size: 1.7, sizeAttenuation: false,
+    map: dotTex, color: 0xf3e2bd, size: 1.7, sizeAttenuation: false,
     transparent: true, opacity: 0.13, depthWrite: false, depthTest: false,
   }));
   // Parented to a moving camera, so its local bounding sphere is meaningless to the

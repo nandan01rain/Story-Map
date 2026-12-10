@@ -86,7 +86,8 @@ export function chapterNumberInBook<T extends { id: string; project_id: string; 
 export const ANNOTATION_COLORS: Record<'plant' | 'reveal' | 'note', string> = {
   plant: 'rgba(74,122,58,0.35)',
   reveal: 'rgba(184,84,46,0.35)',
-  note: 'rgba(58,106,138,0.35)',
+  // Amber, not the steel blue it was: no blue in the palette (2026-12-10).
+  note: 'rgba(201,138,40,0.35)',
 };
 
 export type SentenceToken = { text: string; start: number; end: number };

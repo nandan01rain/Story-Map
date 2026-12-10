@@ -78,7 +78,7 @@ export type StoryLink = {
 };
 
 /** Swatches that read on both the day parchment and the night blue. */
-export const THREAD_COLORS = ['#c69a3a', '#3f9b8a', '#c0583c', '#6f86d6', '#a266bf', '#6aa84f', '#d0708c', '#8a7a5c'];
+export const THREAD_COLORS = ['#c69a3a', '#3f9b8a', '#c0583c', '#9c6b3c', '#a266bf', '#6aa84f', '#d0708c', '#8a7a5c'];
 
 // 42P01 from Postgres; PGRST205 is PostgREST's "not in the schema cache", which newer
 // versions answer with instead of passing the Postgres error through.

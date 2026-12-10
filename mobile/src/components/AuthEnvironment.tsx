@@ -51,9 +51,11 @@ const ART_WIDTH = 853;
 const ART_HEIGHT = 1844;
 
 const BACKGROUNDS: Record<TimeOfDay, ImageSourcePropType> = {
-  day: require('../../assets/env/bg-day.webp'),
+  day: require('../../assets/env/bg-day-warm.webp'),
   sunset: require('../../assets/env/bg-sunset.webp'),
-  night: require('../../assets/env/bg-night.webp'),
+  // Day and night re-toned from blue to the writer's beige, ivory and gold by scripts/warm-art.py
+  // (2026-12-10): a sepia daytime and a warm night. Sunset was always warm.
+  night: require('../../assets/env/bg-night-warm.webp'),
 };
 
 const SKY_GRADE = require('../../assets/env/sky-grade.webp');

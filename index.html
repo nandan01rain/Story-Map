@@ -17,14 +17,13 @@
 @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cinzel+Decorative:wght@700&family=Spectral:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
 
 :root{
-  /* Night is ROYAL BLUE, not brown (2026-08-30). The leather-and-lamplight reading was
-     one note all the way down -- brown page, brown panels, brown rail -- and the app had no
-     contrast of material anywhere in it. Blue gives the gold something to sit against, and
-     it is the same night the braid has always been drawn on, so opening the braid no longer
-     changes the temperature of the whole screen.
-     Cream ink on blue, and the drawer inverts to cream paper below. */
-  --bg:#0d1533; --bg-alt:#121c40; --panel:#17224c; --panel-2:#1e2b5c;
-  --border:#33447c; --text:#e9e2ce; --text-dim:#9dabcd;
+  /* Night is a WARM DARK (2026-12-10), token for token with the phone (theme.ts NIGHT_COLORS):
+     the writer's palette is beige, ivory and gold, and the royal blue night of 2026-08-30 went.
+     The brown before that failed by being one note all the way down; this one keeps steps --
+     espresso page, leather panels, a lighter border -- so the gold has a ground darker than
+     itself. Ivory ink on espresso, and the drawer inverts to cream paper below. */
+  --bg:#17110b; --bg-alt:#1c150d; --panel:#241a11; --panel-2:#2f2317;
+  --border:#4d3a26; --text:#efe3c8; --text-dim:#c4b08b;
   --gold:#c69a3a; --ember:#b8542e; --teal:#2f9d8a; --gray:#6b5d42; --danger:#b8542e;
   /* List-view redesign: aged-parchment cards need a light surface + dark ink,
      distinct from the rest of the app's dark-panel palette above. */
@@ -33,7 +32,7 @@
   --texture-parchment: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.12 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   --sun: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%238a7355' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='4.2'/%3E%3Cpath d='M12 2v2.4M12 19.6V22M2 12h2.4M19.6 12H22M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M19.1 4.9l-1.7 1.7M6.6 17.4l-1.7 1.7'/%3E%3C/g%3E%3C/svg%3E");
   --moon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%23c69a3a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z'/%3E%3C/svg%3E");
-  /* The hamburger rail is CREAM PAPER against the blue page -- the one place in night mode
+  /* The hamburger rail is CREAM PAPER against the dark page -- the one place in night mode
      where the material changes rather than the shade. Its ink is the page's ink inverted, so
      the drawer reads as a sheet laid on the desk rather than a darker panel of the same
      thing. */
@@ -554,7 +553,7 @@ button.btn.small.btn-x{padding:0 12px;font-size:16px;line-height:1;min-width:0;}
 .anno-widget-btn:hover{border-color:var(--gold);}
 .anno-widget-btn.type-plant{color:#7ab35f;}
 .anno-widget-btn.type-reveal{color:var(--ember);}
-.anno-widget-btn.type-note{color:#5a9ac0;}
+.anno-widget-btn.type-note{color:#c98a28;}
 .anno-widget-btn .awb-count{background:var(--panel-2);color:var(--text-dim);border-radius:9px;padding:1px 8px;font-size:10px;}
 
 #annotation-browser{position:fixed;inset:0;background:var(--bg);z-index:86;display:none;flex-direction:column;}
@@ -620,17 +619,17 @@ button.btn.primary#add-chapter-btn:hover{
 
 
 /* ---------- THE PHONE'S DESIGN, IN LANDSCAPE (2026-10-12) ----------
-   The web app mirrors mobile/: the same royal-blue night and parchment day, the same
+   The web app mirrors mobile/: the same warm dark night and parchment day, the same
    illustrated drawer behind a hamburger, and the project page as the phone's book list --
    laid out for a wide screen rather than squeezed into a phone's column. The desktop shell it
    replaces (a fixed rail, a row of buttons for a header, the braid as the opening view with a
    dock of cards under it) dated from August and had never followed the phone since. */
 :root{
-  --chrome:#0c1f38; --text-faint:#7c88a8; --border-dim:#1e2b5c;
+  --chrome:#1f170e; --text-faint:#94805f; --border-dim:#2f2317;
   /* Sampled from the plates, as on the phone (theme.ts NIGHT_COLORS.rail). */
   --rail:#efdcb5; --rail-ink:#7d5f2c; --rail-dim:#a89268;
   --plate-header:url('assets/drawer-night-header.webp');
-  --plate-city:url('assets/drawer-night-city.webp');
+  --plate-city:url('assets/drawer-night-city-warm.webp');
   --drawer-w:min(82vw, 360px);
 }
 html[data-theme="day"]{
@@ -918,7 +917,7 @@ html[data-theme="day"]{
 .mark-btn:hover{filter:brightness(1.2);}
 .mark-plant{border-color:#4a7a3a;} .mark-plant:hover{background:rgba(74,122,58,0.25);}
 .mark-reveal{border-color:var(--ember);} .mark-reveal:hover{background:rgba(184,84,46,0.2);}
-.mark-note{border-color:#3a6a8a;} .mark-note:hover{background:rgba(58,106,138,0.2);}
+.mark-note{border-color:#c98a28;} .mark-note:hover{background:rgba(201,138,40,0.2);}
 
 /* highlight layer + textarea combo */
 #editor-body{display:flex;gap:0;flex:1;overflow:hidden;padding:0;}
@@ -982,7 +981,7 @@ mark.hl-highlight{background:rgba(212,175,55,0.38);color:var(--text);border-radi
 /* annotations panel */
 .anno-item{padding:11px 18px;border-bottom:1px solid rgba(255,255,255,0.04);}
 .anno-item .anno-type{font-family:var(--font-mono);font-size:9px;text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px;}
-.anno-item.type-plant .anno-type{color:#7ab35f;} .anno-item.type-reveal .anno-type{color:var(--ember);} .anno-item.type-note .anno-type{color:#5a9ac0;}
+.anno-item.type-plant .anno-type{color:#7ab35f;} .anno-item.type-reveal .anno-type{color:var(--ember);} .anno-item.type-note .anno-type{color:#c98a28;}
 .anno-item .anno-snippet{font-family:var(--font-literary);font-style:italic;font-size:12.5px;color:var(--text-dim);margin-bottom:4px;}
 .anno-item .anno-label{font-size:12.5px;line-height:1.4;}
 .anno-item .anno-remove{background:none;border:none;color:var(--text-dim);cursor:pointer;font-size:12px;margin-top:6px;font-family:var(--font-mono);min-width:44px;min-height:44px;display:inline-flex;align-items:center;}
@@ -6934,7 +6933,7 @@ function requestGeoRefresh(){
   const authSceneOverride = localStorage.getItem('storymap-authscene-mode');
   const authTimeMode = (authSceneOverride && authSceneOverride !== 'auto') ? authSceneOverride : resolveCurrentTimeMode();
   document.getElementById('auth-env-flat').src = {
-    day: 'assets/auth-bg-env-day.webp', night: 'assets/auth-bg-env-night.webp', sunset: 'assets/auth-bg-environment.webp'
+    day: 'assets/auth-bg-env-day-warm.webp', night: 'assets/auth-bg-env-night-warm.webp', sunset: 'assets/auth-bg-environment.webp'
   }[authTimeMode];
   if(authTimeMode !== 'sunset') authScreen.classList.add('auth-time-' + authTimeMode);
   // The dark wordmark reads fine against day/sunset's brighter sky, but disappears against
@@ -7100,7 +7099,7 @@ function requestGeoRefresh(){
     switchProjectBtn.style.display = 'none';
     appSettingsBtn.style.display = 'none';
     currentProjectId = null;
-    setThemeColor({ day: '#6b95bb', night: '#050c19', sunset: '#6b5a6e' }[authTimeMode]);
+    setThemeColor({ day: '#c4a778', night: '#100b07', sunset: '#6b5a6e' }[authTimeMode]);
   }
 
   function showProjectScreen(){
@@ -7127,7 +7126,7 @@ function requestGeoRefresh(){
     signOutBtn.style.display = '';
     switchProjectBtn.style.display = '';
     appSettingsBtn.style.display = '';
-    setThemeColor('#0c1f38');
+    setThemeColor('#1f170e');
 
     const project = await updateAppProjectName(projectId);
     const projectType = (project && project.project_type) || 'writing';

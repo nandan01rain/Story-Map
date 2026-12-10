@@ -24,9 +24,6 @@ import { FONTS, type ThemeColors, useTheme } from '../theme';
 type Props = NativeStackScreenProps<SignedInStackParamList, 'ChapterDrawer'>;
 
 const STATUSES: Chapter['status'][] = ['idea', 'outline', 'drafted', 'final'];
-// Fixed (not theme-swapped) -- a semantic "within target" indicator, same blue in both
-// day and night, the same way colors.error/colors.gold stay fixed for their own signals.
-const WORD_COUNT_OK = '#4a90d9';
 
 // Ports the PWA's chapter drawer (index.html, openDrawer()/renderChapterScenes()):
 // title, position (book/act), status, notes, word count vs. book target, scenes list,
@@ -139,7 +136,7 @@ export default function ChapterDrawerScreen({ route, navigation }: Props) {
   // glows: blue under 75% of target, yellow from 75% up to the target, red past it.
   // No target set at all -> default text color, no judgment either way.
   const wordCountColor =
-    targetMax === null ? colors.text : wc > targetMax ? colors.error : wc >= targetMax * 0.75 ? colors.gold : WORD_COUNT_OK;
+    targetMax === null ? colors.text : wc > targetMax ? colors.error : wc >= targetMax * 0.75 ? colors.gold : colors.textDim; // still growing: quiet, not blue
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>

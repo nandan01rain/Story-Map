@@ -27,9 +27,9 @@ const WORDMARK_GOLD = require('../../assets/env/wordmark-gold.webp');
 // by day, warm amber through the sunrise/sunset window, and at night THE APP'S OWN NIGHT --
 // taken from NIGHT_COLORS rather than written here, because this page hands over to the
 // project picker on its Projects tab and that screen draws with the theme: a night palette
-// of its own put a brown tab bar under a navy list (2026-09-19). Night is royal blue since
-// 2026-08-30 (theme.ts has the reasoning); the leather this used to be predates that. Gold
-// is the same in all three -- it is the app's constant.
+// of its own put a brown tab bar under a navy list (2026-09-19). Night is a warm dark since
+// 2026-12-10, after royal blue from 2026-08-30 (theme.ts has the reasoning). Gold is the same
+// in all three -- it is the app's constant.
 type LandingPalette = {
   bg: string;
   card: string;
