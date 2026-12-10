@@ -12,6 +12,8 @@
 --      chapters, chapter scenes, current documents, pages, live scene-sketch versions, storyboard
 --      notes and characters. History (retired documents, set-aside versions) is left out.
 --   5. documents.retired_by now points at the ruling that retired a document.
+--   6. A ruling's wording is never silently overwritten: when its label, statement or "replaces"
+--      text is changed, a trigger first appends the old wording, dated, to rulings.history.
 --
 --   NOTHING IS DELETED, by the database's own rule: these tables let their owner read, add and
 --   change rows, and have no policy that lets anyone delete one. A ruling that no longer holds is
@@ -37,10 +39,40 @@ create table if not exists public.rulings (
   applies_from  text not null default 'always' check (applies_from in ('always', 'chapter')),
   applies_chapter_id uuid references public.chapters (id) on delete set null,
   status        text not null default 'active' check (status in ('active', 'superseded', 'withdrawn')),
+  -- Earlier wording, oldest first: [{ "label", "statement", "replaces_text", "replaced_at" }].
+  -- Written by the trigger below, never by the apps.
+  history       jsonb not null default '[]'::jsonb,
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now()
 );
 create index if not exists rulings_project_idx on public.rulings (project_id, ruled_on desc);
+-- (For a database that ran an earlier copy of this file.)
+alter table public.rulings add column if not exists history jsonb not null default '[]'::jsonb;
+
+-- The old wording goes into history before it is replaced -- in the database, so no app (or
+-- assistant) can change a ruling's words without the old ones being kept. History itself cannot
+-- be rewritten through an update: whatever an update sends for it is ignored.
+create or replace function public.rulings_keep_history()
+returns trigger
+language plpgsql
+as $fn$
+begin
+  new.history := old.history;
+  if new.label is distinct from old.label
+     or new.statement is distinct from old.statement
+     or new.replaces_text is distinct from old.replaces_text then
+    new.history := old.history || jsonb_build_array(jsonb_build_object(
+      'label', old.label, 'statement', old.statement, 'replaces_text', old.replaces_text, 'replaced_at', now()));
+    new.updated_at := now();
+  end if;
+  return new;
+end
+$fn$;
+
+drop trigger if exists rulings_keep_history on public.rulings;
+create trigger rulings_keep_history
+  before update on public.rulings
+  for each row execute function public.rulings_keep_history();
 
 create table if not exists public.retired_terms (
   id          uuid primary key default gen_random_uuid(),

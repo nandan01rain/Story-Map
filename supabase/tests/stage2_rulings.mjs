@@ -126,6 +126,19 @@ console.log('\nA withdrawn term is not swept');
 await db.exec(`update public.retired_terms set status = 'withdrawn' where term = 'sky'`);
 ok(!(await sweep()).some((h) => h.term === 'sky'), 'withdrawn: gone from the sweep, still in the table');
 
+console.log('\nThe wording is never silently overwritten');
+await db.exec(`update public.rulings set statement = 'The ferryman is Kal.', label = 'R1 — the ferryman (revised)' where id = '${id(70)}'`);
+let r1 = (await q(`select label, statement, history from public.rulings where id = '${id(70)}'`))[0];
+ok(r1.statement === 'The ferryman is Kal.' && r1.history.length === 1 && r1.history[0].statement === 'The ferryman is not Kael.' && r1.history[0].label === 'R1 — the ferryman' && !!r1.history[0].replaced_at,
+  'an edit keeps the old label and statement in history, dated', JSON.stringify(r1.history));
+await db.exec(`update public.rulings set statement = 'The ferryman is Kal, always.' where id = '${id(70)}'`);
+r1 = (await q(`select history from public.rulings where id = '${id(70)}'`))[0];
+ok(r1.history.length === 2 && r1.history[1].statement === 'The ferryman is Kal.', 'a second edit keeps both earlier versions, oldest first');
+await db.exec(`update public.rulings set history = '[]'::jsonb where id = '${id(70)}'`);
+ok((await q(`select history from public.rulings where id = '${id(70)}'`))[0].history.length === 2, 'an update cannot rewrite or empty the history');
+await db.exec(`update public.rulings set status = 'active' where id = '${id(70)}'`);
+ok((await q(`select history from public.rulings where id = '${id(70)}'`))[0].history.length === 2, 'a change that leaves the wording alone adds nothing');
+
 console.log('\nNothing is deleted; no one else can see it');
 await db.exec(`grant usage on schema public, auth to authenticated; grant all on all tables in schema public to authenticated; grant execute on all functions in schema public, auth to authenticated; set role authenticated;`);
 for (const t of ['rulings', 'retired_terms', 'sweep_dismissals']) {
