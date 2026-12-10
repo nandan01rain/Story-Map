@@ -63,6 +63,7 @@ export function describeSnapshot(s: Snapshot): string {
     `${s.treatments?.length ?? 0} treatments`,
     `${s.storyboardEvents?.length ?? 0} storyboard events`,
     `${s.characterImages?.length ?? 0} character pictures`,
+    `${s.rulings?.length ?? 0} rulings`,
   ];
   const warn = s.incomplete?.length ? ` Incomplete when saved: ${s.incomplete.join(', ')}.` : '';
   return `${name}, saved ${when}. ${bits.join(', ')}.${warn}`;
@@ -83,6 +84,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Every table a snapshot carries, parents before children (the foreign keys are real). */
 const TABLES: [table: string, key: keyof Snapshot][] = [
   ['chapters', 'chapters'],
+  // Rulings before documents: a document a ruling retired points at it (documents.retired_by),
+  // and the database refuses the link to a ruling not yet there. A ruling needs only its
+  // chapter (applies_chapter_id); what it replaces is jsonb, remapped like any other id.
+  ['rulings', 'rulings'],
   ['documents', 'documents'],
   ['scenes', 'scenes'],
   ['sticky_notes', 'pages'],
@@ -97,6 +102,8 @@ const TABLES: [table: string, key: keyof Snapshot][] = [
   ['graph_nodes', 'graphNodes'],
   ['graph_edges', 'graphEdges'],
   ['document_progressions', 'documentProgressions'],
+  ['retired_terms', 'retiredTerms'],
+  ['sweep_dismissals', 'sweepDismissals'],
   ['trash', 'trash'],
 ];
 

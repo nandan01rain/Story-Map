@@ -51,7 +51,7 @@ const DOCS_MIRRORED_KEY = 'backup-docs-mirrored:';
 const PICTURES_MIRRORED_KEY = 'backup-pictures-mirrored:';
 const DEBOUNCE_MS = 20_000;
 /** Bumped when the snapshot's shape changes, so a restore can tell what it is reading. */
-export const SNAPSHOT_VERSION = 4;
+export const SNAPSHOT_VERSION = 5;
 
 export type Snapshot = {
   snapshotVersion: number;
@@ -78,6 +78,13 @@ export type Snapshot = {
    * instead, because project.json is rewritten after every pause in writing.
    */
   characterImages?: CharacterImage[];
+  /**
+   * Since version 5 (20261210b): the rulings ledger, the wording each retires, and the hits marked
+   * "fine" with their reasons. Stage 3's `decisions` joins them here when it exists (handoff §60).
+   */
+  rulings?: unknown[];
+  retiredTerms?: unknown[];
+  sweepDismissals?: unknown[];
   graphNodes: unknown[];
   graphEdges: unknown[];
   trash: unknown[];
@@ -264,6 +271,9 @@ export async function collectSnapshot(projectId: string, opts: { pictures?: bool
     storyboardLinks,
     storyboardCast,
     characterFields,
+    rulings,
+    retiredTerms,
+    sweepDismissals,
     graphNodes,
     graphEdges,
     trash,
@@ -279,6 +289,9 @@ export async function collectSnapshot(projectId: string, opts: { pictures?: bool
       table('storyboard_links', projectId, incomplete),
       table('storyboard_cast', projectId, incomplete),
       table('character_fields', projectId, incomplete),
+      table('rulings', projectId, incomplete),
+      table('retired_terms', projectId, incomplete),
+      table('sweep_dismissals', projectId, incomplete),
       table('graph_nodes', projectId, incomplete),
       table('graph_edges', projectId, incomplete),
       table('trash', projectId, incomplete),
@@ -322,6 +335,9 @@ export async function collectSnapshot(projectId: string, opts: { pictures?: bool
     storyboardCast,
     characterFields,
     characterImages,
+    rulings,
+    retiredTerms,
+    sweepDismissals,
     graphNodes,
     graphEdges,
     trash,
