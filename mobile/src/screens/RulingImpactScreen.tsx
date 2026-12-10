@@ -22,7 +22,7 @@ const KIND_LABEL: Record<SweepHit['source_kind'], string> = {
 export default function RulingImpactScreen({ route, navigation }: Props) {
   const { projectId, rulingId } = route.params;
   const user = useAuthStore((s) => s.user);
-  const { rulings, terms, fetch, sweep, dismiss, setStatus, addTerm, withdrawTerm } = useRulingStore();
+  const { rulings, terms, fetch, sweep, dismiss, setStatus, addTerm, withdrawTerm, editWording } = useRulingStore();
   const ruling = rulings.find((r) => r.id === rulingId) ?? null;
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -34,6 +34,18 @@ export default function RulingImpactScreen({ route, navigation }: Props) {
   const [reason, setReason] = useState('');
   const [newTerm, setNewTerm] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(false);
+  const [editing, setEditing] = useState<{ label: string; statement: string; replaces_text: string } | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+
+  async function saveWording() {
+    if (!ruling || !editing) return;
+    if (!editing.statement.trim()) return Alert.alert('The ruling itself', 'A ruling needs its statement.');
+    const same = editing.label.trim() === ruling.label && editing.statement.trim() === ruling.statement && editing.replaces_text.trim() === ruling.replaces_text;
+    if (same) return setEditing(null);
+    const { error: e } = await editWording(ruling.id, editing);
+    if (e) return Alert.alert('Not saved', e);
+    setEditing(null);
+  }
 
   const run = useCallback(async () => {
     setRunning(true);
@@ -104,12 +116,45 @@ export default function RulingImpactScreen({ route, navigation }: Props) {
       <ScrollView contentContainerStyle={styles.body}>
         {ruling && (
           <View style={styles.ruling}>
-            <View style={styles.row}>
-              <Text style={styles.label}>{ruling.label || 'Untitled ruling'}</Text>
-              <Text style={styles.date}>{ruling.ruled_on}</Text>
-            </View>
-            <Text style={styles.statement}>{ruling.statement}</Text>
-            {!!ruling.replaces_text && <Text style={styles.replaces}>Replaces: {ruling.replaces_text}</Text>}
+            {editing ? (
+              <View style={styles.edit}>
+                <Text style={styles.small}>The present wording is kept, dated, under Earlier wording.</Text>
+                <TextInput style={styles.editInput} value={editing.label} onChangeText={(v) => setEditing({ ...editing, label: v })} placeholder="Label" placeholderTextColor={colors.textFaint} />
+                <TextInput style={[styles.editInput, styles.editTall]} value={editing.statement} onChangeText={(v) => setEditing({ ...editing, statement: v })} multiline placeholder="The ruling, in your words" placeholderTextColor={colors.textFaint} />
+                <TextInput style={styles.editInput} value={editing.replaces_text} onChangeText={(v) => setEditing({ ...editing, replaces_text: v })} multiline placeholder="What it replaces (optional)" placeholderTextColor={colors.textFaint} />
+                <View style={styles.row}>
+                  <Pressable onPress={() => setEditing(null)} hitSlop={8}><Text style={styles.small}>Cancel</Text></Pressable>
+                  <View style={{ flex: 1 }} />
+                  <Pressable onPress={saveWording} style={styles.doneBtn}><Text style={styles.doneText}>Save wording</Text></Pressable>
+                </View>
+              </View>
+            ) : (
+              <>
+                <View style={styles.row}>
+                  <Text style={styles.label}>{ruling.label || 'Untitled ruling'}</Text>
+                  <Text style={styles.date}>{ruling.ruled_on}</Text>
+                </View>
+                <Text style={styles.statement}>{ruling.statement}</Text>
+                {!!ruling.replaces_text && <Text style={styles.replaces}>Replaces: {ruling.replaces_text}</Text>}
+                <Pressable onPress={() => setEditing({ label: ruling.label, statement: ruling.statement, replaces_text: ruling.replaces_text })} hitSlop={6}>
+                  <Text style={styles.small}>Edit wording</Text>
+                </Pressable>
+              </>
+            )}
+            {(ruling.history?.length ?? 0) > 0 && (
+              <>
+                <Pressable onPress={() => setShowHistory(!showHistory)} hitSlop={6}>
+                  <Text style={styles.small}>Earlier wording — {ruling.history!.length} {showHistory ? '▾' : '▸'}</Text>
+                </Pressable>
+                {showHistory && [...ruling.history!].reverse().map((w, i) => (
+                  <View key={i} style={styles.old}>
+                    <Text style={styles.date}>Until {w.replaced_at.slice(0, 10)}{w.label ? `  ·  ${w.label}` : ''}</Text>
+                    <Text style={styles.oldText}>{w.statement}</Text>
+                    {!!w.replaces_text && <Text style={styles.replaces}>Replaces: {w.replaces_text}</Text>}
+                  </View>
+                ))}
+              </>
+            )}
             <Text style={styles.applies}>{ruling.applies_from === 'always' ? 'Applies always — it rewrites the past.' : 'Applies from a chapter on.'}{ruling.status !== 'active' ? `  ·  ${ruling.status}` : ''}</Text>
             <View style={styles.terms}>
               {myTerms.map((t) => (
@@ -198,6 +243,11 @@ function makeStyles(colors: ThemeColors) {
     statement: { color: colors.text, fontFamily: FONTS.literary, fontSize: 15.5, lineHeight: 22 },
     replaces: { color: colors.textDim, fontSize: 13 },
     applies: { color: colors.textFaint, fontSize: 12.5 },
+    edit: { gap: 8 },
+    editInput: { color: colors.text, fontSize: 15, borderWidth: 1, borderColor: colors.borderDim, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, textAlignVertical: 'top' },
+    editTall: { minHeight: 88, fontFamily: FONTS.literary, fontSize: 15.5, lineHeight: 22 },
+    old: { borderLeftWidth: 2, borderLeftColor: colors.borderDim, paddingLeft: 10, gap: 3 },
+    oldText: { color: colors.textDim, fontFamily: FONTS.literary, fontSize: 14, lineHeight: 20 },
     terms: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
     term: { color: colors.text, fontSize: 13, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 10, backgroundColor: withOpacity(colors.error, 0.16) },
     termOff: { opacity: 0.45, textDecorationLine: 'line-through' },

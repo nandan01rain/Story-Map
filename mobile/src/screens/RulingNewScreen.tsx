@@ -13,6 +13,15 @@ import { FONTS, type ThemeColors, useTheme, withOpacity } from '../theme';
 
 type Props = NativeStackScreenProps<SignedInStackParamList, 'RulingNew'>;
 
+/** An Alert as a question: resolves true for the second button, false for Not now or a dismiss. */
+const ask = (title: string, message: string, yes: string) =>
+  new Promise<boolean>((resolve) =>
+    Alert.alert(title, message, [
+      { text: 'Not now', style: 'cancel', onPress: () => resolve(false) },
+      { text: yes, onPress: () => resolve(true) },
+    ], { cancelable: true, onDismiss: () => resolve(false) }),
+  );
+
 const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -23,7 +32,7 @@ const today = () => {
 export default function RulingNewScreen({ route, navigation }: Props) {
   const { projectId } = route.params;
   const user = useAuthStore((s) => s.user);
-  const { rulings, create, retireDocuments } = useRulingStore();
+  const { rulings, create, retireDocuments, supersede } = useRulingStore();
   const { documents, fetchDocuments } = useDocumentStore();
   const { chapters, fetchChapters } = useChapterStore();
   const { colors } = useTheme();
@@ -68,16 +77,27 @@ export default function RulingNewScreen({ route, navigation }: Props) {
     if (error && !ruling) return Alert.alert('Not saved', error);
     if (error) Alert.alert('Saved, with a problem', error);
     const docIds = refs.filter((r) => r.type === 'document').map((r) => r.id);
-    const go = () => navigation.replace('RulingImpact', { projectId, rulingId: ruling!.id });
-    if (!docIds.length) return go();
-    Alert.alert(
+    if (docIds.length && (await ask(
       `Retire the ${docIds.length === 1 ? 'document' : `${docIds.length} documents`} it replaces?`,
       'They are kept exactly as they are, marked retired by this ruling: out of search unless you ask for history, and out of what the assistants read.',
-      [
-        { text: 'Not now', style: 'cancel', onPress: go },
-        { text: 'Retire', onPress: async () => { const r = await retireDocuments(ruling!.id, docIds); if (r.error) Alert.alert('Not retired', r.error); void fetchDocuments(projectId); go(); } },
-      ],
-    );
+      'Retire',
+    ))) {
+      const r = await retireDocuments(ruling!.id, docIds);
+      if (r.error) Alert.alert('Not retired', r.error);
+      void fetchDocuments(projectId);
+    }
+    // Earlier rulings it links that are still in force: offer to mark them superseded. Nothing else
+    // about them changes -- their words, terms and dismissals all stay.
+    const earlier = refs.filter((r) => r.type === 'ruling' && rulings.find((x) => x.id === r.id)?.status === 'active').map((r) => r.id);
+    if (earlier.length && (await ask(
+      earlier.length === 1 ? `Mark "${refName({ type: 'ruling', id: earlier[0] })}" superseded?` : `Mark the ${earlier.length} earlier rulings superseded?`,
+      'It stays in the ledger with everything it recorded, marked superseded. You can see it any time.',
+      'Mark',
+    ))) {
+      const r = await supersede(earlier);
+      if (r.error) Alert.alert('Not marked', r.error);
+    }
+    navigation.replace('RulingImpact', { projectId, rulingId: ruling!.id });
   }
 
   return (

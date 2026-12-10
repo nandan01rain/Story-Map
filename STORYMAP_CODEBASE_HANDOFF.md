@@ -6153,3 +6153,31 @@ by those, not run.
 **Not verified:** the live database (the migration is unrun), the phone screens on a device, and
 the real sweep against the real manuscript.
 
+
+### 59.1 After acceptance: wording history, the supersede offer, backups (2026-12-10)
+
+The writer accepted Stages 1 and 2 and asked for three things before Stage 3:
+
+- **Wording history, enforced by the database.** `rulings.history` (jsonb, oldest first) and the
+  trigger `rulings_keep_history` went into `20261210b_rulings.sql` *before it was pasted*, so it is
+  one paste. Editing a ruling's label, statement or "replaces" text appends the old wording, dated,
+  first; whatever an update sends for `history` is ignored, so it cannot be rewritten or emptied. A
+  status-only change adds nothing. `stage2_rulings.mjs` is 30/30 with four checks for this.
+  - **Both apps:** "Edit wording" on the ruling card opens the three fields in place, saying the
+    present wording will be kept; "Earlier wording — N" folds out the old versions, newest first,
+    each "Until <date> · <old label>". The apps never write `history` themselves.
+- **The supersede offer.** Saving a ruling that links earlier rulings still in force asks
+  "Mark … superseded?" (Not now / Mark), after the document-retire offer. Only `status` changes;
+  the earlier ruling keeps its words, terms and dismissals. Phone: `supersede()` in
+  `rulingStore.ts`, the offers chained through a promise-wrapped Alert in `RulingNewScreen.tsx`.
+- **Backups.** Snapshot version 5 carries `rulings`, `retired_terms` and `sweep_dismissals`, in
+  the share-sheet file and the folder mirror (`mobile/src/lib/backup.ts`). Restore writes rulings
+  before documents, because `documents.retired_by` points at a ruling, and the two child tables
+  after (`restore.ts`). A database without the tables lists them under "incomplete", which is not
+  an error. **Stage 3 adds `decisions` to the same lists.**
+
+**Verified:** the PGlite test above. The studio harness (its stand-in database now applies the
+rulings defaults and mimics the history trigger) checked: R1 saved; R2 linking R1 with "Not now"
+left R1 in force; R3 linking both with "Mark" superseded both; R2's wording edited, the old label and
+statement listed under Earlier wording with the date. No console errors. `tsc` clean.
+**Not verified:** the phone screens on a device; a backup taken and restored with rulings in it.

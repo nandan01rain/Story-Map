@@ -11,6 +11,9 @@ import { supabase } from '../lib/supabase';
 
 export type RulingRef = { type: 'document' | 'ruling'; id: string };
 
+/** A ruling's wording before an edit, kept by the database (rulings_keep_history), oldest first. */
+export type RulingWording = { label: string; statement: string; replaces_text: string; replaced_at: string };
+
 export type Ruling = {
   id: string;
   project_id: string;
@@ -22,7 +25,10 @@ export type Ruling = {
   applies_from: 'always' | 'chapter';
   applies_chapter_id: string | null;
   status: 'active' | 'superseded' | 'withdrawn';
+  /** Written only by the database: the old wording, dated, every time it is edited. */
+  history?: RulingWording[];
   created_at: string;
+  updated_at?: string;
 };
 
 export type RetiredTerm = { id: string; ruling_id: string; term: string; note: string; status: 'active' | 'withdrawn' };
@@ -71,6 +77,13 @@ type State = {
   fetch: (projectId: string) => Promise<void>;
   create: (p: { projectId: string; userId: string; draft: RulingDraft }) => Promise<{ ruling: Ruling | null; error: string | null }>;
   setStatus: (id: string, status: Ruling['status']) => Promise<{ error: string | null }>;
+  /** Marks earlier rulings superseded -- only those still active; the rows are otherwise untouched. */
+  supersede: (ids: string[]) => Promise<{ error: string | null }>;
+  /**
+   * Changes a ruling's label, statement or "replaces" text. The database files the old wording,
+   * dated, in the ruling's history before the change lands, so nothing is silently overwritten.
+   */
+  editWording: (id: string, w: { label: string; statement: string; replaces_text: string }) => Promise<{ error: string | null }>;
   addTerm: (p: { projectId: string; userId: string; rulingId: string; term: string; note: string }) => Promise<{ error: string | null }>;
   withdrawTerm: (id: string) => Promise<{ error: string | null }>;
   sweep: (rulingId: string) => Promise<{ hits: SweepHit[]; error: string | null }>;
@@ -121,6 +134,25 @@ export const useRulingStore = create<State>((set, get) => ({
     const { error } = await supabase.from('rulings').update({ status, updated_at: new Date().toISOString() }).eq('id', id);
     if (!error) set({ rulings: get().rulings.map((r) => (r.id === id ? { ...r, status } : r)) });
     return { error: error?.message ?? null };
+  },
+
+  supersede: async (ids) => {
+    if (!ids.length) return { error: null };
+    const { error } = await supabase.from('rulings').update({ status: 'superseded', updated_at: new Date().toISOString() }).in('id', ids).eq('status', 'active');
+    if (!error) set({ rulings: get().rulings.map((r) => (ids.includes(r.id) && r.status === 'active' ? { ...r, status: 'superseded' } : r)) });
+    return { error: error?.message ?? null };
+  },
+
+  editWording: async (id, w) => {
+    const { data, error } = await supabase
+      .from('rulings')
+      .update({ label: w.label.trim(), statement: w.statement.trim(), replaces_text: w.replaces_text.trim() })
+      .eq('id', id)
+      .select('*')
+      .single();
+    if (error) return { error: error.message };
+    set({ rulings: get().rulings.map((r) => (r.id === id ? (data as Ruling) : r)) });
+    return { error: null };
   },
 
   addTerm: async ({ projectId, userId, rulingId, term, note }) => {

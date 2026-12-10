@@ -335,6 +335,9 @@ svg.strings{position:absolute;top:0;left:0;pointer-events:none;z-index:40}
 .rl-snip mark{background:color-mix(in srgb,var(--danger) 30%,transparent);color:var(--text)}
 .rl-acts{display:flex;gap:18px;font-size:13.5px}
 .rl-reason{font-style:italic;font-size:13px;color:var(--dim)}
+.rl-edit{margin-top:0}
+.rl-old{border-left:2px solid var(--border-dim);padding-left:10px;margin:4px 0}
+.rl-oldtext{font-family:var(--serif);font-size:14.5px;line-height:1.45;color:var(--dim)}
 .rl-group{font-family:var(--heading);color:var(--gold);font-size:13px;margin:18px 0 6px}
 .rl-form label,.rl-form .rf-row{display:flex;flex-direction:column;gap:4px;margin-top:10px;font-family:var(--heading);font-size:12px;letter-spacing:.08em;color:var(--gold)}
 .rl-form input,.rl-form textarea,.rl-form select{font:inherit;font-family:var(--serif);font-size:15px;letter-spacing:0;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:7px 9px}
@@ -2351,7 +2354,7 @@ window.addEventListener('resize', () => { if (tab === 'journal') drawDesk(); });
 // found by sweep_ruling() (plain search, no AI; 20261210b_rulings.sql). A place can be opened or
 // marked "fine" with a reason, which is kept. Re-run until nothing is left unresolved. Nothing here
 // is deleted: rulings are withdrawn or superseded, terms withdrawn. Same rows as the phone's.
-const RL = { rulings: [], terms: [], open: null, missing: false, hits: null, showDone: false, form: false };
+const RL = { rulings: [], terms: [], open: null, missing: false, hits: null, showDone: false, form: false, editing: null, showHistory: false };
 const RL_KIND = { chapter: 'Chapter', scene: 'Chapter scene', document: 'Document', page: 'Page', sketch: 'Scene', storyboard: 'Storyboard note', character: 'Character' };
 const RL_KINDS = { chapter: 'Chapters', scene: 'Chapter scenes', document: 'Documents', page: 'Pages', sketch: 'Scenes', storyboard: 'Storyboard', character: 'Characters' };
 const rlMissing = (e) => !!e && (e.code === '42P01' || e.code === 'PGRST205' || e.code === 'PGRST202');
@@ -2382,7 +2385,7 @@ function drawRulingList(){
       <div class="tt" style="font-size:19px">${esc(r.label || 'Untitled ruling')}</div>
       <div class="tg">${esc(r.ruled_on)}${r.status !== 'active' ? ' · ' + r.status : ''}${terms.length ? ' · ' + terms.map((t) => `<s>${esc(t)}</s>`).join(', ') : ''}</div></button>`;
   }).join('') || '<p class="note-msg">No rulings yet. A ruling is a decision in your words, and the old wording it retires — then you see everywhere that wording still is.</p>';
-  $('#rl-list').onclick = (e) => { const b = e.target.closest('[data-id]'); if (!b) return; RL.open = b.dataset.id; RL.form = false; RL.hits = null; drawRulingList(); drawRulingPane(); };
+  $('#rl-list').onclick = (e) => { const b = e.target.closest('[data-id]'); if (!b) return; RL.open = b.dataset.id; RL.form = false; RL.hits = null; RL.editing = null; drawRulingList(); drawRulingPane(); };
 }
 
 function drawRulingPane(){
@@ -2394,9 +2397,18 @@ function drawRulingPane(){
   const anchor = r.applies_from === 'chapter' && S.chapters.find((c) => c.id === r.applies_chapter_id);
   pane.innerHTML = `<div class="rl">
     <div class="rl-card">
-      <div class="rl-head"><span class="rl-label">${esc(r.label || 'Untitled ruling')}</span><span class="status">${esc(r.ruled_on)}${r.status !== 'active' ? ' · ' + esc(r.status) : ''}</span></div>
+      ${RL.editing === r.id ? `<div class="rl-form rl-edit">
+        <div class="status">The present wording is kept, dated, under Earlier wording.</div>
+        <label>Label <input id="re-label" value="${esc(r.label)}"></label>
+        <label>The ruling, in your words <textarea id="re-statement" rows="4">${esc(r.statement)}</textarea></label>
+        <label>What it replaces <textarea id="re-replaces" rows="2">${esc(r.replaces_text || '')}</textarea></label>
+        <div style="display:flex;gap:10px;margin-top:6px"><button class="btn solid" id="re-save">Save wording</button><button class="btn" id="re-cancel">Cancel</button></div>
+      </div>` : `<div class="rl-head"><span class="rl-label">${esc(r.label || 'Untitled ruling')}</span><span class="status">${esc(r.ruled_on)}${r.status !== 'active' ? ' · ' + esc(r.status) : ''}</span></div>
       <div class="rl-statement">${esc(r.statement)}</div>
       ${r.replaces_text ? `<div class="status">Replaces: ${esc(r.replaces_text)}</div>` : ''}
+      <a href="#" id="rl-edit" class="status">Edit wording</a>`}
+      ${(r.history || []).length ? `<a href="#" id="rl-hist" class="status">Earlier wording — ${r.history.length} ${RL.showHistory ? '▾' : '▸'}</a>
+      ${RL.showHistory ? [...r.history].reverse().map((w) => `<div class="rl-old"><div class="status">Until ${esc(String(w.replaced_at || '').slice(0, 10))}${w.label ? ' · ' + esc(w.label) : ''}</div><div class="rl-oldtext">${esc(w.statement)}</div>${w.replaces_text ? `<div class="status">Replaces: ${esc(w.replaces_text)}</div>` : ''}</div>`).join('') : ''}` : ''}
       ${(r.replaces_refs || []).length ? `<div class="status">Linked: ${(r.replaces_refs || []).map((x) => esc(x.type === 'document' ? (S.docs.find((d) => d.id === x.id)?.title || 'a document') : 'Ruling: ' + (RL.rulings.find((y) => y.id === x.id)?.label || '…'))).join(' · ')}</div>` : ''}
       <div class="status">${anchor ? `Applies from ${esc(bookName(anchor.book))} · ${esc(anchor.title || 'Untitled')} on.` : 'Applies always — it rewrites the past.'}</div>
       <div class="rl-terms">${terms.map((t) => `<span class="rl-term ${t.status !== 'active' ? 'off' : ''}" title="${t.status === 'active' ? 'Double-click to withdraw it' : 'Withdrawn'}" data-t="${t.id}">${esc(t.term)}${t.note ? ` <i>— ${esc(t.note)}</i>` : ''}</span>`).join('')}<a href="#" id="rl-addt">+ a term</a></div>
@@ -2417,6 +2429,22 @@ function drawRulingPane(){
     const { data, error } = await sb.from('retired_terms').insert({ user_id: userId, project_id: projectId, ruling_id: r.id, term: term.trim(), note: note.trim() }).select('*').single();
     if (error) return alert(error.message); RL.terms.push(data); drawRulingList(); drawRulingPane();
   };
+  const ed = $('#rl-edit');
+  if (ed) ed.onclick = (e) => { e.preventDefault(); RL.editing = r.id; drawRulingPane(); };
+  const hi = $('#rl-hist');
+  if (hi) hi.onclick = (e) => { e.preventDefault(); RL.showHistory = !RL.showHistory; drawRulingPane(); };
+  if (RL.editing === r.id) {
+    $('#re-cancel').onclick = () => { RL.editing = null; drawRulingPane(); };
+    $('#re-save').onclick = async () => {
+      const w = { label: $('#re-label').value.trim(), statement: $('#re-statement').value.trim(), replaces_text: $('#re-replaces').value.trim() };
+      if (!w.statement) return alert('A ruling needs its statement.');
+      if (w.label === r.label && w.statement === r.statement && w.replaces_text === (r.replaces_text || '')) { RL.editing = null; return drawRulingPane(); }
+      // The database files the old wording in r.history before this lands (rulings_keep_history).
+      const { data, error } = await sb.from('rulings').update(w).eq('id', r.id).select('*').single();
+      if (error) return alert(error.message);
+      Object.assign(r, data); RL.editing = null; drawRulingList(); drawRulingPane();
+    };
+  }
   const st = $('#rl-status');
   if (st) st.onclick = async (e) => {
     e.preventDefault(); const v = prompt('No longer in force? Type "superseded" or "withdrawn". It stays in the ledger, marked.'); if (!v) return;
@@ -2508,6 +2536,16 @@ function drawRulingForm(pane){
     if (docIds.length && confirm(`Retire the ${docIds.length === 1 ? 'document' : docIds.length + ' documents'} it replaces?\n\nThey are kept exactly as they are, marked retired by this ruling: out of search unless you ask for history, and out of what the assistants read.`)) {
       const { error: e3 } = await sb.from('documents').update({ status: 'retired', retired_by: row.id, retired_on: new Date().toISOString() }).in('id', docIds);
       if (e3) alert('Not retired: ' + e3.message); else { await loadDocs(); tellParent('documents'); }
+    }
+    // Earlier rulings it links that are still in force: offer to mark them superseded. Nothing else
+    // about them changes -- their words, terms and dismissals all stay.
+    const earlier = refs.filter((x) => x.type === 'ruling' && RL.rulings.find((y) => y.id === x.id)?.status === 'active').map((x) => x.id);
+    if (earlier.length) {
+      const name = earlier.length === 1 ? `"${RL.rulings.find((y) => y.id === earlier[0]).label || 'the earlier ruling'}"` : `the ${earlier.length} earlier rulings`;
+      if (confirm(`Mark ${name} superseded?\n\nIt stays in the ledger with everything it recorded, marked superseded.`)) {
+        const { error: e4 } = await sb.from('rulings').update({ status: 'superseded', updated_at: new Date().toISOString() }).in('id', earlier).eq('status', 'active');
+        if (e4) alert('Not marked: ' + e4.message);
+      }
     }
     await loadRulings(); RL.open = row.id; RL.form = false; drawRulingList(); drawRulingPane();
   };
