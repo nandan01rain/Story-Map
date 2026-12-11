@@ -29,7 +29,8 @@ export const SLOT_LABEL: Record<SlotId, string> = {
 export const JOBS: Job[] = ['reading', 'questions'];
 export const JOB_LABEL: Record<Job, string> = { reading: 'Reading scenes (bulk)', questions: 'Questions and checks' };
 
-export const EMBEDDING_MODEL = 'voyage-3.5';
+export const EMBEDDING_MODEL = 'voyage-4';
+export const EMBEDDING_DIMENSION = 1024;
 
 export const HINT_NOTE = "May change: copy exact names from the provider's console.";
 export const HINTS: { group: string; preset: PresetId; model: string; text: string }[] = [

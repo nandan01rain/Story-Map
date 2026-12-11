@@ -41,8 +41,14 @@ export const SLOT_LABEL: Record<SlotId, string> = {
 export const JOBS: Job[] = ['reading', 'questions'];
 export const JOB_LABEL: Record<Job, string> = { reading: 'Reading scenes (bulk)', questions: 'Questions and checks' };
 
-/** Embeddings stay on Voyage's voyage-3.5 until the writer decides otherwise (handoff §65). */
-export const EMBEDDING_MODEL = 'voyage-3.5';
+/**
+ * Embeddings: voyage-4 at 1024 dimensions (the writer's choice, 2026-12-11, made before anything was
+ * indexed; handoff §65.6). Voyage's docs: voyage-4 takes `output_dimension` 256, 512, 1024 (its default)
+ * or 2048; 1024 matches the vector(1024) column. Sent explicitly so a change of default can never
+ * silently put vectors of another size in the index. Changing either value means re-indexing.
+ */
+export const EMBEDDING_MODEL = 'voyage-4';
+export const EMBEDDING_DIMENSION = 1024;
 
 export const HINT_NOTE = "May change: copy exact names from the provider's console.";
 /** Suggestions only, shown as editable hints. `model` empty means "copy it from the console". */

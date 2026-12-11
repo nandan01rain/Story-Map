@@ -4,9 +4,25 @@
 // otherwise exact words -- never nothing, silently. Every answer carries which was used. Current
 // material only either way: retired documents and set-aside scene versions never reach the
 // passages (handoff §58).
-import { EMBEDDING_MODEL } from './models.ts';
+import { EMBEDDING_DIMENSION, EMBEDDING_MODEL } from './models.ts';
 import { scrub } from './keys.ts';
 import { matchChunks, searchWords, wordsQuery } from './library.ts';
+
+const EMBEDDING_URL = 'https://api.voyageai.com/v1/embeddings';
+
+/** One Voyage embeddings request. Errors never carry the key. */
+export async function voyage(key: string, input: string[], inputType: 'document' | 'query', f: typeof fetch = fetch): Promise<number[][]> {
+  const response = await f(EMBEDDING_URL, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    // input_type matters: Voyage embeds documents and queries into the same space but
+    // asymmetrically, and using the wrong one measurably degrades retrieval.
+    body: JSON.stringify({ model: EMBEDDING_MODEL, input, input_type: inputType, output_dimension: EMBEDDING_DIMENSION }),
+  });
+  if (!response.ok) throw new Error(`Embedding failed (${response.status}): ${scrub(await response.text(), [key], 300)}`);
+  const body = await response.json();
+  return body.data.map((d: { embedding: number[] }) => d.embedding);
+}
 
 export type Retrieval = { mode: 'meaning' | 'words' | 'none'; note: string };
 type Row = Record<string, unknown>;

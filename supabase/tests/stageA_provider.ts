@@ -16,7 +16,7 @@ import { probeModel } from '../functions/assistant/probe.ts';
 import { checkShape } from '../functions/assistant/shape.ts';
 import { engineFor } from '../functions/assistant/engine.ts';
 import { resolveConfig, type ResolvedModel } from '../functions/assistant/models.ts';
-import { retrieve } from '../functions/assistant/retrieval.ts';
+import { retrieve, voyage } from '../functions/assistant/retrieval.ts';
 import { wordsQuery } from '../functions/assistant/library.ts';
 import { CITED_SCHEMA } from '../functions/assistant/agents.ts';
 
@@ -227,6 +227,22 @@ got = await retrieve(fakeDb, 'p1', 'Where does Kal first meet Zia?', 12, async (
 ok(got.retrieval.mode === 'words' && /Nothing in the meaning index matched/.test(got.retrieval.note), 'a key but nothing indexed: falls back to words, and says why');
 got = await retrieve(fakeDb, 'p1', 'q', 12, async () => { throw new Error(`voyage refused ${KEY}`); }, KEY);
 ok(got.retrieval.mode === 'words' && /Meaning search failed/.test(got.retrieval.note) && !got.retrieval.note.includes(KEY), 'a failing embedding service: words, and the reason without the key');
+
+// ---- the embedding request (voyage-4 at 1024, handoff §65.6) -----------------------------------------
+console.log('\nEmbedding request');
+let sent: any = null, sentUrl = '';
+const fakeVoyage = (async (url: string, init: RequestInit) => {
+  sentUrl = url; sent = JSON.parse(String(init.body));
+  return new Response(JSON.stringify({ data: sent.input.map(() => ({ embedding: new Array(1024).fill(0.1) })) }), { status: 200 });
+}) as unknown as typeof fetch;
+const vecs = await voyage('pa-TESTKEY123456', ['a passage'], 'document', fakeVoyage);
+ok(sentUrl === 'https://api.voyageai.com/v1/embeddings', 'it goes to Voyage\'s embeddings endpoint');
+ok(sent.model === 'voyage-4' && sent.output_dimension === 1024 && sent.input_type === 'document', 'model voyage-4, output_dimension 1024 sent explicitly, input_type document', JSON.stringify({ ...sent, input: undefined }));
+await voyage('pa-TESTKEY123456', ['a question'], 'query', fakeVoyage);
+ok(sent.input_type === 'query' && sent.output_dimension === 1024, 'a question is embedded as a query, at the same 1024');
+ok(vecs[0].length === 1024, 'the vector fits the vector(1024) column');
+const vErr = await voyage('pa-TESTKEY123456', ['x'], 'query', (async () => new Response('bad key pa-TESTKEY123456', { status: 401 })) as unknown as typeof fetch).then(() => null, (e) => e.message);
+ok(vErr && !vErr.includes('pa-TESTKEY123456') && /401/.test(vErr), 'a Voyage error comes back without the key');
 
 await server.shutdown();
 

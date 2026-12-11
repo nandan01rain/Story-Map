@@ -2934,7 +2934,7 @@ function settingsHtml(){
     ${AS.keyErr ? `<div class="as-err">${esc(AS.keyErr)}</div>` : ''}
     ${AK.KEY_SLOTS.map((slot) => `<div class="as-key" data-slot="${slot}"><span class="as-key-n">${esc(AK.SLOT_LABEL[slot])}</span><span class="${AS.keys[slot] ? 'as-set' : 'status'}">${AS.keys[slot] ? `Set ${esc(AS.keys[slot].slice(0, 10))}` : 'Not set'}</span>
       <input type="password" class="as-in" placeholder="${AS.keys[slot] ? 'Replace key' : 'Paste key'}" autocomplete="off" spellcheck="false"><button class="btn" data-key="save">Save</button>${AS.keys[slot] ? '<button class="btn" data-key="clear">Remove</button>' : ''}</div>`).join('')}
-    <h4>Usage today</h4>${usage}</div>`;
+    <h4>Usage today (approximate)</h4><p class="status">Counted from midnight on this computer. Providers count on their own clock, often UTC or a rolling window, so this is a guide to your free-tier limits, not their count.</p>${usage}</div>`;
 }
 function wireSettings(box){
   box.querySelectorAll('.as-card').forEach((card) => {

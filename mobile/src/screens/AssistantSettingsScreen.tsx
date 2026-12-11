@@ -67,7 +67,11 @@ export default function AssistantSettingsScreen() {
         <KeyRow key={slot} slot={slot} setAt={keys[slot]} setKey={setKey} removeKey={removeKey} styles={styles} />
       ))}
 
-      <Text style={styles.h}>Usage today</Text>
+      <Text style={styles.h}>Usage today (approximate)</Text>
+      <Text style={styles.small}>
+        Counted from midnight on this device. Providers count on their own clock, often UTC or a rolling window, so
+        this is a guide to your free-tier limits, not their count.
+      </Text>
       <Usage runs={runs} styles={styles} />
     </ScrollView>
   );

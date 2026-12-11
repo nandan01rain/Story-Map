@@ -82,7 +82,7 @@ ok(web.CARD_LINE === prop.CARD_LINE, 'the card line is keyed the same on server 
 const insCases: [string, string][] = [['He walk to', 'He walked to'], ['abc', 'abc'], ['', 'new'], ['a long road', 'a road']];
 ok(insCases.every(([a, b]) => web.insertedText(a, b) === phoneInserted(a, b)), 'insertedText (what an accepted fix counts as polished): web = phone');
 // Stage A (handoff §65): the presets, key slots, jobs and hints are one list in three places.
-for (const k of ['PRESETS', 'KEY_SLOTS', 'SLOT_LABEL', 'JOBS', 'JOB_LABEL', 'HINTS', 'HINT_NOTE', 'EMBEDDING_MODEL'] as const) {
+for (const k of ['PRESETS', 'KEY_SLOTS', 'SLOT_LABEL', 'JOBS', 'JOB_LABEL', 'HINTS', 'HINT_NOTE', 'EMBEDDING_MODEL', 'EMBEDDING_DIMENSION'] as const) {
   ok(same(web[k], (phoneModels as any)[k]) && same(web[k], (serverModels as any)[k]), `${k}: web = phone = server`);
 }
 ok(web.capabilityKey('groq', 'm') === phoneModels.capabilityKey('groq', 'm') && web.capabilityKey('groq', 'm') === 'groq:m', 'a capability report is filed under the same key everywhere');

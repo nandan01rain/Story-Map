@@ -6629,7 +6629,7 @@ granted to service_role; a check that sealed text and nonce travel together), `a
 delete). Re-runnable. Risk: low — two new tables and one function; nothing existing is altered. Until
 it runs, the settings screens say what to paste and saving a key fails with the same sentence.
 
-### 65.3 Embeddings: what a switch would involve (not done; the writer decides)
+### 65.3 Embeddings: what a switch would involve (superseded by 65.6: switched to voyage-4)
 
 Nothing is indexed: the only writer of `content_chunks` is this function, which has never been
 deployed (OPTIONS on `/functions/v1/assistant/ask` → 404, probed 2026-12-11). So a switch to a
@@ -6664,3 +6664,35 @@ writer is checking Voyage's pricing page.
 - A model may claim a tool call or JSON on the test's tiny prompt and fail on a long real one; the
   per-run `format` log is where that shows.
 - Losing or changing `ASSISTANT_KEY_SECRET` makes stored keys unreadable (by design); re-enter them.
+
+### 65.6 Follow-ups after acceptance (2026-12-11)
+
+- **Embeddings are now `voyage-4` at `output_dimension` 1024**, in all three copies (`models.ts`
+  `EMBEDDING_MODEL` / `EMBEDDING_DIMENSION`, the phone's `assistantModels.ts`, `assistant-kit.js`), switched
+  before anything was indexed. Checked against Voyage's docs (docs.voyageai.com/docs/embeddings and
+  /reference/embeddings-api): the parameter is `output_dimension` (integer or null); voyage-4,
+  voyage-4-lite and voyage-4-large take 2048, 1024 (default), 512 or 256; the 4 series share one space;
+  limits are 1,000 texts and 320K tokens a request for voyage-4 (our batch is 64 chunks). It is sent
+  explicitly so a change of default can never put vectors of another size into `vector(1024)`. The
+  free allowance (200 million tokens per voyage-4 model, per docs.voyageai.com/docs/pricing) is the
+  writer's to confirm. `voyage()` moved into `retrieval.ts` so its request body is tested
+  (`stageA_provider.ts`, 61/61).
+- **The daily counter is labelled "approximate"** in both apps, with the reason (device midnight, not
+  the provider's clock).
+- **The lost `models.ts` edit is not recoverable.** No stash; the reflog holds only commits; the four
+  unreachable objects in the repository are WebP images; no editor local history; no session
+  transcript shows any edit to the file after `e47edeb`. Its line count matched HEAD (159), so it was
+  an in-line or line-ending change; what it held is unknown. New standing rule: before rewriting a
+  file, check `git status` and `git diff`; uncommitted changes mean stop and tell the writer.
+- **Two checks the writer asked about do not exist yet**, and are recorded here so they are built to
+  this: the quote-is-in-the-source check (flags quote the writer's text; v2 §7/§13) and the
+  no-praise / no-verdict wording check (v2 §7.4, moved into Stage C). Both will run on the FINAL text
+  the writer sees, after any shape retry, never on the first attempt only, and a reply that fails
+  either is logged. Note for C: the librarian's current answer schema (`CITED_SCHEMA`) still has a
+  `verdict` field on findings (problem / false_alarm / inconclusive); v2 says no verdict field, so C
+  replaces it.
+- **Stage 4's reading, as the writer set it:** one scene per request; resumable (a run picks up where
+  it stopped, scenes already read are not re-sent); paced in code to the provider's per-minute limits
+  rather than relying on 429 back-off; and before the first run, an estimate of the days needed to read
+  the whole book on each free tier configured, from the provider's published limits (marked
+  unconfirmed) and the scenes' measured lengths.

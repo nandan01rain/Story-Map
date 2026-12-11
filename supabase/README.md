@@ -100,8 +100,8 @@ fills it), and the model name exactly as the provider's console shows it. Save a
 few tiny calls with none of your text and reports what the model can do. Enter your keys. The
 first time a provider would receive your text you are shown its data notice and confirm once.
 
-Embeddings are optional. With a Voyage key, questions are found by meaning (`voyage-3.5`, 1024
-dimensions, matching the `vector(1024)` column); without one, by exact words. Every answer says
+Embeddings are optional. With a Voyage key, questions are found by meaning (`voyage-4`, `output_dimension`
+1024, matching the `vector(1024)` column; switched from `voyage-3.5` before anything was indexed); without one, by exact words. Every answer says
 which.
 
 ## Billing

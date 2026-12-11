@@ -99,7 +99,8 @@
   const SLOT_LABEL = { ...Object.fromEntries(Object.values(PRESETS).map((p) => [p.id, p.label])), voyage: 'Voyage (embeddings)' };
   const JOBS = ['reading', 'questions'];
   const JOB_LABEL = { reading: 'Reading scenes (bulk)', questions: 'Questions and checks' };
-  const EMBEDDING_MODEL = 'voyage-3.5';
+  const EMBEDDING_MODEL = 'voyage-4';
+  const EMBEDDING_DIMENSION = 1024;
   const HINT_NOTE = "May change: copy exact names from the provider's console.";
   const HINTS = [
     { group: 'Free to try first', preset: 'gemini', model: '', text: 'Gemini Flash or Flash-Lite, through AI Studio' },
@@ -118,5 +119,5 @@
   }
 
   root.AssistantKit = { POLISH_LIMITS, checkPolish, CARD_LINE, findWords, insertedText,
-    PRESETS, KEY_SLOTS, SLOT_LABEL, JOBS, JOB_LABEL, EMBEDDING_MODEL, HINT_NOTE, HINTS, capabilityKey, dataNotice };
+    PRESETS, KEY_SLOTS, SLOT_LABEL, JOBS, JOB_LABEL, EMBEDDING_MODEL, EMBEDDING_DIMENSION, HINT_NOTE, HINTS, capabilityKey, dataNotice };
 })(typeof window !== 'undefined' ? window : globalThis);

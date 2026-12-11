@@ -31,14 +31,13 @@ import { AGENTS, type AgentName, CITED_SCHEMA } from './agents.ts';
 import { callModel, type ModelReply, RateLimited } from './call-model.ts';
 import { capabilityKey, engineFor, logRun, type RunRow } from './engine.ts';
 import { adminStore, allowed, getKey, type KeyStore, scrub, setKey } from './keys.ts';
-import { EMBEDDING_MODEL, resolveConfig } from './models.ts';
+import { resolveConfig } from './models.ts';
 import { probeModel } from './probe.ts';
 import { handleExtractGraph } from './extract-graph.ts';
 import { isRetiredDoc, type ToolContext } from './library.ts';
-import { retrieve } from './retrieval.ts';
+import { retrieve, voyage } from './retrieval.ts';
 import { runTool, toolSpecs } from './tools.ts';
 
-const EMBEDDING_URL = 'https://api.voyageai.com/v1/embeddings';
 // Voyage caps a request by both count and total tokens; batching well under the limit keeps
 // a single oversized chapter from failing the whole index pass.
 const EMBED_BATCH = 64;
@@ -212,19 +211,6 @@ async function handleIndex(req: Request, ctx: Ctx) {
   if (upsertError) return json({ error: upsertError.message }, 500);
 
   return json({ indexed: rows.length, total: chunks.length, unchanged: false });
-}
-
-async function voyage(key: string, input: string[], inputType: 'document' | 'query'): Promise<number[][]> {
-  const response = await fetch(EMBEDDING_URL, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    // input_type matters: Voyage embeds documents and queries into the same space but
-    // asymmetrically, and using the wrong one measurably degrades retrieval.
-    body: JSON.stringify({ model: EMBEDDING_MODEL, input, input_type: inputType }),
-  });
-  if (!response.ok) throw new Error(`Embedding failed (${response.status}): ${scrub(await response.text(), [key], 300)}`);
-  const body = await response.json();
-  return body.data.map((d: { embedding: number[] }) => d.embedding);
 }
 
 async function embed(texts: string[], key: string): Promise<number[][]> {
