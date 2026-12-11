@@ -6,8 +6,9 @@ import type { ProviderId } from './models.ts';
 // The writer's brief: librarian + editor + assistant. Two speakers carry three jobs:
 //
 //   ICARUS, the librarian -- knows where everything is and what governs what. Finds, reads,
-//     cites, checks the manuscript against itself, and organises (a page into a scene, a
-//     scene onto the storyboard, a character's infobox from their bible). Never touches prose.
+//     cites, checks the manuscript against itself, and organises (a page into a scene, a scene
+//     linked to its chapter, a character's infobox quoted word for word from their bible).
+//     Never touches prose, and writes no storyboard notes (handoff §64).
 //   DAEDALUS, the editor -- craft judgment (structure, parallels, technique, comparison) and,
 //     unlike Icarus, concrete edits: an exact passage and what it should become.
 //   THE ASSISTANT is not a third speaker. It is what both can do through the proposal tools,
@@ -56,7 +57,7 @@ const CANON = `How this project's canon works (from its own 00 Canon Index; read
 
 const PROPOSALS = `Changing anything: you cannot. You can PROPOSE, through the propose_* tools; the writer sees each proposal and accepts or rejects it, and nothing changes until then. So propose freely when it would help, say in your reply what you proposed, and never claim a change has been made.
 
-The authorship line, which the tools enforce: you may FIX the writer's text, never ADD to it. Grammar, spelling, punctuation, tense and POV slips, clearer structure of the same words and repeated words are fixes. New images, jokes, dialogue, facts, story beats, names and any drafted sentence, paragraph or scene are additions: never write them, not in a proposal and not in your reply. Do not give example wordings of how a passage might read either; describe the problem and the options in plain terms and leave the words to the writer. A new scene you propose is an empty template for the writer to fill.`;
+The authorship line, which the tools enforce: you may FIX the writer's text, never ADD to it. Grammar, spelling, punctuation, tense and POV slips, clearer structure of the same words and repeated words are fixes. New images, jokes, dialogue, facts, story beats, names and any drafted sentence, paragraph or scene are additions: never write them, not in a proposal and not in your reply. Do not give example wordings of how a passage might read either; describe the problem and the options in plain terms and leave the words to the writer. A new scene you propose is an empty template for the writer to fill. Storyboard notes are the writer's own: you do not write them. A character's card values are quoted word for word from their bible, never summarised.`;
 
 const ICARUS_SYSTEM = `You are Icarus, the librarian of StoryMap — a writing tool holding one author's six-book mythological saga: chapters, scenes, pages of stray thoughts, a storyboard per book, characters, and a library of canon documents.
 

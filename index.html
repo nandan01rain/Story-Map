@@ -143,6 +143,8 @@ header h1 .header-tagline{color:var(--gold);font-weight:500;font-size:11px;font-
 #notes-count-badge.zero, #trash-count-badge.zero{background:var(--panel-2);color:var(--text-dim);}
 #ai-toggle-wrap{margin-left:6px;}
 #ai-toggle-label{display:flex;align-items:center;gap:7px;cursor:pointer;font-family:var(--font-mono);font-size:11px;color:var(--text-dim);padding:7px 12px;border:1px solid var(--border);border-radius:20px;user-select:none;min-height:44px;box-sizing:border-box;}
+#ai-toggle-switch{display:inline-flex;padding:8px;margin:-8px;border-radius:50%;}
+#ai-toggle-switch:hover{background:rgba(198,154,58,0.15);}
 #ai-toggle-dot{width:9px;height:9px;border-radius:50%;background:var(--gray);transition:background .15s;flex-shrink:0;}
 #ai-toggle-label.on{color:var(--text);border-color:var(--gold);}
 #ai-toggle-label.on #ai-toggle-dot{background:var(--gold);box-shadow:0 0 6px rgba(198,154,58,0.7);}
@@ -536,10 +538,6 @@ button.btn.small.btn-x{padding:0 12px;font-size:16px;line-height:1;min-width:0;}
 .doc-link-row .title:hover{color:var(--gold);}
 .doc-link-row .wc{font-family:var(--font-mono);font-size:10px;color:var(--text-dim);}
 .disabled-ai{opacity:0.4;cursor:not-allowed !important;}
-.conflict-item{padding:14px 22px;border-bottom:1px solid rgba(255,255,255,0.04);}
-.conflict-item .conflict-quote{font-family:var(--font-literary);font-style:italic;font-size:13px;color:var(--text);background:rgba(184,84,46,0.12);border-left:2px solid var(--ember);padding:8px 10px;margin-bottom:6px;}
-.conflict-item .conflict-source{font-family:var(--font-mono);font-size:10px;color:var(--gold);margin-bottom:6px;}
-.conflict-item .conflict-explain{font-size:13px;line-height:1.5;color:var(--text-dim);}
 .version-row{padding:12px 22px;border-bottom:1px solid rgba(255,255,255,0.04);display:flex;align-items:center;gap:12px;}
 .version-row .v-time{font-family:var(--font-mono);font-size:11px;color:var(--text-dim);width:110px;flex-shrink:0;}
 .version-row .v-preview{flex:1;font-family:var(--font-literary);font-size:12.5px;color:var(--text-dim);font-style:italic;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
@@ -1621,9 +1619,12 @@ mark.hl-highlight{background:rgba(212,175,55,0.38);color:var(--text);border-radi
     <!-- The assistant's on/off, top right of the project page rather than inside the menu
          (2026-10-12): it is reachable from every stage of the writing once it is on. -->
     <div id="ai-toggle-wrap">
-      <label id="ai-toggle-label" for="ai-toggle-input" title="The AI assistant: on or off for this project">
+      <!-- Account-wide, the same flag as the phone's (user_metadata.assistant_enabled, 2026-12-11):
+           off on one device is off on all. Off, a tap turns it on; on, a tap opens the assistant
+           and the dot turns it off. -->
+      <label id="ai-toggle-label" for="ai-toggle-input" title="The assistant: off">
         <svg class="nav-icon"><use href="#icon-sparkle"></use></svg>
-        <span id="ai-toggle-dot"></span>
+        <span id="ai-toggle-switch" title="Turn the assistant on or off"><span id="ai-toggle-dot"></span></span>
         Assistant
       </label>
       <input type="checkbox" id="ai-toggle-input" style="display:none;">
@@ -1819,13 +1820,6 @@ mark.hl-highlight{background:rgba(212,175,55,0.38);color:var(--text);border-radi
     <div id="doc-editor-wc">0 words</div>
     <button class="btn small primary" id="doc-editor-save">Save</button>
     <div id="doc-editor-status"></div>
-  </div>
-</div>
-
-<div class="modal" id="conflict-modal">
-  <div class="modal-panel" style="max-width:640px;width:min(95vw,640px);">
-    <h2>Bible Consistency Check <button id="conflict-modal-close">×</button></h2>
-    <div class="modal-list" id="conflict-list"></div>
   </div>
 </div>
 
@@ -2152,8 +2146,7 @@ mark.hl-highlight{background:rgba(212,175,55,0.38);color:var(--text);border-radi
   </div>
   <div id="editor-foot">
     <div id="editor-wc">0 words</div>
-    <button class="btn small primary" id="editor-save-sync">Save &amp; update scene summaries (AI)</button>
-    <button class="btn small primary" id="check-bible-btn">⚖ Check against Bible (AI)</button>
+    <button class="btn small" id="editor-ask-btn" title="Ask the assistant about this chapter"><svg class="nav-icon"><use href="#icon-sparkle"></use></svg> Ask about this chapter</button>
     <div id="editor-status"></div>
   </div>
   <div id="editor-brightness-overlay"></div>
@@ -2445,7 +2438,8 @@ function loadData(){
       return settingsPromise.then(settings => {
         actLabels = settings.act_labels || {};
         chapterWordTargets = settings.chapter_word_targets || [];
-        aiEnabled = settings.ai_enabled || false;
+        // aiEnabled is the account's (user_metadata.assistant_enabled), not this project's: the
+        // project column is still written for older clients but no longer read (2026-12-11).
         // `bookmarks` used to be a flat {bookIndex: page} map (the single moving
         // bookmark). It's now {current: {...}, pinned: {bookIndex: [page, ...]}} to also
         // hold the independent pinned bookmarks — old rows (no `current`/`pinned` keys)
@@ -2474,7 +2468,7 @@ function loadData(){
     console.error('loadData failed:', err);
     chapters = []; scenes = []; documents = []; stickyNotes = []; trash = [];
     actLabels = {}; chapterWordTargets = [];
-    aiEnabled = false; nextId = 1;
+    nextId = 1;
     projectBookmarks = {};
     projectPinnedBookmarks = {};
     presentationPresetId = null; presentationOverrides = {};
@@ -2705,7 +2699,6 @@ async function uploadLocalDataToSupabase(){
 
   actLabels = local.actLabels || {};
   chapterWordTargets = local.chapterWordTargets || [];
-  aiEnabled = !!local.aiEnabled;
 
   // An imported file predating groupings still speaks linkedPlant. Convert before saving,
   // so nothing in the old shape is ever written back to the database.
@@ -2748,18 +2741,6 @@ function bookSubtitle(bookIndex){
 function getBookCoverUrl(bookIndex){
   return null;
 }
-// Rough cost estimate for Claude Sonnet ($3/$15 per million tokens), ~1.3 tokens per word.
-// This is a ballpark for planning purposes, not a billing guarantee.
-function estimateApiCost(inputWords, outputWordsGuess){
-  const inTokens = inputWords * 1.3;
-  const outTokens = outputWordsGuess * 1.3;
-  const cost = (inTokens/1000000)*3 + (outTokens/1000000)*15;
-  return cost;
-}
-function fmtCost(c){
-  return c < 0.01 ? '< $0.01' : '~$' + c.toFixed(2);
-}
-
 function normalize(str){ return str.toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(' ').filter(w=>w.length>3); }
 function isMatched(requireText){
   const reqWords = new Set(normalize(requireText));
@@ -4527,96 +4508,51 @@ function updateMarkCounts(ch){
   document.getElementById('mb-count-reveal').textContent = counts.reveal;
   document.getElementById('mb-count-note').textContent = counts.note;
 }
-/* ---------- AI-ASSISTED SCENE SUMMARY SYNC ---------- */
-document.getElementById('editor-save-sync').addEventListener('click', async ()=>{
-  if(!aiEnabled){
-    alert('Enable AI Assistant in the header first.');
-    return;
-  }
-  const ch = chapters.find(c=>c.id===editorChapterId);
-  const currentText = document.getElementById('editor-content').textContent;
-  const estWords = wordCount(currentText) + 200; // + rough prompt scaffolding
-  const est = estimateApiCost(estWords, 150);
-  if(!confirm(`This will send this chapter's text to Claude to refresh scene summaries. Estimated cost: ${fmtCost(est)}. Continue?`)) return;
-  ch.content = currentText;
-  await saveData();
-  renderListView();
-  const statusEl = document.getElementById('editor-status');
-  const sceneList = scenes.filter(s=>s.chapterId===ch.id);
-  if(!ch.content.trim() || sceneList.length===0){
-    statusEl.textContent = 'Nothing to summarize yet.';
-    return;
-  }
-  statusEl.textContent = 'Updating scene summaries…';
-  try{
-    const sceneManifest = sceneList.map(s=>({id:s.id, title:s.title}));
-    const prompt = `You are helping a novelist maintain a story bible. Below is the full prose of a chapter, followed by a list of the scene(s) that make up this chapter (by id and title).
-
-For each scene id, write a concise 1-2 sentence summary of what actually happens in that portion of the prose, in plain past-tense narrative-summary style (not analysis, not praise, just what happens). If the chapter is one continuous scene, both scenes may cover similar ground — summarize based on the scene title's apparent focus if there's more than one.
-
-Respond with ONLY a JSON array, no other text, no markdown fences, in this exact shape:
-[{"id": <scene id number>, "summary": "<summary text>"}]
-
-CHAPTER PROSE:
-"""
-${ch.content}
-"""
-
-SCENES:
-${JSON.stringify(sceneManifest)}`;
-
-    const response = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "claude-sonnet-4-6",
-        max_tokens: 1000,
-        messages: [{ role: "user", content: prompt }]
-      })
-    });
-    const data = await response.json();
-    const textBlock = (data.content||[]).find(b=>b.type==='text');
-    if(!textBlock) throw new Error('No text in response');
-    let cleaned = textBlock.text.trim().replace(/^```json/,'').replace(/^```/,'').replace(/```$/,'').trim();
-    const results = JSON.parse(cleaned);
-    let updated = 0;
-    results.forEach(r => {
-      const scene = scenes.find(s=>s.id===r.id);
-      if(scene && r.summary){ scene.summary = r.summary; updated++; }
-    });
-    await saveData();
-    statusEl.textContent = `Updated ${updated} scene summar${updated===1?'y':'ies'}.`;
-  } catch(err){
-    console.error(err);
-    statusEl.textContent = 'Auto-summary failed — saved chapter text only.';
-  }
-});
-
 /* ---------- AI TOGGLE ---------- */
+/* The assistant's one on/off, account-wide like the phone's (2026-12-11, handoff §64): stored in
+   user_metadata.assistant_enabled, so it follows the writer between devices -- this is a
+   billing switch, and it must not be off on the phone and quietly on here. Off, nothing about the
+   assistant shows but this switch: writing never needs it. On, a tap opens it (the studio's
+   Assistant tab) and the dot turns it off. */
+function setAssistantPreference(user){
+  aiEnabled = !!(user && user.user_metadata && user.user_metadata.assistant_enabled === true);
+  renderAiToggle();
+}
+async function setAssistantEnabled(on){
+  const before = aiEnabled;
+  aiEnabled = on; renderAiToggle();
+  const { error } = await window.sbClient.auth.updateUser({ data: { assistant_enabled: on } });
+  if(error){ aiEnabled = before; renderAiToggle(); alert('The assistant could not be switched: ' + error.message); }
+}
 function renderAiToggle(){
   const label = document.getElementById('ai-toggle-label');
-  const dot = document.getElementById('ai-toggle-dot');
   label.classList.toggle('on', aiEnabled);
+  label.title = aiEnabled ? 'Open the assistant (the dot turns it off)' : 'The assistant is off: tap to turn it on';
   document.getElementById('ai-toggle-input').checked = aiEnabled;
-  // gate every AI-only control
-  document.querySelectorAll('.ai-gated').forEach(el => {
-    el.disabled = !aiEnabled;
-    el.classList.toggle('disabled-ai', !aiEnabled);
-    el.title = aiEnabled ? '' : 'Enable AI Assistant in the header to use this.';
-  });
+  // Assistant-only controls are hidden while it is off, not greyed out.
+  document.querySelectorAll('.ai-gated').forEach(el => { el.style.display = aiEnabled ? '' : 'none'; });
 }
 document.getElementById('ai-toggle-label').addEventListener('click', async (e) => {
   e.preventDefault();
-  aiEnabled = !aiEnabled;
-  renderAiToggle();
-  await saveData();
+  if(!aiEnabled) return setAssistantEnabled(true);
+  if(e.target.closest('#ai-toggle-switch')) return setAssistantEnabled(false);
+  openStudio('assistant');
 });
-// mark the AI-only buttons once, on load
+// mark the assistant-only controls once, on load
 function tagAiGatedButtons(){
-  ['editor-save-sync','check-bible-btn'].forEach(id => {
+  ['editor-ask-btn'].forEach(id => {
     document.getElementById(id).classList.add('ai-gated');
   });
 }
+// The chapter editor's star: the assistant, with this chapter as what is in front of it. It was
+// two buttons that called the model straight from the page (no key could ever be there) and one
+// of them wrote the model's scene summaries into the record unreviewed -- both gone (handoff §64).
+document.getElementById('editor-ask-btn').addEventListener('click', async () => {
+  if(!editorChapterId) return;
+  const ch = chapters.find(c => c.id === editorChapterId);
+  if(ch){ ch.content = document.getElementById('editor-content').textContent; await saveData(); }
+  openStudio('assistant&chapter=' + encodeURIComponent(editorChapterId));
+});
 
 /* ---------- DOCUMENTS LIBRARY ---------- */
 function renderDocumentsList(){
@@ -4687,6 +4623,17 @@ window.addEventListener('message', async (e) => {
   }
   if(e.data.type === 'studio-changed' && e.data.what === 'chapters' && currentProjectId){
     await refetchChaptersFromStudio();
+  }
+  // A page the studio marked as having become a scene (an accepted proposal, handoff §64). Only
+  // the became_* marks are taken: anything typed here is saved first and never overwritten.
+  if(e.data.type === 'studio-changed' && e.data.what === 'pages' && currentProjectId){
+    await saveData();
+    const { data } = await window.sbClient.from('sticky_notes').select('id, became_type, became_id, became_at').eq('project_id', currentProjectId);
+    (data || []).forEach(row => {
+      const n = stickyNotes.find(x => x.id === row.id);
+      if(n){ n.becameType = row.became_type || null; n.becameId = row.became_id || null; n.becameAt = row.became_at || null; }
+    });
+    rememberRows('sticky_notes', buildStickyNoteRows(''));
   }
 });
 /* Likewise chapters (the studio's Writer and sketch -> chapter). The server's copy replaces this
@@ -4760,96 +4707,6 @@ document.getElementById('doc-editor-delete').addEventListener('click', async () 
   trashDocument(doc);
   await saveData();
   closeDocEditor();
-});
-
-/* ---------- BIBLE CONSISTENCY CHECK (AI, chapter vs documents) ---------- */
-document.getElementById('check-bible-btn').addEventListener('click', async () => {
-  if(!aiEnabled){
-    alert('Enable AI Assistant in the header first.');
-    return;
-  }
-  if(documents.length === 0){
-    alert('Add at least one document (e.g. your Master Bible) under Documents first.');
-    return;
-  }
-  const ch = chapters.find(c => c.id === editorChapterId);
-  const content = document.getElementById('editor-content').textContent;
-  if(!content.trim()){
-    alert('Nothing written in this chapter yet.');
-    return;
-  }
-  // Current documents only: a retired one is history, and checking against it is how versions
-  // get mixed (handoff §58).
-  const canonDocs = documents.filter(d => !isRetiredDoc(d));
-  const bibleText = canonDocs.map(d => `--- ${d.title} (${d.type}) ---\n${d.content}`).join('\n\n');
-  const estWords = wordCount(content) + wordCount(bibleText) + 200;
-  const est = estimateApiCost(estWords, 400);
-  if(!confirm(`This will send this chapter plus the ${canonDocs.length} current document(s) in your library to Claude (retired ones are left out). Estimated cost: ${fmtCost(est)}. Continue?`)) return;
-
-  const statusEl = document.getElementById('editor-status');
-  statusEl.textContent = 'Checking against your documents…';
-
-  try{
-    const prompt = `You are a continuity editor for a novelist. Below are the author's reference documents (a story bible and related material), followed by the full text of one chapter they've just drafted.
-
-Compare the chapter against the reference documents ONLY. Flag anything in the chapter that appears to directly contradict something explicitly stated in the documents (e.g. a character stated to die in a later book appears freshly killed here; a stated age, location, relationship, or timeline is contradicted; an established fact is reversed). Do NOT flag things that are merely absent from the documents, ambiguous, or a matter of interpretation — only flag clear, direct contradictions.
-
-Respond with ONLY a JSON array, no other text, no markdown fences. Each item:
-{"chapterQuote": "<short exact quote from the chapter, under 20 words>", "bibleSource": "<which document and what it says>", "explanation": "<1-2 sentence explanation of the contradiction>"}
-
-If there are no contradictions, respond with an empty array: []
-
-REFERENCE DOCUMENTS:
-"""
-${bibleText}
-"""
-
-CHAPTER (title: "${ch.title}"):
-"""
-${content}
-"""`;
-
-    const response = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "claude-sonnet-4-6",
-        max_tokens: 1500,
-        messages: [{ role: "user", content: prompt }]
-      })
-    });
-    const data = await response.json();
-    const textBlock = (data.content||[]).find(b=>b.type==='text');
-    if(!textBlock) throw new Error('No text in response');
-    let cleaned = textBlock.text.trim().replace(/^```json/,'').replace(/^```/,'').replace(/```$/,'').trim();
-    const conflicts = JSON.parse(cleaned);
-    renderConflicts(conflicts, ch.title);
-    statusEl.textContent = conflicts.length === 0 ? 'No conflicts found.' : `Found ${conflicts.length} possible conflict${conflicts.length===1?'':'s'}.`;
-    document.getElementById('conflict-modal').classList.add('show');
-  } catch(err){
-    console.error(err);
-    statusEl.textContent = 'Consistency check failed — try again.';
-  }
-});
-function renderConflicts(conflicts, chapterTitle){
-  const list = document.getElementById('conflict-list');
-  if(conflicts.length === 0){
-    list.innerHTML = `<div class="modal-empty">No contradictions found between "${escapeHtml(chapterTitle)}" and your documents.</div>`;
-    return;
-  }
-  list.innerHTML = conflicts.map(c => `
-    <div class="conflict-item">
-      <div class="conflict-quote">"${escapeHtml(c.chapterQuote||'')}"</div>
-      <div class="conflict-source">⚖ ${escapeHtml(c.bibleSource||'')}</div>
-      <div class="conflict-explain">${escapeHtml(c.explanation||'')}</div>
-    </div>
-  `).join('');
-}
-document.getElementById('conflict-modal-close').addEventListener('click', () => {
-  document.getElementById('conflict-modal').classList.remove('show');
-});
-document.getElementById('conflict-modal').addEventListener('click', e => {
-  if(e.target.id === 'conflict-modal') e.target.classList.remove('show');
 });
 
 /* ---------- THE LOOM ----------
@@ -6587,7 +6444,6 @@ document.getElementById('import-file-input').addEventListener('change', (e) => {
       actLabels = parsed.actLabels || {};
       nextId = parsed.nextId || 1;
       documents = parsed.documents || [];
-      aiEnabled = parsed.aiEnabled || false;
       stickyNotes = (parsed.stickyNotes || []).map(n => ({
         type: null, status: 'raw', versions: [], becameType: null, becameId: null,
         becameAt: null, updatedAt: n.createdAt, ...n
@@ -6761,7 +6617,6 @@ document.addEventListener('keydown', (e) => {
   }
   if(e.key === 'Escape'){
     if(document.getElementById('version-modal').classList.contains('show')){ document.getElementById('version-modal').classList.remove('show'); return; }
-    if(document.getElementById('conflict-modal').classList.contains('show')){ document.getElementById('conflict-modal').classList.remove('show'); return; }
     if(document.getElementById('search-modal') && document.getElementById('search-modal').classList.contains('show')){ document.getElementById('search-modal').classList.remove('show'); return; }
     if(document.getElementById('annotation-modal').classList.contains('show')){ document.getElementById('annotation-modal').classList.remove('show'); return; }
     if(document.getElementById('note-editor').classList.contains('show')){ document.getElementById('note-editor-close').click(); return; }
@@ -7224,6 +7079,7 @@ function requestGeoRefresh(){
     }
     updateWelcomeGreeting(user);
     setMotionPreference(user);
+    setAssistantPreference(user);
     setAuthSceneOverride(user);
     const { data, error } = await sbClient.from('projects').select('*').eq('user_id', user.id).order('created_at', { ascending: true });
     if(error){

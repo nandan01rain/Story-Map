@@ -105,26 +105,22 @@ const TOOLS: Record<string, { spec: ToolSpec; run: Run }> = {
       input_schema: obj({ from_page: s('Optional page id it comes from.'), summary: s('One line: why a scene is wanted.'), rationale: s('Why.') }, ['summary', 'rationale']) },
     run: prop.proposeNewScene,
   },
-  propose_storyboard_note: {
-    spec: { name: 'propose_storyboard_note', description: "Propose a note for a book's storyboard: a heading and a few lines summing the beat up, optionally tied to the scene or chapter it stands for.",
-      input_schema: obj({ book: n('1 = Book One.'), title: s('The note heading.'), summary: s('A few lines.'), scene: s('Optional scene id or title.'), chapter: s('Optional chapter id or title.'), rationale: s('Why.') }, ['book', 'title', 'summary', 'rationale']) },
-    run: prop.proposeStoryboardNote,
-  },
   propose_scene_chapter_link: {
     spec: { name: 'propose_scene_chapter_link', description: 'Propose recording that a scene became a particular chapter (its storyboard note follows it).',
       input_schema: obj({ scene: s('Scene id or title.'), chapter: s('Chapter id or title.'), rationale: s('Why you think so.') }, ['scene', 'chapter', 'rationale']) },
     run: prop.proposeSceneChapterLink,
   },
   propose_character_fields: {
-    spec: { name: 'propose_character_fields', description: "Propose a character's card line and/or infobox values, taken from their bible. A field name not yet in the infobox would add that field for every character, so prefer existing names (see read_character).",
-      input_schema: obj({ character: s('Name or id.'), description: s('Optional: the short line on their card.'), fields: { type: 'object', description: 'Field name to value.', additionalProperties: { type: 'string' } }, rationale: s('Where it comes from.') }, ['character', 'rationale']) },
+    spec: { name: 'propose_character_fields', description: "Propose a character's card line and/or infobox values, in the SOURCE'S OWN WORDS: every value must appear word for word in the source document (the character's linked bible unless you name another current document), or the proposal is refused. Quote exactly; never summarise or combine; leave out anything not written there. The writer confirms each value on its own. A field name not yet in the infobox would add that field for every character, so prefer existing names (see read_character).",
+      input_schema: obj({ character: s('Name or id.'), source: s("Optional document id or title the values are quoted from; defaults to the character's linked bible."), description: s('Optional: the short line on their card, quoted word for word from the source.'), fields: { type: 'object', description: 'Field name to value; each value quoted word for word from the source.', additionalProperties: { type: 'string' } }, rationale: s('Where in the source it comes from.') }, ['character', 'rationale']) },
     run: prop.proposeCharacterFields,
   },
 };
 
 const READ = ['search_library', 'keyword_search', 'outline', 'list_documents', 'read_document', 'read_chapter', 'list_scenes', 'read_scene', 'list_pages', 'read_page', 'read_storyboard', 'read_character', 'list_decisions'];
 const CHECKS = ['check_open_plants', 'check_unmet_requirements', 'check_idle_threads', 'check_pov_gaps', 'check_unused_pages', 'check_unplaced_scenes'];
-const ORGANISE = ['propose_new_scene', 'propose_storyboard_note', 'propose_scene_chapter_link', 'propose_character_fields'];
+// No storyboard-note proposal (2026-12-11, handoff §64): a note on the wall is the writer's own words.
+const ORGANISE = ['propose_new_scene', 'propose_scene_chapter_link', 'propose_character_fields'];
 
 /** Librarian: reads, checks and organises. Never touches prose. Editor: all of that, plus text edits. */
 export const AGENT_TOOLS: Record<AgentName, string[]> = {

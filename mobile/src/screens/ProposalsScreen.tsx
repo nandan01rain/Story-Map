@@ -2,7 +2,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { type Proposal, acceptProposal, fetchProposals, rejectProposal } from '../lib/proposals';
+import { CARD_LINE, type Proposal, acceptProposal, fetchProposals, rejectProposal } from '../lib/proposals';
 import type { SignedInStackParamList } from '../navigation/types';
 import { useAuthStore } from '../store/authStore';
 import { FONTS, type ThemeColors, useTheme, withOpacity } from '../theme';
@@ -34,6 +34,10 @@ export default function ProposalsScreen({ route, navigation }: Props) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
+  // A character proposal's values, confirmed one by one: nothing is ticked until the writer ticks it.
+  const [ticks, setTicks] = useState<Record<string, string[]>>({});
+  const toggleTick = (id: string, key: string) =>
+    setTicks((t) => ({ ...t, [id]: (t[id] ?? []).includes(key) ? (t[id] ?? []).filter((k) => k !== key) : [...(t[id] ?? []), key] }));
 
   const load = useCallback(async () => {
     const { proposals: list, error: err } = await fetchProposals(projectId);
@@ -50,7 +54,7 @@ export default function ProposalsScreen({ route, navigation }: Props) {
   async function accept(p: Proposal) {
     if (!user) return;
     setBusy(p.id);
-    const { error: err } = await acceptProposal(p, user.id);
+    const { error: err } = await acceptProposal(p, user.id, ticks[p.id]);
     setBusy(null);
     if (err) setNotes((n) => ({ ...n, [p.id]: err }));
     await load();
@@ -81,13 +85,23 @@ export default function ProposalsScreen({ route, navigation }: Props) {
           <Text style={styles.meta}>{`${KIND_LABEL[p.kind] ?? p.kind} · ${p.agent === 'daedalus' ? 'Daedalus' : 'Icarus'} · ${new Date(p.created_at).toLocaleString()}`}</Text>
           <Text style={styles.summary}>{p.summary}</Text>
           {!!p.rationale && <Text style={styles.rationale}>{p.rationale}</Text>}
-          <Detail p={p} styles={styles} />
+          <Detail p={p} styles={styles} ticked={ticks[p.id] ?? []} onTick={(k) => toggleTick(p.id, k)} />
           {!!notes[p.id] && <Text style={styles.error}>{notes[p.id]}</Text>}
           <View style={styles.actions}>
             {busy === p.id ? <ActivityIndicator color={colors.gold} /> : (
               <>
                 <Pressable onPress={() => reject(p)} hitSlop={8}><Text style={styles.reject}>Reject</Text></Pressable>
-                <Pressable onPress={() => accept(p)} style={styles.acceptBtn}><Text style={styles.acceptText}>Accept</Text></Pressable>
+                {p.kind === 'character_fields' && p.payload.verbatim ? (
+                  <Pressable
+                    onPress={() => accept(p)}
+                    disabled={!(ticks[p.id] ?? []).length}
+                    style={[styles.acceptBtn, !(ticks[p.id] ?? []).length && styles.acceptOff]}
+                  >
+                    <Text style={styles.acceptText}>{(ticks[p.id] ?? []).length ? `Accept ${(ticks[p.id] ?? []).length} ticked` : 'Tick to accept'}</Text>
+                  </Pressable>
+                ) : p.kind === 'storyboard_note' || p.kind === 'character_fields' ? null : (
+                  <Pressable onPress={() => accept(p)} style={styles.acceptBtn}><Text style={styles.acceptText}>Accept</Text></Pressable>
+                )}
               </>
             )}
           </View>
@@ -107,7 +121,7 @@ export default function ProposalsScreen({ route, navigation }: Props) {
 }
 
 /** What the proposal would do, shown plainly enough to decide on. */
-function Detail({ p, styles }: { p: Proposal; styles: ReturnType<typeof makeStyles> }) {
+function Detail({ p, styles, ticked, onTick }: { p: Proposal; styles: ReturnType<typeof makeStyles>; ticked: string[]; onTick: (key: string) => void }) {
   const pl = p.payload;
   if (p.kind === 'edit_text') {
     return (
@@ -127,16 +141,40 @@ function Detail({ p, styles }: { p: Proposal; styles: ReturnType<typeof makeStyl
     return <Text style={styles.block}>{pl.from_page ? "A new scene from your page, in the page's own words." : 'A new, empty scene template for you to fill.'}</Text>;
   }
   if (p.kind === 'storyboard_note') {
-    return <Text style={styles.block}>{`Book ${Number(pl.book) + 1} · ${str(pl.title)}\n${str(pl.summary)}`}</Text>;
+    // Removed (handoff §64): shown so the queue is honest about what was asked, never applied.
+    return <Text style={styles.rationale}>Storyboard notes are yours to write, so this one cannot be accepted. Reject it to clear it.</Text>;
   }
   if (p.kind === 'character_fields') {
     const fields = (pl.fields ?? {}) as Record<string, string>;
-    const lines = [str(pl.description) ? `Card line: ${str(pl.description)}` : '', ...Object.entries(fields).map(([k, v]) => `${k}: ${v}`)].filter(Boolean);
     const added = (pl.new_fields as string[] | undefined) ?? [];
+    if (!pl.verbatim) {
+      return <Text style={styles.rationale}>Proposed before character values had to come word for word from the bible. It cannot be accepted; reject it, and ask again if you want it.</Text>;
+    }
+    const evidence = (pl.evidence ?? {}) as Record<string, { quote: string; before: string; after: string }>;
+    const items = [...(str(pl.description) ? [[CARD_LINE, 'Card line', str(pl.description)]] : []), ...Object.entries(fields).map(([k, v]) => [k, k, v])];
     return (
       <>
-        <Text style={styles.block}>{lines.join('\n')}</Text>
-        {added.length > 0 && <Text style={styles.rationale}>{`New infobox field${added.length > 1 ? 's' : ''} for every character: ${added.join(', ')}`}</Text>}
+        <Text style={styles.diffTarget}>{`Word for word from “${str(pl.source_title)}”. Tick each value you want.`}</Text>
+        {items.map(([key, label, value]) => {
+          const on = ticked.includes(key);
+          const ev = evidence[key];
+          return (
+            <Pressable key={key} onPress={() => onTick(key)} style={[styles.tickRow, on && styles.tickRowOn]}>
+              <Text style={styles.tickBox}>{on ? '☑' : '☐'}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.tickLabel}>{label}{added.includes(key) ? ' · new field for every character' : ''}</Text>
+                <Text style={styles.tickValue}>{value}</Text>
+                {!!ev && (
+                  <Text style={styles.tickQuote}>
+                    <Text style={styles.ctx}>{`…${ev.before}`}</Text>
+                    <Text style={styles.added}>{ev.quote}</Text>
+                    <Text style={styles.ctx}>{`${ev.after}…`}</Text>
+                  </Text>
+                )}
+              </View>
+            </Pressable>
+          );
+        })}
       </>
     );
   }
@@ -167,6 +205,13 @@ function makeStyles(colors: ThemeColors) {
     reject: { color: colors.textDim, fontSize: 14 },
     acceptBtn: { backgroundColor: colors.gold, borderRadius: 8, paddingVertical: 8, paddingHorizontal: 18 },
     acceptText: { color: '#2b1a05', fontFamily: FONTS.bodySemiBold, fontSize: 14 },
+    acceptOff: { opacity: 0.45 },
+    tickRow: { flexDirection: 'row', gap: 10, marginTop: 8, padding: 10, borderRadius: 8, borderWidth: 1, borderColor: colors.borderDim, backgroundColor: colors.bg },
+    tickRowOn: { borderColor: colors.gold },
+    tickBox: { color: colors.gold, fontSize: 18, lineHeight: 22 },
+    tickLabel: { color: colors.textFaint, fontFamily: FONTS.mono, fontSize: 10, letterSpacing: 0.5, textTransform: 'uppercase' },
+    tickValue: { color: colors.text, fontFamily: FONTS.literary, fontSize: 14, lineHeight: 20, marginTop: 2 },
+    tickQuote: { color: colors.textDim, fontSize: 12, lineHeight: 17, marginTop: 5 },
     section: { color: colors.textFaint, fontFamily: FONTS.heading, fontSize: 11, letterSpacing: 2, marginTop: 14 },
   });
 }

@@ -42,7 +42,8 @@ textarea{resize:vertical}
 a{color:var(--gold)}
 .hand{font-family:var(--hand)} .hand-body{font-family:var(--hand-body)}
 
-#bar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:6px;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--border)}
+#bar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:6px;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--border);overflow-x:auto;scrollbar-width:thin}
+#bar>*{flex-shrink:0}
 #bar .brand{font-family:var(--heading);letter-spacing:.08em;color:var(--gold);margin-right:14px;font-size:15px}
 .tab{background:none;border:1px solid transparent;color:var(--dim);font-family:var(--hand);font-size:22px;padding:2px 12px 2px 10px;border-radius:8px}
 .tab.on{color:var(--gold);border-color:var(--gold)}
@@ -494,6 +495,60 @@ textarea.wr-ta{field-sizing:content;width:100%;border:none;background:none;resiz
   .split{grid-template-columns:1fr} .side{max-height:42vh;border-right:none;border-bottom:1px solid var(--border-dim)}
   .wiki{grid-template-columns:1fr} .infobox{position:static}
 }
+/* Assistant + Proposals (handoff §64). No blue: gold, ivory, rust. */
+.as{display:flex;flex-direction:column;height:100%;max-width:900px;margin:0 auto;padding:14px 18px 0}
+.as-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.as-head .groups{display:flex;gap:6px}
+.as-engine{background:none;border:1px solid var(--border-dim);border-radius:8px;color:var(--text);padding:5px 10px;font-family:var(--serif);font-size:14px}
+.as-link{color:var(--gold);font-family:var(--hand);font-size:19px;text-decoration:none}
+.as-link.dim{color:var(--faint);font-size:17px}
+.as-blurb{color:var(--faint);font-size:13px;line-height:1.5;margin:8px 0 4px}
+.as-picker{display:grid;gap:6px;margin:8px 0;max-height:300px;overflow:auto}
+.as-model{display:flex;flex-direction:column;gap:3px;text-align:left;background:var(--panel);border:1px solid var(--border-dim);border-radius:8px;color:var(--dim);padding:8px 10px}
+.as-model.on{border-color:var(--gold);color:var(--text)}
+.as-model-h{display:flex;justify-content:space-between;gap:10px}
+.as-model-n{font-size:12.5px;color:var(--faint)}
+.as-indexbar{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:8px 0;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--panel);font-size:13px;color:var(--dim)}
+.as-indexbar a{color:var(--gold)}
+.as-thread{flex:1;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:10px 0}
+.as-hint{color:var(--faint);font-style:italic;line-height:1.6}
+.as-msg{padding:11px 13px;border-radius:10px;border:1px solid var(--border-dim);line-height:1.55}
+.as-msg.me,.as-text{white-space:pre-wrap}
+.as-msg .status{margin-top:6px}
+.as-msg.me{align-self:flex-end;max-width:85%;background:var(--panel)}
+.as-msg.agent{border-color:color-mix(in srgb,var(--gold) 40%,transparent)}
+.as-who{font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--gold);margin-bottom:4px}
+.as-ev{font-style:italic;color:var(--dim);border-left:2px solid var(--border);padding-left:9px;margin-top:6px}
+.as-find{margin:8px 0}
+.as-verdict{font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase}
+.as-verdict.v-problem{color:var(--danger)} .as-verdict.v-false_alarm{color:var(--faint)} .as-verdict.v-inconclusive{color:var(--gold)}
+.as-proposed{display:flex;flex-direction:column;gap:2px;margin-top:8px;padding:8px 10px;border:1px solid var(--gold);border-radius:8px;color:var(--gold);text-decoration:none;background:color-mix(in srgb,var(--gold) 8%,transparent)}
+.as-proposed span{color:var(--dim);font-size:13px}
+.as-err{color:var(--danger);font-size:13px;margin-top:6px}
+.as-compose{border-top:1px solid var(--border-dim);padding:10px 0 14px}
+.as-row{display:flex;gap:10px;align-items:flex-end;margin-top:4px}
+.as-row textarea{flex:1;resize:vertical;min-height:52px}
+.as-off-t{font-family:var(--heading);font-size:19px;color:var(--text);margin-bottom:8px}
+.pr{max-width:820px;margin:0 auto;padding:16px 18px 40px}
+.pr-top h3{font-family:var(--heading);margin:0 0 4px}
+.pr-card{border:1px solid color-mix(in srgb,var(--gold) 45%,transparent);border-radius:10px;padding:12px 14px;margin-top:12px;background:var(--panel)}
+.pr-card.done{border-color:var(--border-dim);background:none}
+.pr-sum{font-weight:600;margin-top:4px} .pr-sum.dim{font-weight:400;color:var(--dim)}
+.pr-why{font-style:italic;color:var(--dim);font-size:14px;margin-top:4px}
+.pr-diff,.pr-block{margin-top:8px;padding:9px 11px;border-radius:8px;background:var(--bg)}
+.pr-diff-t{line-height:1.6;margin-top:4px}
+.pr-diff .ctx,.pr-src .ctx{color:var(--faint)}
+.pr-diff del{background:color-mix(in srgb,var(--danger) 25%,transparent);color:var(--dim)}
+.pr-diff ins{background:color-mix(in srgb,var(--gold) 28%,transparent);text-decoration:none}
+.pr-tick{display:flex;gap:10px;align-items:flex-start;margin-top:8px;padding:9px 11px;border:1px solid var(--border-dim);border-radius:8px;background:var(--bg);cursor:pointer}
+.pr-tick.on{border-color:var(--gold)}
+.pr-tick input{margin-top:4px;accent-color:var(--gold)}
+.pr-tick>span{display:flex;flex-direction:column;gap:2px}
+.pr-val{font-size:15px}
+.pr-src{font-size:12.5px;color:var(--dim)}
+.pr-src mark{background:color-mix(in srgb,var(--gold) 28%,transparent);color:inherit}
+.pr-acts{display:flex;justify-content:flex-end;gap:12px;margin-top:10px}
+.pr-acts .btn[disabled]{opacity:.45;cursor:default}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
@@ -503,6 +558,8 @@ textarea.wr-ta{field-sizing:content;width:100%;border:none;background:none;resiz
 <link rel="stylesheet" href="journal/journal-kit.css">
 <script src="journal/journal-kit.js"></script>
 <script src="provenance-kit.js"></script>
+<!-- The assistant's rules (fix-never-add, word for word) and its engines: copies of the server's. -->
+<script src="assistant-kit.js"></script>
 </head>
 <body>
 <div id="bar">
@@ -515,6 +572,9 @@ textarea.wr-ta{field-sizing:content;width:100%;border:none;background:none;resiz
   <button class="tab" data-tab="documents">Documents</button>
   <button class="tab" data-tab="rulings">Rulings</button>
   <button class="tab" data-tab="decisions">Decisions</button>
+  <!-- Only while the assistant is on (handoff §64). -->
+  <button class="tab" data-tab="assistant" hidden>✦ Assistant</button>
+  <button class="tab" data-tab="proposals" hidden>Proposals</button>
   <span class="spacer"></span>
   <button class="x" id="close" title="Close">&times;</button>
 </div>
@@ -2740,6 +2800,447 @@ async function openDecisionSource(d){
   if (d.source_kind === 'storyboard') return go('storyboard');
 }
 
+/* ====================================================================== ASSISTANT + PROPOSALS */
+// The assistant and its proposal queue on the web (2026-12-11, handoff §64): the phone's
+// AssistantScreen.tsx and ProposalsScreen.tsx, ported, over the same Edge Function and the same
+// assistant_proposals table, so a proposal made on either device can be decided on either.
+// Shown only while the assistant is on (user_metadata.assistant_enabled, account-wide, the same
+// flag as the phone's): off, neither tab is in the bar. Nothing here holds a key.
+//
+// Nothing an assistant says reaches the manuscript from here. Its replies are shown, never
+// inserted -- there is no "insert" or "copy into" anywhere on this tab. The only way a change
+// lands is Accept on a proposal, which re-checks it against the text as it is NOW (and against
+// the authorship line and the word-for-word rule, assistant-kit.js) and applies it through the
+// same columns the writer's own edits use: a chapter's old text into its history, a document's
+// and a scene's into the proposal row. A proposal that no longer fits is marked stale, never forced.
+const AK = window.AssistantKit;
+let acct = user.user_metadata || {};
+const AGENT_BLURB = {
+  icarus: 'The librarian. Finds anything you have written, knows which canon governs, checks the manuscript against itself, and files things — always with its sources. Never touches your prose.',
+  daedalus: 'The editor. Structure, parallels, technique and comparable books — and exact fixes, proposed for you to accept or reject. It may fix your text, never add to it.',
+};
+const VERDICT_LABEL = { problem: 'Problem', false_alarm: 'False alarm', inconclusive: 'Inconclusive' };
+const AS = { agent: 'icarus', messages: [], busy: false, error: '', coverage: null, picker: false, indexing: false, progress: null, chapterId: null, chapterTitle: '' };
+const NOT_DEPLOYED = 'The assistant is not set up on the server yet. See supabase/README.md — it needs the Edge Function deployed and an API key set before it can answer anything.';
+
+function syncAssistantTabs(){
+  document.querySelectorAll('[data-tab="assistant"],[data-tab="proposals"]').forEach((b) => { b.hidden = journalOnly || acct.assistant_enabled !== true; });
+}
+async function setAssistantOn(on){
+  const { data, error } = await sb.auth.updateUser({ data: { assistant_enabled: on } });
+  if (error) { alert('The assistant could not be switched: ' + error.message); return false; }
+  acct = (data && data.user && data.user.user_metadata) || { ...acct, assistant_enabled: on };
+  syncAssistantTabs();
+  // The web app's header switch shows the same flag; tell it.
+  if (inFrame) try { window.parent.setAssistantPreference && window.parent.setAssistantPreference({ user_metadata: acct }); } catch (e) {}
+  return true;
+}
+
+// supabase-js reports a non-2xx as a generic error, so the function's own message -- the one
+// that says what went wrong -- is read out of the response body (as lib/assistant.ts does).
+async function callAssistant(route, body){
+  let res;
+  try { res = await sb.functions.invoke('assistant/' + route, { body }); } catch (e) { return { data: null, error: NOT_DEPLOYED }; }
+  const { data, error } = res;
+  if (error) {
+    let detail = null;
+    try { const ctx = error.context; if (ctx && typeof ctx.json === 'function') { const b = await ctx.json(); if (b && typeof b.error === 'string') detail = b.error; } } catch (e) {}
+    const status = error.context && error.context.status;
+    if (status === 404 || (error.name === 'FunctionsFetchError' && !detail)) return { data: null, error: NOT_DEPLOYED };
+    return { data: null, error: detail || error.message };
+  }
+  if (data && typeof data === 'object' && 'error' in data) return { data: null, error: String(data.error) };
+  return { data, error: null };
+}
+
+function parseCited(text){
+  try {
+    const p = JSON.parse(text);
+    if (!p || typeof p !== 'object') return null;
+    return { answer: typeof p.answer === 'string' ? p.answer : undefined, citations: Array.isArray(p.citations) ? p.citations : undefined, findings: Array.isArray(p.findings) ? p.findings : undefined };
+  } catch (e) { return null; }
+}
+function describeTools(calls){
+  const counts = new Map();
+  for (const c of calls) counts.set(c, (counts.get(c) || 0) + 1);
+  return [...counts].map(([n, k]) => `${n.replace(/_/g, ' ')}${k > 1 ? ` ×${k}` : ''}`).join(' · ');
+}
+async function indexCoverage(){
+  const { data, error } = await sb.rpc('content_chunk_status', { p_project_id: projectId });
+  AS.coverage = error || !data || !data.length ? { total: 0, embedded: 0 } : { total: Number(data[0].total), embedded: Number(data[0].embedded) };
+}
+
+async function renderAssistant(opts = {}){
+  if (opts.chapter) AS.chapterId = opts.chapter;
+  if (acct.assistant_enabled !== true) {
+    view.innerHTML = `<div class="note-msg"><div class="as-off-t">The assistant is off</div>
+      <p>It stays off by default, and while it is off nothing is sent anywhere and nothing is billed. Writing never needs it.</p>
+      <button class="btn solid" id="as-on">Turn it on</button></div>`;
+    $('#as-on').onclick = async () => { if (await setAssistantOn(true)) go('assistant', opts); };
+    return;
+  }
+  if (AS.chapterId) {
+    const { data } = await sb.from('chapters').select('title').eq('id', AS.chapterId).maybeSingle();
+    AS.chapterTitle = data ? data.title || 'Untitled chapter' : '';
+    if (!data) AS.chapterId = null;
+  }
+  await Promise.all([indexCoverage(), loadProposals()]);
+  view.innerHTML = `<div class="as">
+    <div class="as-head">
+      <div class="groups">${['icarus', 'daedalus'].map((a) => `<button class="chip ${AS.agent === a ? 'on' : ''}" data-agent="${a}">${a === 'icarus' ? 'Icarus' : 'Daedalus'}</button>`).join('')}</div>
+      <button class="as-engine" id="as-engine"></button>
+      <span class="spacer"></span>
+      <a href="#" id="as-props" class="as-link"></a>
+      <a href="#" id="as-off" class="as-link dim" title="Turn the assistant off, on every device">Turn off</a>
+    </div>
+    <div class="as-blurb" id="as-blurb"></div>
+    <div id="as-picker"></div>
+    <div id="as-index"></div>
+    <div class="as-thread" id="as-thread"></div>
+    <div class="as-compose">
+      <div id="as-about"></div>
+      <div class="as-row"><textarea id="as-q" rows="2"></textarea><button class="btn solid" id="as-send">Ask</button></div>
+    </div>
+  </div>`;
+  view.querySelectorAll('[data-agent]').forEach((b) => (b.onclick = () => { AS.agent = b.dataset.agent; AS.picker = false; view.querySelectorAll('[data-agent]').forEach((x) => x.classList.toggle('on', x === b)); drawAssistant(); }));
+  $('#as-engine').onclick = () => { AS.picker = !AS.picker; drawAssistant(); };
+  $('#as-props').onclick = (e) => { e.preventDefault(); go('proposals'); };
+  $('#as-off').onclick = async (e) => { e.preventDefault(); if (confirm('Turn the assistant off? It goes off on every device; nothing is sent anywhere while it is off.') && await setAssistantOn(false)) go('assistant'); };
+  $('#as-send').onclick = askNow;
+  $('#as-q').onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); askNow(); } };
+  drawAssistant();
+  $('#as-q').focus();
+}
+
+function drawAssistant(){
+  if (!$('#as-thread')) return;
+  const models = { ...AK.DEFAULT_MODELS, ...(acct.assistant_models || {}) };
+  const current = AK.MODELS.find((m) => m.id === models[AS.agent]);
+  const who = AS.agent === 'icarus' ? 'Icarus' : 'Daedalus';
+  $('#as-blurb').textContent = AGENT_BLURB[AS.agent];
+  $('#as-engine').innerHTML = `<span class="status">ENGINE</span> ${esc(current ? current.label : models[AS.agent])} <span class="status">${AS.picker ? '▴' : '▾'}</span>`;
+  const pending = PR.list.filter((p) => p.status === 'pending').length;
+  $('#as-props').textContent = pending ? `Proposals — ${pending} waiting` : 'Proposals';
+  $('#as-picker').innerHTML = AS.picker ? `<div class="as-picker">${AK.MODELS.map((m) => `<button class="as-model ${m.id === models[AS.agent] ? 'on' : ''}" data-model="${esc(m.id)}">
+      <span class="as-model-h"><b>${esc(m.label)}</b><span class="status">${AK.estimateCost(m)} a question</span></span>
+      <span class="as-model-n">${esc(AK.PROVIDER_LABELS[m.provider])} · ${esc(m.note)}</span></button>`).join('')}
+      <p class="status">Each engine needs its provider's key set on the function. Switching engines changes cost and quality, never what ${who} is allowed to do.</p></div>` : '';
+  $('#as-picker').querySelectorAll('[data-model]').forEach((b) => (b.onclick = async () => {
+    const next = { ...models, [AS.agent]: b.dataset.model };
+    const { data, error } = await sb.auth.updateUser({ data: { assistant_models: next } });
+    if (error) return alert(error.message);
+    acct = (data && data.user && data.user.user_metadata) || { ...acct, assistant_models: next };
+    AS.picker = false; drawAssistant();
+  }));
+  const needsIndex = AS.coverage && AS.coverage.embedded === 0;
+  $('#as-index').innerHTML = AS.indexing || needsIndex ? `<div class="as-indexbar"><span>${AS.indexing ? `Indexing ${AS.progress ? AS.progress.done : 0} of ${AS.progress ? AS.progress.total : 0}…` : 'Nothing is indexed yet — the assistant can only see what has been indexed.'}</span>${AS.indexing ? '' : '<a href="#" id="as-idx">Index now</a>'}</div>` : '';
+  const idx = $('#as-idx'); if (idx) idx.onclick = (e) => { e.preventDefault(); indexProjectNow(); };
+  $('#as-about').innerHTML = AS.chapterId ? `<span class="status">About: ${esc(AS.chapterTitle)} — its text goes with your question · <a href="#" id="as-about-x">leave it out</a></span>` : '';
+  const ax = $('#as-about-x'); if (ax) ax.onclick = (e) => { e.preventDefault(); AS.chapterId = null; drawAssistant(); };
+  $('#as-q').placeholder = AS.agent === 'icarus' ? 'Ask Icarus to find or check something… (Ctrl+Enter sends)' : 'Ask Daedalus… (Ctrl+Enter sends)';
+
+  const t = $('#as-thread');
+  if (!AS.messages.length) {
+    t.innerHTML = `<p class="as-hint">${AS.agent === 'icarus'
+      ? 'Ask where something is, what canon says, or what does not add up. “Where do I say how old Kal was in the ditch?” · “Turn my newest page into a scene.” · “Fill in Wren’s infobox from her bible.”'
+      : 'Ask what you are weighing, or for a fix. “Would an Icarus parallel work for Dev here, and where should it stop?” · “Check the tense in this chapter’s opening.”'}</p>`;
+  } else {
+    t.innerHTML = AS.messages.map((m) => {
+      if (m.role === 'user') return `<div class="as-msg me">${esc(m.content)}</div>`;
+      const cites = (m.citations || []).map((c) => `<div class="as-ev">“${esc(c.quote)}”${c.source ? ` — ${esc(c.source)}` : ''}</div>`).join('');
+      const finds = m.findings ? (m.findings.length ? m.findings.map((f) => `<div class="as-find"><div class="as-verdict v-${esc(f.verdict)}">${esc(VERDICT_LABEL[f.verdict] || f.verdict)}</div><div>${esc(f.summary)}</div>${(f.evidence || []).map((ev) => `<div class="as-ev">“${esc(ev.quote)}”${ev.source ? ` — ${esc(ev.source)}` : ''}</div>`).join('')}${f.needs ? `<div class="status">Needs: ${esc(f.needs)}</div>` : ''}</div>`).join('') : (m.answer === undefined ? '<div>Nothing to flag.</div>' : '')) : '';
+      const body = m.answer !== undefined ? `<div class="as-text">${esc(m.answer)}</div>` : !m.findings ? `<div class="as-text">${esc(m.content)}</div>` : '';
+      const props = m.proposals && m.proposals.length ? `<a href="#" class="as-proposed" data-goprops="1"><b>Proposed ${m.proposals.length} change${m.proposals.length === 1 ? '' : 's'} — review</b>${m.proposals.map((p) => `<span>· ${esc(p.summary)}</span>`).join('')}</a>` : '';
+      return `<div class="as-msg agent"><div class="as-who">${m.agent === 'daedalus' ? 'Daedalus' : 'Icarus'}</div>${body}${cites}${finds}${props}
+        ${m.toolCalls && m.toolCalls.length ? `<div class="status">Looked at: ${esc(describeTools(m.toolCalls))}</div>` : ''}
+        ${m.sources && m.sources.length ? `<div class="status">Drawn from: ${m.sources.map((s) => esc(s.title || 'Untitled')).join(' · ')}</div>` : ''}</div>`;
+    }).join('');
+  }
+  if (AS.busy) t.insertAdjacentHTML('beforeend', '<div class="status">Thinking…</div>');
+  if (AS.error) t.insertAdjacentHTML('beforeend', `<div class="as-err">${esc(AS.error)}</div>`);
+  t.querySelectorAll('[data-goprops]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); go('proposals'); }));
+  t.scrollTop = t.scrollHeight;
+}
+
+async function askNow(){
+  const q = $('#as-q'), question = q.value.trim();
+  if (!question || AS.busy) return;
+  q.value = ''; AS.error = '';
+  const history = AS.messages.map(({ role, content }) => ({ role, content }));
+  AS.messages.push({ role: 'user', content: question });
+  AS.busy = true; drawAssistant();
+  // The chapter in front of the writer travels with the question, as on the phone.
+  let currentChapter;
+  if (AS.chapterId) {
+    const { data } = await sb.from('chapters').select('title, content').eq('id', AS.chapterId).maybeSingle();
+    if (data && data.content) currentChapter = `${data.title}\n\n${data.content}`;
+  }
+  const { data: reply, error } = await callAssistant('ask', { projectId, agent: AS.agent, question, history, currentChapter });
+  AS.busy = false;
+  if (error || !reply) { AS.error = error || 'No answer came back.'; drawAssistant(); return; }
+  const cited = reply.contract === 'cited' || reply.contract === 'findings' ? parseCited(reply.text) : null;
+  AS.messages.push({ role: 'assistant', content: reply.text, agent: reply.agent, sources: reply.sources, toolCalls: reply.toolCalls, proposals: reply.proposals,
+    answer: cited ? cited.answer : undefined, citations: cited ? cited.citations : undefined, findings: cited ? cited.findings : undefined });
+  if (reply.proposals && reply.proposals.length) await loadProposals();
+  drawAssistant();
+}
+
+// The phone's indexProject, the same sources in the same order: a paid call per source, so one
+// at a time rather than the whole saga at once.
+async function indexProjectNow(){
+  if (AS.indexing) return;
+  AS.indexing = true; AS.error = ''; AS.progress = null; drawAssistant();
+  const read = async (q) => (await q).data || [];
+  const [chapters, documents, treatments, versions, pages, events, cast] = await Promise.all([
+    read(sb.from('chapters').select('id, title, content').eq('project_id', projectId)),
+    read(sb.from('documents').select('id, title, content').eq('project_id', projectId)),
+    read(sb.from('treatments').select('id, title').eq('project_id', projectId)),
+    read(sb.from('treatment_versions').select('treatment_id, content, status, created_at').eq('project_id', projectId)),
+    read(sb.from('sticky_notes').select('id, content').eq('project_id', projectId)),
+    read(sb.from('storyboard_events').select('id, book, title, summary').eq('project_id', projectId)),
+    read(sb.from('storyboard_cast').select('*').eq('project_id', projectId)),
+  ]);
+  const liveText = (id) => versions.filter((v) => v.treatment_id === id && v.status === 'live').sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0]?.content || '';
+  const sources = [
+    ...chapters.map((c) => ({ type: 'chapter', ...c })),
+    ...documents.map((d) => ({ type: 'document', ...d })),
+    ...treatments.map((t) => ({ type: 'scene', id: t.id, title: t.title, content: liveText(t.id) })),
+    ...pages.map((p) => ({ type: 'page', id: p.id, title: (p.content || '').split('\n')[0].slice(0, 80), content: p.content })),
+    ...events.map((e) => ({ type: 'storyboard', id: e.id, title: `Book ${Number(e.book) + 1} storyboard: ${e.title || ''}`, content: `${e.title || ''}\n${e.summary || ''}` })),
+    ...cast.map((c) => ({ type: 'character', id: c.id, title: c.name, content: [c.name, c.description, ...Object.values(c.fields || {})].filter(Boolean).join('\n') })),
+  ].filter((s) => (s.content || '').trim().length > 0);
+  AS.progress = { done: 0, total: sources.length }; drawAssistant();
+  for (let i = 0; i < sources.length; i++) {
+    const s = sources[i];
+    const { error } = await callAssistant('index', { projectId, sourceType: s.type, sourceId: s.id, title: s.title || '', content: s.content || '' });
+    if (error) { AS.indexing = false; AS.error = error; drawAssistant(); return; }
+    AS.progress = { done: i + 1, total: sources.length }; drawAssistant();
+  }
+  AS.indexing = false; await indexCoverage(); drawAssistant();
+}
+
+/* ---------------------------------------------------------------- the queue */
+const PR = { list: [], error: '', ticks: {}, notes: {}, busy: null };
+const PR_KIND = { edit_text: 'Edit', new_scene: 'New scene', storyboard_note: 'Storyboard note', link_scene_chapter: 'Scene → chapter', character_fields: 'Character' };
+const str = (v) => (typeof v === 'string' ? v : '');
+const countOf = (hay, needle) => { let n = 0, i = 0; while ((i = hay.indexOf(needle, i)) !== -1) { n++; i += needle.length; } return n; };
+
+async function loadProposals(){
+  const { data, error } = await sb.from('assistant_proposals').select('*').eq('project_id', projectId).order('created_at', { ascending: false }).limit(200);
+  if (error) { PR.list = []; PR.error = /assistant_proposals/.test(error.message) || error.code === 'PGRST205' || error.code === '42P01' ? 'Proposals need supabase/migrations/20261012_assistant_library.sql pasted into the Supabase SQL editor once.' : error.message; return; }
+  PR.error = ''; PR.list = data || [];
+}
+async function renderProposals(){
+  await loadProposals();
+  view.innerHTML = `<div class="pr"><div class="pr-top"><h3>Proposals</h3><span class="status">What the assistants want changed. Nothing here has been applied: Accept applies it now, after checking it still fits; Reject records the no.</span></div><div id="pr-list"></div></div>`;
+  drawProposals();
+}
+
+// A page turned into a scene: its first line the heading, the rest kept word for word (lib/sceneTemplate.ts pageToScene).
+function pageToScene(pageText){
+  const lines = String(pageText || '').replace(/\r\n?/g, '\n').split('\n');
+  const first = lines.findIndex((l) => l.trim().length > 0);
+  if (first === -1) return sceneTemplate();
+  const heading = lines[first].trim().replace(/^#+\s*/, '').replace(/^\*\*(.*)\*\*$/, '$1');
+  const description = lines.slice(first + 1).join('\n').replace(/^\n+|\n+$/g, '');
+  const t = sceneTemplate().split('\n');
+  t[0] = `## ${heading}`.trimEnd();
+  if (description.trim()) t.splice(1, 0, description.trim());
+  return t.join('\n');
+}
+
+function proposalDetail(p){
+  const pl = p.payload || {};
+  if (p.kind === 'edit_text') {
+    return `<div class="pr-diff"><div class="status">${esc(p.target_type)}: ${esc(str(pl.title))}</div>
+      <div class="pr-diff-t"><span class="ctx">${str(pl.before_context) ? '…' + esc(str(pl.before_context)) : ''}</span><del>${esc(str(pl.find))}</del><ins>${esc(str(pl.replace))}</ins><span class="ctx">${str(pl.after_context) ? esc(str(pl.after_context)) + '…' : ''}</span></div></div>`;
+  }
+  if (p.kind === 'new_scene') return `<div class="pr-block">${pl.from_page ? "A new scene from your page, in the page's own words." : 'A new, empty scene template for you to fill.'}</div>`;
+  if (p.kind === 'storyboard_note') return '<div class="pr-why">Storyboard notes are yours to write, so this one cannot be accepted. Reject it to clear it.</div>';
+  if (p.kind === 'character_fields') {
+    if (!pl.verbatim) return '<div class="pr-why">Proposed before character values had to come word for word from the bible. It cannot be accepted; reject it, and ask again if you want it.</div>';
+    const fields = pl.fields || {}, added = pl.new_fields || [], ev = pl.evidence || {}, ticked = PR.ticks[p.id] || [];
+    const items = [...(str(pl.description) ? [[AK.CARD_LINE, 'Card line', str(pl.description)]] : []), ...Object.entries(fields).map(([k, v]) => [k, k, v])];
+    return `<div class="status">Word for word from “${esc(str(pl.source_title))}”. Tick each value you want.</div>` + items.map(([key, label, value]) => {
+      const e = ev[key];
+      return `<label class="pr-tick ${ticked.includes(key) ? 'on' : ''}"><input type="checkbox" data-tick="${esc(key)}" ${ticked.includes(key) ? 'checked' : ''}>
+        <span><span class="status">${esc(label)}${added.includes(key) ? ' · new field for every character' : ''}</span><span class="pr-val">${esc(value)}</span>
+        ${e ? `<span class="pr-src"><span class="ctx">…${esc(e.before)}</span><mark>${esc(e.quote)}</mark><span class="ctx">${esc(e.after)}…</span></span>` : ''}</span></label>`;
+    }).join('');
+  }
+  return '';
+}
+
+function drawProposals(){
+  const list = $('#pr-list'); if (!list) return;
+  if (PR.error) { list.innerHTML = `<p class="note-msg">${esc(PR.error)}</p>`; return; }
+  const pending = PR.list.filter((p) => p.status === 'pending'), decided = PR.list.filter((p) => p.status !== 'pending');
+  const who = (p) => (p.agent === 'daedalus' ? 'Daedalus' : 'Icarus');
+  const acceptBtn = (p) => {
+    // Never accepted, so no Accept: a storyboard note, and a character card from before the word-for-word rule.
+    if (p.kind === 'storyboard_note' || (p.kind === 'character_fields' && !(p.payload && p.payload.verbatim))) return '';
+    if (p.kind === 'character_fields') {
+      const n = (PR.ticks[p.id] || []).length;
+      return `<button class="btn solid" data-a="accept" ${n ? '' : 'disabled'}>${n ? `Accept ${n} ticked` : 'Tick to accept'}</button>`;
+    }
+    return '<button class="btn solid" data-a="accept">Accept</button>';
+  };
+  let html = pending.length ? '' : '<p class="note-msg">Nothing waiting. When Icarus or Daedalus proposes a change, it appears here for you to accept or reject.</p>';
+  html += pending.map((p) => `<div class="pr-card" data-p="${p.id}">
+      <div class="dr-kind">${esc(PR_KIND[p.kind] || p.kind)} · ${who(p)} · ${esc(new Date(p.created_at).toLocaleString())}</div>
+      <div class="pr-sum">${esc(p.summary)}</div>${p.rationale ? `<div class="pr-why">${esc(p.rationale)}</div>` : ''}
+      ${proposalDetail(p)}
+      ${PR.notes[p.id] ? `<div class="as-err">${esc(PR.notes[p.id])}</div>` : ''}
+      <div class="pr-acts">${PR.busy === p.id ? '<span class="status">Working…</span>' : `<button class="btn" data-a="reject">Reject</button>${acceptBtn(p)}`}</div></div>`).join('');
+  if (decided.length) html += `<h4 class="rl-group">Decided</h4>` + decided.map((p) => `<div class="pr-card done"><div class="dr-kind">${esc(p.status)} · ${esc(PR_KIND[p.kind] || p.kind)} · ${who(p)}</div><div class="pr-sum dim">${esc(p.summary)}</div>${p.status === 'stale' && p.payload && p.payload.stale_reason ? `<div class="pr-why">${esc(p.payload.stale_reason)}</div>` : ''}</div>`).join('');
+  list.innerHTML = html;
+  list.querySelectorAll('[data-tick]').forEach((cb) => (cb.onchange = () => {
+    const id = cb.closest('[data-p]').dataset.p, k = cb.dataset.tick, cur = PR.ticks[id] || [];
+    PR.ticks[id] = cb.checked ? [...new Set([...cur, k])] : cur.filter((x) => x !== k);
+    drawProposals();
+  }));
+  list.querySelectorAll('[data-a]').forEach((b) => (b.onclick = async () => {
+    const p = PR.list.find((x) => x.id === b.closest('[data-p]').dataset.p); if (!p) return;
+    PR.busy = p.id; delete PR.notes[p.id]; drawProposals();
+    const err = b.dataset.a === 'accept' ? (await acceptProposal(p, PR.ticks[p.id])).error : await decideProposal(p.id, 'rejected');
+    PR.busy = null; if (err) PR.notes[p.id] = err;
+    await loadProposals(); drawProposals();
+  }));
+}
+
+async function decideProposal(id, status, payload){
+  const { error } = await sb.from('assistant_proposals').update({ status, decided_at: new Date().toISOString(), ...(payload ? { payload } : {}) }).eq('id', id);
+  return error ? error.message : null;
+}
+
+/** Apply, or explain why not -- lib/proposals.ts acceptProposal, the same checks in the same order. */
+async function acceptProposal(p, chosen){
+  const pl = p.payload || {};
+  const stale = async (why) => { await decideProposal(p.id, 'stale', { ...pl, stale_reason: why }); return { error: why }; };
+  const done = async (payload) => ({ error: await decideProposal(p.id, 'accepted', payload) });
+
+  if (p.kind === 'edit_text') {
+    const find = str(pl.find), replace = str(pl.replace);
+    const verdict = AK.checkPolish(find, replace, AK.POLISH_LIMITS);
+    if (!verdict.ok) return stale(`Not applied: this edit adds to your text rather than fixing it (${verdict.problems.join('; ')}).`);
+    const polished = AK.insertedText(find, replace).length || 1;
+    const now = new Date().toISOString();
+    if (p.target_type === 'document') {
+      const { data, error } = await sb.from('documents').select('content').eq('id', p.target_id).maybeSingle();
+      if (error || !data) return stale('That document no longer exists.');
+      const content = str(data.content);
+      if (countOf(content, find) !== 1) return stale('The passage has changed since this was proposed.');
+      const { error: e2 } = await sb.from('documents').update({ content: content.replace(find, replace), updated_at: now }).eq('id', p.target_id);
+      if (e2) return { error: e2.message };
+      tellParent('documents');
+      return done({ ...pl, replaced_content: content });
+    }
+    if (p.target_type === 'chapter') {
+      const { data: ch, error } = await sb.from('chapters').select('content, versions, updated_at').eq('id', p.target_id).maybeSingle();
+      if (error || !ch) return stale('That chapter no longer exists.');
+      const content = str(ch.content);
+      if (countOf(content, find) !== 1) return stale('The passage has changed since this was proposed.');
+      // The text it replaces goes into the chapter's own history, as a writer's edit would.
+      const versions = content.trim() ? [{ content, savedAt: Date.now(), words: countWords(content) }, ...(ch.versions || [])].slice(0, MAX_VERSIONS) : (ch.versions || []);
+      // Conditional, as the Writer's saves are: an edit made elsewhere meanwhile is never overwritten.
+      let q = sb.from('chapters').update({ content: content.replace(find, replace), versions, updated_at: now }).eq('id', p.target_id);
+      q = ch.updated_at ? q.eq('updated_at', ch.updated_at) : q.is('updated_at', null);
+      const { data: upd, error: e2 } = await q.select('id');
+      if (e2) return { error: e2.message };
+      if (!upd || !upd.length) return { error: 'The chapter changed while this was being applied. Nothing was written; try Accept again.' };
+      if (window.Provenance) { Provenance.init(sb); await Provenance.polish(projectId, 'chapter', p.target_id, polished); }
+      tellParent('chapters');
+      return done();
+    }
+    if (p.target_type === 'scene') {
+      const versionId = str(pl.version_id);
+      const { data, error } = await sb.from('treatment_versions').select('content').eq('id', versionId).maybeSingle();
+      if (error || !data) return stale('That scene version no longer exists.');
+      const content = str(data.content);
+      if (countOf(content, find) !== 1) return stale('The passage has changed since this was proposed.');
+      const { error: e2 } = await sb.from('treatment_versions').update({ content: content.replace(find, replace), updated_at: now }).eq('id', versionId);
+      if (e2) return { error: e2.message };
+      if (p.target_id && window.Provenance) { Provenance.init(sb); await Provenance.polish(projectId, 'scene', p.target_id, polished); }
+      return done({ ...pl, replaced_content: content });
+    }
+    return stale('Unknown target.');
+  }
+
+  if (p.kind === 'new_scene') {
+    // An empty template, or the page's own words: never text from the model (Stage 7).
+    const fromPage = str(pl.from_page) || null;
+    let content = sceneTemplate();
+    if (fromPage) {
+      const { data: page } = await sb.from('sticky_notes').select('content').eq('id', fromPage).maybeSingle();
+      if (!page) return stale('That page no longer exists.');
+      content = pageToScene(page.content);
+    }
+    const { data: last } = await sb.from('treatments').select('position').eq('project_id', projectId).order('position', { ascending: false }).limit(1);
+    const t = { id: uuid(), user_id: userId, project_id: projectId, title: null, position: positionBetween(last && last.length ? Number(last[0].position) : null, null) };
+    const v = { id: uuid(), treatment_id: t.id, user_id: userId, project_id: projectId, content, status: 'live' };
+    const { error } = await sb.from('treatments').insert(t); if (error) return { error: error.message };
+    const { error: e2 } = await sb.from('treatment_versions').insert(v); if (e2) return { error: e2.message };
+    if (fromPage) {
+      await sb.from('sticky_notes').update({ became_type: 'treatment', became_id: t.id, became_at: new Date().toISOString() }).eq('id', fromPage);
+      tellParent('pages');
+    }
+    return done({ ...pl, created_id: t.id });
+  }
+
+  if (p.kind === 'storyboard_note') return stale('Not applied: storyboard notes are yours to write. The assistants no longer propose them.');
+
+  if (p.kind === 'link_scene_chapter') {
+    const sceneId = str(pl.scene_id), chapterId = str(pl.chapter_id);
+    const { data: sc } = await sb.from('treatments').select('id').eq('id', sceneId).maybeSingle();
+    if (!sc) return stale('That scene no longer exists.');
+    const { error } = await sb.from('treatments').update({ became_type: 'chapter', became_id: chapterId, became_at: new Date().toISOString() }).eq('id', sceneId);
+    if (error) return { error: error.message };
+    // The scene's storyboard notes follow it into the manuscript, as when the writer does it.
+    await sb.from('storyboard_events').update({ chapter_id: chapterId }).eq('treatment_id', sceneId);
+    return done();
+  }
+
+  if (p.kind === 'character_fields') {
+    // Only the source's own words, each confirmed by the writer (handoff §64).
+    if (!pl.verbatim || !str(pl.source_id)) return stale('Not applied: this was proposed before character values had to come word for word from the bible. Ask again if you want it.');
+    const keys = (chosen || []).filter(Boolean);
+    if (!keys.length) return { error: 'Tick the values you want first. Nothing has been changed.' };
+    const { data: src } = await sb.from('documents').select('content, title').eq('id', str(pl.source_id)).maybeSingle();
+    if (!src) return stale('The source document no longer exists.');
+    const wanted = pl.fields || {};
+    const valueOf = (k) => (k === AK.CARD_LINE ? str(pl.description) : str(wanted[k]));
+    const gone = keys.filter((k) => !valueOf(k) || !AK.findWords(str(src.content), valueOf(k)));
+    if (gone.length) return { error: `Not applied: ${gone.map((k) => (k === AK.CARD_LINE ? 'the card line' : k)).join(', ')} ${gone.length === 1 ? 'is' : 'are'} no longer word for word in "${str(src.title)}". Untick ${gone.length === 1 ? 'it' : 'them'}, or reject.` };
+    const [{ data: member }, { data: allFields }] = await Promise.all([
+      sb.from('storyboard_cast').select('*').eq('id', p.target_id).maybeSingle(),
+      sb.from('character_fields').select('*').eq('project_id', projectId),
+    ]);
+    if (!member || member.set_aside_at) return stale(member ? 'That character is set aside.' : 'That character no longer exists.');
+    const before = { description: member.description ?? null, fields: { ...(member.fields || {}) } };
+    const inUse = (allFields || []).filter((f) => !f.set_aside_at).sort(byPos);
+    const fieldKeys = keys.filter((k) => k !== AK.CARD_LINE && k in wanted);
+    // A field name not yet in the infobox becomes a row for every character, as "+ Add a field" does.
+    for (const name of fieldKeys) {
+      if (inUse.some((f) => f.name.toLowerCase() === name.toLowerCase())) continue;
+      const row = { id: uuid(), user_id: userId, project_id: projectId, name, position: positionBetween(inUse.length ? Number(inUse[inUse.length - 1].position) : null, null) };
+      const { error } = await sb.from('character_fields').insert(row); if (error) return { error: error.message };
+      inUse.push(row);
+    }
+    const byName = new Map(inUse.map((f) => [f.name.toLowerCase(), f.id]));
+    const fields = { ...(member.fields || {}) };
+    for (const name of fieldKeys) { const id = byName.get(name.toLowerCase()); if (id) fields[id] = wanted[name]; }
+    const patch = { fields, updated_at: new Date().toISOString() };
+    if (keys.includes(AK.CARD_LINE) && str(pl.description)) patch.description = str(pl.description);
+    const { error } = await sb.from('storyboard_cast').update(patch).eq('id', member.id);
+    if (error) return { error: error.message };
+    return done({ ...pl, replaced: before, accepted_values: keys });
+  }
+
+  return stale('This kind of proposal is not known to this version of the app.');
+}
+
+syncAssistantTabs();
+
 /* ====================================================================== routing */
 async function go(next, opts = {}){
   if (tab === 'write' && next !== 'write' && !(await flushWrite()) && !confirm('A chapter could not be saved — it was changed somewhere else. Leave the Writer anyway?')) return;
@@ -2755,6 +3256,8 @@ async function go(next, opts = {}){
     else if (tab === 'characters') await renderCharacters(opts);
     else if (tab === 'rulings') await renderRulings(opts);
     else if (tab === 'decisions') await renderDecisions(opts);
+    else if (tab === 'assistant') await renderAssistant(opts);
+    else if (tab === 'proposals') await renderProposals(opts);
     else await renderDocuments(opts);
   } catch (e) {
     view.innerHTML = `<div class="note-msg">${esc(e.message || String(e))}${/storyboard/.test(e.message || '') ? '<br>The storyboard needs supabase/migrations/20260924_storyboard.sql.' : ''}</div>`;

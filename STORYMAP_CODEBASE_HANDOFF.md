@@ -6455,4 +6455,104 @@ pass (a test records this — "grey" → "grey as pewter"). The writer still see
 edit. A strict one-sentence rule also refuses splitting a run-on and joining two sentences. The
 storyboard-note and character-field proposals still carry the model's words (a note's heading and
 summary; infobox values taken from a bible) — they are notes and card fields, not prose; whether
-they fall under the rule is the writer's call.
+they fall under the rule is the writer's call. *(Corrected in §64: he had already decided. Storyboard
+notes are no longer proposed at all, and character values must be word for word from the bible,
+each confirmed.)*
+
+## 64. THE ASSISTANT AND ITS PROPOSALS ON THE WEB (2026-12-11, both apps and the assistant)
+
+The writer's step between Stage 7 and Stage 4: "make the web assistant and proposals screen its own
+step, phone first". The phone has had both screens since §51; the web had only a dead switch and two
+buttons that called the model straight from the page. Built with this step, because they were found
+undone while checking: the writer's earlier answer about organising proposals, "Remove model-written
+storyboard notes. Keep character-field proposals only if the value appears word for word in the
+source, and I confirm each one." §63 left both as "the writer's call"; that was wrong, since he had
+already made it.
+
+**The web (studio.html).** Two tabs, **✦ Assistant** and **Proposals**, in the bar only while the
+assistant is on. They are the phone's `AssistantScreen.tsx` and `ProposalsScreen.tsx`, over the same
+Edge Function and the same `assistant_proposals` table, so a proposal can be decided on either device.
+- **Assistant:** Icarus or Daedalus, the engine picker (stored in `user_metadata.assistant_models`,
+  shared with the phone), Index now, the thread (citations, findings, what it looked at, what it drew
+  from, a link to any proposals it made). The chapter the writer came from travels with the question
+  ("About: … · leave it out"). **No action on a reply puts its words anywhere:** there is no insert,
+  no copy-into, no "use this".
+- **Proposals:** pending cards with what each would do (an edit as a before/after in context), Accept
+  and Reject, then the decided list with the reason any went stale. Accept is `lib/proposals.ts`
+  ported: the same re-checks in the same order, through the same columns the writer's own edits use.
+  A chapter edit is conditional on `updated_at`, as the Writer's saves are (§48), so an edit made on
+  the phone meanwhile is never overwritten; the old text goes into the chapter's history and the
+  change is counted as polished in its provenance (§63).
+- **`assistant-kit.js`** (new, root) holds the browser's copies of the rules: fix-not-add
+  (`checkPolish`), word for word (`findWords`), `insertedText`, and the engine list. Cached by the
+  service worker (v18).
+
+**The web (index.html).**
+- The header switch is now **account-wide**: `user_metadata.assistant_enabled`, the phone's flag. It
+  used to be the project's `project_settings.ai_enabled`, so it could be on here and off on the phone,
+  which for a billing switch is the wrong way round. The project column is still written for older
+  clients and no longer read. Off, a tap turns it on; on, a tap opens the Assistant and the dot turns
+  it off.
+- **The two old AI buttons in the chapter editor are gone.** "Save & update scene summaries (AI)"
+  wrote the model's summaries into the scenes with no review, which broke rule 3 and Stage 7's "no
+  insert anywhere". "Check against Bible (AI)" called `api.anthropic.com` from the page with no key,
+  so it could never have worked outside the old artifact sandbox. In their place, one **✦ Ask about
+  this chapter** (only while the assistant is on) saves the chapter and opens the Assistant on it. The
+  bible check is now a question to Icarus, who checks against current canon only (§58).
+- A page the studio turns into a scene (an accepted proposal) has its became-marks refreshed here
+  without touching anything typed.
+
+**Storyboard notes: the writer's own.** `propose_storyboard_note` and its handler are removed and no
+agent is offered it. Both apps refuse to apply one queued earlier ("storyboard notes are yours to
+write"); the card shows Reject only.
+
+**Character cards: the bible's own words, each confirmed.**
+- `propose_character_fields` refuses the whole proposal unless every value, and the card line, is
+  word for word in the source: the character's linked bible, or a named current document, never a
+  retired one, never for a set-aside character. "Word for word" (`verbatim.ts`): the same words in the
+  same order, ignoring case, punctuation and markdown. A paraphrase, a reordering, a summary or one
+  changed word is refused, and the refusal names the values that are not there.
+- The proposal carries its source and, for each value, the line it was found on.
+- In both apps each value has a tick box, **unticked**. Accept reads "Accept N ticked" and applies
+  only the ticked values, after checking the bible again (it may have changed). A value no longer
+  there is refused and nothing is written. A character proposal from before this rule can't be
+  accepted.
+
+**Verified.**
+- `supabase/tests/web_assistant.ts` (Deno, `--sloppy-imports`), **20/20**:
+  - the web's fix-not-add check agrees with the server's and the phone's on 16 cases, with the same
+    limits;
+  - the web's word-for-word match agrees with both on 13 cases, and is right on each;
+  - the engine list is the same in all three;
+  - neither agent has a storyboard-note tool;
+  - character values: verbatim values queue with their evidence; one paraphrased value refuses the
+    lot and queues nothing; a summarised card line, a character with no bible, a retired source and
+    a set-aside character are all refused.
+- Earlier proofs rerun: `stage7_authorship` 39/39, `stage3_tool` 15/15, `stage1_guard` 11/11. tsc and
+  `deno check` clean.
+- Studio harness, six seeded proposals:
+  - the comma fix applied, its old text in history, counted as polished;
+  - an old-server edit adding a sentence went stale with the reason, the chapter untouched;
+  - the storyboard note offered Reject only;
+  - ticking one of two character values applied only that one, creating its new field;
+  - a value no longer in the bible was refused with nothing written;
+  - the new scene was the empty template, the model's draft text nowhere;
+  - the Assistant thread showed citations and what it looked at;
+  - turning the assistant off hid both tabs, and turning it on brought them back;
+  - no console errors.
+- index.html: loads clean; the old buttons, their modal and every `api.anthropic.com` call are gone;
+  the star shows only while the assistant is on.
+- Live probe: `assistant_proposals` and `content_chunks` exist. The function is not deployed (404),
+  so asking shows "not set up on the server yet", as on the phone.
+
+**Not verified.**
+- A real model (the assistants are still dormant).
+- index.html's switch against a signed-in account; it was exercised by calling its functions.
+- The phone's tick boxes on a device; they typecheck and mirror the web's, which were exercised.
+
+**Limits.**
+- Word for word is about words, not meaning. A value quoted correctly can still be quoted from the
+  wrong part of a bible (an earlier age, a superseded line), which is why each value shows the line it
+  came from and the writer ticks each one.
+- The engine list is now in three copies (server `models.ts`, phone `assistantModels.ts`,
+  `assistant-kit.js`); the test fails if they drift.

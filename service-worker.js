@@ -2,10 +2,11 @@
 // data calls or the supabase-js CDN script — those are never intercepted
 // below, by construction (only exact app-shell URLs are matched).
 
-const CACHE_VERSION = 'storymap-shell-v17';
+const CACHE_VERSION = 'storymap-shell-v18';
 
 const APP_SHELL_PATHS = [
   'provenance-kit.js',
+  'assistant-kit.js',
   './',
   'index.html',
   'manifest.json',

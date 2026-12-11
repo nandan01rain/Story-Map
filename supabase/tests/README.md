@@ -13,6 +13,7 @@ node stage3_decisions.mjs
 node set_aside_characters.mjs
 node stage7_provenance.mjs
 npx deno@2.9.6 run --sloppy-imports --allow-read --allow-env --allow-net stage7_authorship.ts
+npx deno@2.9.6 run --sloppy-imports --allow-read --allow-env --allow-net web_assistant.ts
 npx deno@2.9.6 run --allow-read --allow-env --allow-net stage3_tool.ts
 ```
 
@@ -49,3 +50,8 @@ are recreated by hand at the top of each test, with only the columns the migrati
 - `stage7_authorship.ts` checks the fix-not-add rules (server and phone agree), the refused and
   accepted edits the brief names, the empty new-scene template, paste marking, and that server, phone
   and web fingerprint text identically (§63).
+- `web_assistant.ts` checks that the browser's copies of the assistant's rules (`assistant-kit.js`:
+  fix-not-add, word for word, the engine list) give the same answers as the server's and the phone's;
+  that no agent can propose a storyboard note; and that a character's card values are queued only when
+  every one is word for word in a current source document, never from a retired one, never for a
+  set-aside character (§64).

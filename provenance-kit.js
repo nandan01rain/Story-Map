@@ -207,6 +207,8 @@
       for (const r of data || []) rows.set(key(r.target_type, r.target_id), r);
       redraw();
     },
+    /** An accepted assistant fix of n characters: counted as polished, not typed (handoff §64). */
+    polish(projectId, type, id, n) { add({ projectId, type, id }, { polished: Math.max(1, n | 0) }); return flush(); },
     flush,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

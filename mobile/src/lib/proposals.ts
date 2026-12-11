@@ -2,6 +2,7 @@ import { POLISH_LIMITS, checkPolish } from './polish';
 import { insertedText, useProvenanceStore } from './provenance';
 import { pageToScene, sceneTemplate } from './sceneTemplate';
 import { supabase } from './supabase';
+import { findWords } from './verbatim';
 import { wordCount } from './storyData';
 import { useChapterStore } from '../store/chapterStore';
 import { usePageStore } from '../store/pageStore';
@@ -70,8 +71,15 @@ function countOf(haystack: string, needle: string) {
   return n;
 }
 
-/** Apply, or explain why not. A proposal that no longer fits is marked stale, never forced. */
-export async function acceptProposal(p: Proposal, userId: string): Promise<{ error: string | null }> {
+/** The key a character proposal's card line goes under, beside its infobox field names. */
+export const CARD_LINE = '__card';
+
+/**
+ * Apply, or explain why not. A proposal that no longer fits is marked stale, never forced.
+ * `chosen` is for a character proposal: the values the writer confirmed, one by one (field
+ * names, and CARD_LINE for the card line). Only those are written.
+ */
+export async function acceptProposal(p: Proposal, userId: string, chosen?: string[]): Promise<{ error: string | null }> {
   const pl = p.payload;
   const stale = async (why: string) => {
     await decide(p.id, 'stale', { ...pl, stale_reason: why });
@@ -151,15 +159,9 @@ export async function acceptProposal(p: Proposal, userId: string): Promise<{ err
   }
 
   if (p.kind === 'storyboard_note') {
-    const board = useStoryboardStore.getState();
-    if (board.projectId !== p.project_id) await board.fetch(p.project_id);
-    const { event, error } = await useStoryboardStore.getState().addEvent({
-      projectId: p.project_id, userId, book: Number(pl.book) || 0,
-      title: str(pl.title), summary: str(pl.summary),
-      chapterId: str(pl.chapter_id) || null, treatmentId: str(pl.scene_id) || null,
-    });
-    if (error || !event) return { error: error ?? 'The note could not be pinned.' };
-    return { error: await decide(p.id, 'accepted', { ...pl, created_id: event.id }) };
+    // Removed at the writer's word (2026-12-11, handoff §64): a storyboard note is his own words.
+    // One queued before then is never applied; the note's text stays on the proposal, unused.
+    return stale('Not applied: storyboard notes are yours to write. The assistants no longer propose them.');
   }
 
   if (p.kind === 'link_scene_chapter') {
@@ -175,15 +177,29 @@ export async function acceptProposal(p: Proposal, userId: string): Promise<{ err
   }
 
   if (p.kind === 'character_fields') {
+    // Only the source's own words, each confirmed by the writer (2026-12-11, handoff §64).
+    if (!pl.verbatim || !str(pl.source_id)) {
+      return stale('Not applied: this was proposed before character values had to come word for word from the bible. Ask again if you want it.');
+    }
+    const keys = (chosen ?? []).filter(Boolean);
+    if (!keys.length) return { error: 'Tick the values you want first. Nothing has been changed.' };
+    const { data: src, error: srcErr } = await supabase.from('documents').select('content, title').eq('id', str(pl.source_id)).single();
+    if (srcErr || !src) return stale('The source document no longer exists.');
+    const wanted = (pl.fields ?? {}) as Record<string, string>;
+    const valueOf = (k: string) => (k === CARD_LINE ? str(pl.description) : str(wanted[k]));
+    const gone = keys.filter((k) => !valueOf(k) || !findWords(str(src.content), valueOf(k)));
+    if (gone.length) {
+      return { error: `Not applied: ${gone.map((k) => (k === CARD_LINE ? 'the card line' : k)).join(', ')} ${gone.length === 1 ? 'is' : 'are'} no longer word for word in "${str(src.title)}". Untick ${gone.length === 1 ? 'it' : 'them'}, or reject.` };
+    }
     const board = useStoryboardStore.getState();
     if (board.projectId !== p.project_id) await board.fetch(p.project_id);
     const member = useStoryboardStore.getState().cast.find((c) => c.id === p.target_id);
     if (!member) return stale('That character no longer exists.');
     const before = { description: member.description ?? null, fields: { ...(member.fields ?? {}) } };
+    const fieldKeys = keys.filter((k) => k !== CARD_LINE && k in wanted);
     // A field name not yet in the infobox becomes a row for every character, as the writer's
     // "+ Add a field" does.
-    const wanted = (pl.fields ?? {}) as Record<string, string>;
-    for (const name of Object.keys(wanted)) {
+    for (const name of fieldKeys) {
       const exists = useStoryboardStore.getState().characterFields.some((f) => f.name.toLowerCase() === name.toLowerCase());
       if (!exists) {
         const { error } = await useStoryboardStore.getState().addCharacterField({ projectId: p.project_id, userId, name });
@@ -192,15 +208,15 @@ export async function acceptProposal(p: Proposal, userId: string): Promise<{ err
     }
     const byName = new Map(useStoryboardStore.getState().characterFields.map((f) => [f.name.toLowerCase(), f.id]));
     const fields = { ...(member.fields ?? {}) };
-    for (const [name, value] of Object.entries(wanted)) {
+    for (const name of fieldKeys) {
       const id = byName.get(name.toLowerCase());
-      if (id) fields[id] = value;
+      if (id) fields[id] = wanted[name];
     }
     const patch: { fields: Record<string, string>; description?: string } = { fields };
-    if (str(pl.description)) patch.description = str(pl.description);
+    if (keys.includes(CARD_LINE) && str(pl.description)) patch.description = str(pl.description);
     const { error } = await useStoryboardStore.getState().updateCast(member.id, patch);
     if (error) return { error };
-    return { error: await decide(p.id, 'accepted', { ...pl, replaced: before }) };
+    return { error: await decide(p.id, 'accepted', { ...pl, replaced: before, accepted_values: keys }) };
   }
 
   return stale('This kind of proposal is not known to this version of the app.');
