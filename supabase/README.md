@@ -1,9 +1,10 @@
 # StoryMap server side
 
-Everything here runs on Supabase, not on the device. It exists for one reason: the
-Anthropic and Voyage API keys must never reach client code. The PWA's AI features still
-call `api.anthropic.com` directly from `index.html`, which is why they have never actually
-worked — this is the fix, and the mobile app is built against it from the start.
+Everything here runs on Supabase, not on the device. It exists for one reason: API keys must
+never reach client code. Since Stage A (handoff §65) the keys are **the writer's own**, entered
+in Assistant settings in either app, sealed by the function and never returned to a client.
+The function itself holds only one secret of its own (the sealing secret) and a list of the
+accounts it answers.
 
 ```
 supabase/
@@ -17,6 +18,8 @@ supabase/
 Two files, in this order: `migrations/20260821_assistant_retrieval.sql` (the search index),
 then `migrations/20261012_assistant_library.sql` (lets the index hold scenes, pages, storyboard
 notes and characters, and creates the proposal queue the assistants write their suggestions to).
+Then `migrations/20261213_assistant_keys.sql` (Stage A: the sealed-key table no client can read,
+the key-status function, and the numbers-only run log).
 
 You need DDL rights, which the app's anon key does not have and never should. Two ways to
 get them, both using access you already own as the project's owner:
@@ -50,30 +53,56 @@ To confirm it worked, run this in the SQL Editor — it should return one row:
 select count(*) from public.content_chunks;
 ```
 
-## 2. Set the function's secrets
+## 2. Set the function's two settings (once, by you, in your own terminal)
 
-These are stored by Supabase and injected at runtime. They are never bundled into the app.
+Neither goes in chat, and neither is an API key. The commands read the values without
+printing them.
 
-```bash
-npx supabase secrets set ANTHROPIC_API_KEY=sk-ant-...
-npx supabase secrets set VOYAGE_API_KEY=pa-...
+**The sealing secret.** The function seals every API key you enter with this before storing
+it. If it is ever lost or changed, stored keys can no longer be opened and you simply enter
+them again in Assistant settings. Generate a random one and set it in one step (PowerShell):
+
+```powershell
+cd E:\StoryMap; $b = New-Object byte[] 48; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); npx supabase secrets set "ASSISTANT_KEY_SECRET=$([Convert]::ToBase64String($b))"; Remove-Variable b
 ```
 
-`SUPABASE_URL` and `SUPABASE_ANON_KEY` are provided automatically — do not set them.
+**The accounts it answers.** The function refuses every account not listed here, and with
+nothing set it answers nobody. Your user id is in the Supabase dashboard, Authentication →
+Users (it is not a secret):
 
-Anthropic has no embeddings API, so retrieval needs a second vendor; this is built against
-Voyage, which is Anthropic's recommended partner. Get a key at
-[voyageai.com](https://www.voyageai.com/). If you would rather not add a second vendor, the
-embedding calls in `functions/assistant/index.ts` are isolated to `embed()` and
-`embedQuery()` and can be pointed elsewhere — but note the `vector(1024)` column type in
-the migration is sized for Voyage's `voyage-3.5`, so a provider with different dimensions
-means altering that column and re-indexing.
+```powershell
+cd E:\StoryMap; npx supabase secrets set ASSISTANT_ALLOWED_USER_IDS=<your-user-id>
+```
+
+`SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are provided automatically —
+do not set them. The service role is used for one thing: reading and writing the sealed keys in
+`assistant_keys`, a table no client role can touch, always for the account the request was
+verified as.
+
+API keys are **not** function secrets any more: `ANTHROPIC_API_KEY`, `VOYAGE_API_KEY` and the
+rest are no longer read. Enter keys in Assistant settings.
 
 ## 3. Deploy the function
 
-```bash
-npx supabase functions deploy assistant
+```powershell
+cd E:\StoryMap; npx supabase functions deploy assistant
 ```
+
+Deployed without `--no-verify-jwt`, so Supabase's gateway refuses any request without a valid
+signed-in token before the function runs; the function then checks the token itself and the
+allow-list. Check after deploying: a request with no token gets 401, and a signed-in account
+not on the list gets 403.
+
+## 4. In the app: Assistant → Settings
+
+For each job (reading scenes in bulk; questions and checks): a provider, its base URL (a preset
+fills it), and the model name exactly as the provider's console shows it. Save and test runs a
+few tiny calls with none of your text and reports what the model can do. Enter your keys. The
+first time a provider would receive your text you are shown its data notice and confirm once.
+
+Embeddings are optional. With a Voyage key, questions are found by meaning (`voyage-3.5`, 1024
+dimensions, matching the `vector(1024)` column); without one, by exact words. Every answer says
+which.
 
 ## Billing
 
@@ -83,14 +112,27 @@ call. Indexing is therefore gated on the same toggle, and only runs while the as
 switched on. Turning it on for the first time pays to index the existing manuscript once;
 after that only changed chunks are re-embedded, which is why chunks carry a content hash.
 
-Set a spend cap in the Anthropic console if you want a hard ceiling rather than a habit.
+Set a spend cap at each provider you use if you want a hard ceiling rather than a habit. Free
+tiers rate-limit instead: the function waits and retries on a 429 (Retry-After honoured) and
+says "slowed by free-tier limits"; Assistant settings shows each model's requests today. Free-tier
+and data terms are the provider's, and StoryMap has not confirmed any of them.
 
 ## Routes
 
-Both take a signed-in user's JWT in `Authorization`. The function forwards it to PostgREST
-and runs as that user, so row-level security decides what can be read — the service role key
-is deliberately not used anywhere, which means a bug in this function cannot expose one
-account's manuscript to another.
+All take a signed-in user's JWT in `Authorization`, and refuse accounts not in
+`ASSISTANT_ALLOWED_USER_IDS`. The function forwards the JWT to PostgREST and runs as that user
+for everything it reads or writes of the manuscript, so row-level security decides what can be
+read. The service role is used only for the sealed keys.
+
+### `POST /assistant/keys`
+
+`{ slot, key }` stores or replaces a key; `{ slot, clear: true }` removes it. Replies
+`{ slot, set }` — never the key.
+
+### `POST /assistant/test`
+
+`{ provider, baseUrl, model }`. The test call: replies `{ report, key }`, the capability report
+(tool calls, how answers can be held to shape, what degrades) the app stores with the model.
 
 ### `POST /assistant/index`
 

@@ -1,5 +1,3 @@
-import type { ProviderId } from './models.ts';
-
 // Icarus and Daedalus: the LIBRARIAN and the EDITOR, and between them the writer's ASSISTANT
 // (2026-10-12).
 //
@@ -27,8 +25,6 @@ export type AgentName = 'icarus' | 'daedalus';
 export type AgentConfig = {
   displayName: string;
   tagline: string;
-  defaultModel: string;
-  defaultProvider: ProviderId;
   maxTokens: number;
   effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
   /** Only applied when the selected model supports it. */
@@ -91,8 +87,6 @@ export const AGENTS: Record<AgentName, AgentConfig> = {
   icarus: {
     displayName: 'Icarus',
     tagline: 'The librarian: finds it, cites it, checks it, files it.',
-    defaultModel: 'claude-haiku-4-5',
-    defaultProvider: 'anthropic',
     maxTokens: 8000,
     preferThinking: false,
     matchCount: 12,
@@ -106,8 +100,6 @@ export const AGENTS: Record<AgentName, AgentConfig> = {
   daedalus: {
     displayName: 'Daedalus',
     tagline: 'The editor: structure, parallels, technique — and the exact edit.',
-    defaultModel: 'claude-opus-5',
-    defaultProvider: 'anthropic',
     maxTokens: 16000,
     effort: 'high',
     preferThinking: true,

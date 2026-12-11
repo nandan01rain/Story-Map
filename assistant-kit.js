@@ -7,7 +7,8 @@
 //   findWords / CARD_LINE        supabase/functions/assistant/verbatim.ts, mobile/src/lib/verbatim.ts
 //                                (a character's values are the bible's own words, handoff §64)
 //   insertedText                 mobile/src/lib/provenanceRules.ts
-//   MODELS / estimateCost        mobile/src/lib/assistantModels.ts (the engine picker)
+//   PRESETS / HINTS / dataNotice mobile/src/lib/assistantModels.ts and the function's models.ts
+//                                (bring your own model and key, Stage A, handoff §65)
 // supabase/tests/web_assistant.ts runs this file against the server's and the phone's copies and
 // fails if any answer differs. Change them together.
 (function (root) {
@@ -85,23 +86,37 @@
     return next.slice(p, next.length - q);
   }
 
-  /* ---------------------------------------------------------------- engines */
-  const PROVIDER_LABELS = { anthropic: 'Anthropic', openrouter: 'OpenRouter', moonshot: 'Moonshot (Kimi)', openai: 'OpenAI', custom: 'Custom' };
-  const MODELS = [
-    { id: 'claude-opus-5', label: 'Claude Opus 5', provider: 'anthropic', inputPerM: 5, outputPerM: 25, note: 'Strongest judgement. The default for Daedalus.' },
-    { id: 'claude-sonnet-5', label: 'Claude Sonnet 5', provider: 'anthropic', inputPerM: 3, outputPerM: 15, note: 'Most of the capability at roughly half the cost.' },
-    { id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5', provider: 'anthropic', inputPerM: 1, outputPerM: 5, note: 'Fast and cheap. The default for Icarus.' },
-    { id: 'moonshotai/kimi-k2.6', label: 'Kimi K2.6', provider: 'openrouter', inputPerM: 0.95, outputPerM: 4, note: 'Open weights. Competitive on validation work; weaker on craft judgement.' },
-    { id: 'kimi-k2.6', label: 'Kimi K2.6 (direct)', provider: 'moonshot', inputPerM: 0.95, outputPerM: 4, note: 'Same model, billed by Moonshot rather than OpenRouter.' },
-    { id: 'deepseek/deepseek-v3.2', label: 'DeepSeek V3.2', provider: 'openrouter', inputPerM: 0.3, outputPerM: 1.2, note: 'Open weights, very cheap. Best suited to Icarus.' },
-    { id: 'qwen/qwen3-235b-a22b', label: 'Qwen3 235B', provider: 'openrouter', inputPerM: 0.2, outputPerM: 0.8, note: 'Open weights. Strong structured output for its price.' },
-    { id: 'gpt-5', label: 'GPT-5', provider: 'openai', inputPerM: 1.25, outputPerM: 10, note: 'If you already hold an OpenAI key.' },
+  /* ---------------------------------------------------------------- your model and key (§65) */
+  const PRESETS = {
+    gemini: { id: 'gemini', label: 'Google Gemini (AI Studio)', dialect: 'openai', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai' },
+    groq: { id: 'groq', label: 'Groq', dialect: 'openai', baseUrl: 'https://api.groq.com/openai/v1' },
+    openrouter: { id: 'openrouter', label: 'OpenRouter', dialect: 'openai', baseUrl: 'https://openrouter.ai/api/v1' },
+    mistral: { id: 'mistral', label: 'Mistral', dialect: 'openai', baseUrl: 'https://api.mistral.ai/v1' },
+    anthropic: { id: 'anthropic', label: 'Anthropic', dialect: 'anthropic', baseUrl: 'https://api.anthropic.com' },
+    custom: { id: 'custom', label: 'Custom (OpenAI-compatible)', dialect: 'openai', baseUrl: '' },
+  };
+  const KEY_SLOTS = ['gemini', 'groq', 'openrouter', 'mistral', 'anthropic', 'custom', 'voyage'];
+  const SLOT_LABEL = { ...Object.fromEntries(Object.values(PRESETS).map((p) => [p.id, p.label])), voyage: 'Voyage (embeddings)' };
+  const JOBS = ['reading', 'questions'];
+  const JOB_LABEL = { reading: 'Reading scenes (bulk)', questions: 'Questions and checks' };
+  const EMBEDDING_MODEL = 'voyage-3.5';
+  const HINT_NOTE = "May change: copy exact names from the provider's console.";
+  const HINTS = [
+    { group: 'Free to try first', preset: 'gemini', model: '', text: 'Gemini Flash or Flash-Lite, through AI Studio' },
+    { group: 'Free to try first', preset: 'groq', model: 'openai/gpt-oss-120b', text: 'gpt-oss-120b on Groq (low tokens-per-minute cap)' },
+    { group: 'Cheap, paid', preset: 'anthropic', model: 'claude-haiku-5-5', text: 'Claude Haiku 5.5' },
+    { group: 'Cheap, paid', preset: 'gemini', model: '', text: 'Gemini Flash on a paid tier' },
+    { group: 'Best for questions and checks', preset: 'anthropic', model: 'claude-sonnet-5-5', text: 'Claude Sonnet 5.5' },
+    { group: 'Best for questions and checks', preset: 'anthropic', model: 'claude-opus-5-5', text: 'Claude Opus 5.5, for the hardest checks' },
   ];
-  const DEFAULT_MODELS = { icarus: 'claude-haiku-4-5', daedalus: 'claude-opus-5' };
-  function estimateCost(m) {
-    const dollars = (17000 / 1e6) * m.inputPerM + (800 / 1e6) * m.outputPerM;
-    return dollars < 0.01 ? '<1c' : `~${Math.round(dollars * 100)}c`;
+  const capabilityKey = (provider, model) => `${provider}:${model}`;
+  function dataNotice(label) {
+    return `What goes to ${label}: the question you ask, the passages found for it, and any chapter, scene or document ` +
+      `the assistant reads to answer. That is your unpublished text. Whether ${label} keeps it, for how long, who can see it, ` +
+      `and whether it may be used to train models are set by ${label}'s own terms for your account and tier. StoryMap has ` +
+      `not confirmed any of them, and free tiers often differ from paid ones. Read ${label}'s terms before you confirm.`;
   }
 
-  root.AssistantKit = { POLISH_LIMITS, checkPolish, CARD_LINE, findWords, insertedText, PROVIDER_LABELS, MODELS, DEFAULT_MODELS, estimateCost };
+  root.AssistantKit = { POLISH_LIMITS, checkPolish, CARD_LINE, findWords, insertedText,
+    PRESETS, KEY_SLOTS, SLOT_LABEL, JOBS, JOB_LABEL, EMBEDDING_MODEL, HINT_NOTE, HINTS, capabilityKey, dataNotice };
 })(typeof window !== 'undefined' ? window : globalThis);

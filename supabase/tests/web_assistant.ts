@@ -5,14 +5,14 @@
 //   cd supabase/tests; npx -y deno@2.9.6 run --sloppy-imports --allow-read --allow-env --allow-net web_assistant.ts
 import * as serverPolish from '../functions/assistant/polish.ts';
 import * as serverVerbatim from '../functions/assistant/verbatim.ts';
-import { MODELS as SERVER_MODELS } from '../functions/assistant/models.ts';
+import * as serverModels from '../functions/assistant/models.ts';
 import * as prop from '../functions/assistant/proposals.ts';
 import type { ToolContext } from '../functions/assistant/library.ts';
 import { AGENT_TOOLS, runTool, toolSpecs } from '../functions/assistant/tools.ts';
 import * as phonePolish from '../../mobile/src/lib/polish.ts';
 import * as phoneVerbatim from '../../mobile/src/lib/verbatim.ts';
 import { insertedText as phoneInserted } from '../../mobile/src/lib/provenanceRules.ts';
-import { MODELS as PHONE_MODELS } from '../../mobile/src/lib/assistantModels.ts';
+import * as phoneModels from '../../mobile/src/lib/assistantModels.ts';
 await import('../../assistant-kit.js');
 // deno-lint-ignore no-explicit-any
 const web = (globalThis as any).AssistantKit;
@@ -81,8 +81,14 @@ ok(web.CARD_LINE === prop.CARD_LINE, 'the card line is keyed the same on server 
 
 const insCases: [string, string][] = [['He walk to', 'He walked to'], ['abc', 'abc'], ['', 'new'], ['a long road', 'a road']];
 ok(insCases.every(([a, b]) => web.insertedText(a, b) === phoneInserted(a, b)), 'insertedText (what an accepted fix counts as polished): web = phone');
-const ids = (m: { id: string; label: string }[]) => m.map((x) => `${x.id}|${x.label}`).join(',');
-ok(ids(web.MODELS) === ids(PHONE_MODELS) && same(web.MODELS.map((m: { id: string }) => m.id), SERVER_MODELS.map((m) => m.id)), 'the engine list: web = phone = server');
+// Stage A (handoff §65): the presets, key slots, jobs and hints are one list in three places.
+for (const k of ['PRESETS', 'KEY_SLOTS', 'SLOT_LABEL', 'JOBS', 'JOB_LABEL', 'HINTS', 'HINT_NOTE', 'EMBEDDING_MODEL'] as const) {
+  ok(same(web[k], (phoneModels as any)[k]) && same(web[k], (serverModels as any)[k]), `${k}: web = phone = server`);
+}
+ok(web.capabilityKey('groq', 'm') === phoneModels.capabilityKey('groq', 'm') && web.capabilityKey('groq', 'm') === 'groq:m', 'a capability report is filed under the same key everywhere');
+ok(web.dataNotice('Groq') === phoneModels.dataNotice('Groq'), 'the data notice reads the same on web and phone');
+ok(/has\s+not confirmed/.test(web.dataNotice('Groq')) && /train/.test(web.dataNotice('Groq')), 'the data notice says the terms are unconfirmed, and names training');
+ok(!('MODELS' in web) && !('MODELS' in phoneModels) && !('MODELS' in serverModels), 'no fixed model list remains anywhere: the writer types the name');
 
 console.log('\nNo model-written storyboard notes');
 ok(!AGENT_TOOLS.icarus.includes('propose_storyboard_note') && !AGENT_TOOLS.daedalus.includes('propose_storyboard_note'), 'neither agent is offered a storyboard-note tool');

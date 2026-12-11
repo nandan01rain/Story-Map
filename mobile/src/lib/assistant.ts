@@ -24,6 +24,16 @@ export type AssistantReply = {
   toolCalls?: string[];
   proposals?: ProposalRef[];
   usage?: { input_tokens: number; output_tokens: number };
+  /** Which model answered, as "<provider> · <model>" (Stage A). */
+  engine?: string;
+  /** How the passages were found, said under every answer (handoff §65). */
+  retrieval?: { mode: 'meaning' | 'words' | 'none'; note: string };
+  /** It had to wait on the provider's rate limit. */
+  slowed?: boolean;
+  format?: 'ok' | 'retried_ok' | 'failed' | null;
+  formatNote?: string | null;
+  /** The model cannot call tools, so it answered from the passages only. */
+  toolsOff?: boolean;
 };
 
 export type ChatTurn = { role: 'user' | 'assistant'; content: string };
@@ -52,8 +62,7 @@ async function callFunction<T>(
 // the route simply does not exist. Left raw that reads as a network failure, which looks
 // like a bug rather than a step not taken yet.
 const NOT_DEPLOYED =
-  'The assistant is not set up on the server yet. See supabase/README.md — it needs the ' +
-  'Edge Function deployed and an API key set before it can answer anything.';
+  'The assistant is not set up on the server yet: the Edge Function is not deployed. See supabase/README.md.';
 
 function looksUndeployed(error: unknown, detail: string | null): boolean {
   const status = (error as { context?: { status?: number } })?.context?.status;
@@ -92,7 +101,6 @@ export async function askAssistant(params: {
   question: string;
   history: ChatTurn[];
   currentChapter?: string;
-  model?: string;
 }): Promise<{ reply: AssistantReply | null; error: string | null }> {
   const { data, error } = await callFunction<AssistantReply>('ask', params);
   return { reply: data, error };
@@ -104,4 +112,51 @@ export async function indexStatus(projectId: string): Promise<{ total: number; e
   const { data, error } = await supabase.rpc('content_chunk_status', { p_project_id: projectId });
   if (error || !data || data.length === 0) return { total: 0, embedded: 0 };
   return { total: Number(data[0].total), embedded: Number(data[0].embedded) };
+}
+
+// ---------------------------------------------------------------- Stage A: your model and key
+
+/** A capability report from the test call (supabase/functions/assistant/probe.ts). */
+export type CapabilityReport = {
+  provider: string;
+  model: string;
+  tested_at: string;
+  ok: boolean;
+  tools: boolean | null;
+  structured: 'json_schema' | 'json_object' | 'prompt' | null;
+  extras: boolean | null;
+  notes: string[];
+  error?: string;
+};
+
+/** Sends a key once. The reply says only whether the slot is now set; the key never comes back. */
+export async function saveKey(slot: string, key: string) {
+  return callFunction<{ slot: string; set: boolean }>('keys', { slot, key });
+}
+
+export async function clearKey(slot: string) {
+  return callFunction<{ slot: string; set: boolean }>('keys', { slot, clear: true });
+}
+
+/** Which slots hold a key, and since when. Never the key. Empty if the migration is not run. */
+export async function keyStatus(): Promise<{ slots: Record<string, string>; error: string | null }> {
+  const { data, error } = await supabase.rpc('assistant_key_status');
+  if (error) return { slots: {}, error: /assistant_key_status/.test(error.message) ? 'Paste 20261213_assistant_keys.sql first.' : error.message };
+  return { slots: Object.fromEntries(((data ?? []) as { slot: string; set_at: string }[]).map((r) => [r.slot, r.set_at])), error: null };
+}
+
+export async function testModel(params: { provider: string; baseUrl: string; model: string }) {
+  return callFunction<{ report: CapabilityReport; key: string }>('test', params);
+}
+
+export type RunRow = {
+  started_at: string; job: string; provider: string; model: string; requests: number; rate_limited: number;
+  format: string | null; retrieval: string | null; outcome: string; error: string | null; ms: number;
+  input_tokens: number; output_tokens: number;
+};
+
+/** The run log, newest first: numbers only, never any text. */
+export async function recentRuns(limit = 200): Promise<RunRow[]> {
+  const { data } = await supabase.from('assistant_runs').select('*').order('started_at', { ascending: false }).limit(limit);
+  return (data ?? []) as RunRow[];
 }

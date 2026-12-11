@@ -1,118 +1,52 @@
-// Mirror of supabase/functions/assistant/models.ts, minus the provider secrets.
+// Mirror of supabase/functions/assistant/models.ts (Stage A, handoff §65): providers, jobs,
+// key slots and the suggestions shown in Assistant settings. No key and no model the code
+// relies on: the writer chooses both.
 //
-// Deno and React Native cannot share a module, so the catalogue is duplicated: the app uses
-// it to render the picker, the function uses it to route and validate. KEEP THEM IN SYNC --
-// if they drift, the app offers a model the function will reject.
-//
-// The model is deliberately not what defines an agent. Icarus and Daedalus differ in their
-// tools, permissions, output contract and retrieval strategy; swapping the engine changes
-// cost and quality, not identity or capability.
-export type ProviderId = 'anthropic' | 'openrouter' | 'moonshot' | 'openai' | 'custom';
+// KEEP IN SYNC with the function and with assistant-kit.js (the web). supabase/tests/
+// web_assistant.ts fails if the three disagree.
+export type Dialect = 'anthropic' | 'openai';
+export type PresetId = 'gemini' | 'groq' | 'openrouter' | 'mistral' | 'anthropic' | 'custom';
+export type SlotId = PresetId | 'voyage';
+export type Job = 'reading' | 'questions';
 
-export const PROVIDER_LABELS: Record<ProviderId, string> = {
-  anthropic: 'Anthropic',
-  openrouter: 'OpenRouter',
-  moonshot: 'Moonshot (Kimi)',
-  openai: 'OpenAI',
-  custom: 'Custom',
+export type Preset = { id: PresetId; label: string; dialect: Dialect; baseUrl: string };
+
+export const PRESETS: Record<PresetId, Preset> = {
+  gemini: { id: 'gemini', label: 'Google Gemini (AI Studio)', dialect: 'openai', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai' },
+  groq: { id: 'groq', label: 'Groq', dialect: 'openai', baseUrl: 'https://api.groq.com/openai/v1' },
+  openrouter: { id: 'openrouter', label: 'OpenRouter', dialect: 'openai', baseUrl: 'https://openrouter.ai/api/v1' },
+  mistral: { id: 'mistral', label: 'Mistral', dialect: 'openai', baseUrl: 'https://api.mistral.ai/v1' },
+  anthropic: { id: 'anthropic', label: 'Anthropic', dialect: 'anthropic', baseUrl: 'https://api.anthropic.com' },
+  custom: { id: 'custom', label: 'Custom (OpenAI-compatible)', dialect: 'openai', baseUrl: '' },
 };
 
-export type ModelOption = {
-  id: string;
-  label: string;
-  provider: ProviderId;
-  // Rough guide only, US dollars per million tokens, for showing relative cost in the
-  // picker. Not used for billing and not kept current -- providers change prices.
-  inputPerM: number;
-  outputPerM: number;
-  // Whether this model supports the extended-thinking parameters the Anthropic models take.
-  thinking: boolean;
-  note: string;
+export const KEY_SLOTS: SlotId[] = ['gemini', 'groq', 'openrouter', 'mistral', 'anthropic', 'custom', 'voyage'];
+export const SLOT_LABEL: Record<SlotId, string> = {
+  ...(Object.fromEntries(Object.values(PRESETS).map((p) => [p.id, p.label])) as Record<PresetId, string>),
+  voyage: 'Voyage (embeddings)',
 };
 
-export const MODELS: ModelOption[] = [
-  {
-    id: 'claude-opus-5',
-    label: 'Claude Opus 5',
-    provider: 'anthropic',
-    inputPerM: 5,
-    outputPerM: 25,
-    thinking: true,
-    note: 'Strongest judgement. The default for Daedalus.',
-  },
-  {
-    id: 'claude-sonnet-5',
-    label: 'Claude Sonnet 5',
-    provider: 'anthropic',
-    inputPerM: 3,
-    outputPerM: 15,
-    thinking: true,
-    note: 'Most of the capability at roughly half the cost.',
-  },
-  {
-    id: 'claude-haiku-4-5',
-    label: 'Claude Haiku 4.5',
-    provider: 'anthropic',
-    inputPerM: 1,
-    outputPerM: 5,
-    thinking: false,
-    note: 'Fast and cheap. The default for Icarus.',
-  },
-  {
-    id: 'moonshotai/kimi-k2.6',
-    label: 'Kimi K2.6',
-    provider: 'openrouter',
-    inputPerM: 0.95,
-    outputPerM: 4,
-    thinking: false,
-    note: 'Open weights. Competitive on validation work; weaker on craft judgement.',
-  },
-  {
-    id: 'kimi-k2.6',
-    label: 'Kimi K2.6 (direct)',
-    provider: 'moonshot',
-    inputPerM: 0.95,
-    outputPerM: 4,
-    thinking: false,
-    note: 'Same model, billed by Moonshot rather than OpenRouter.',
-  },
-  {
-    id: 'deepseek/deepseek-v3.2',
-    label: 'DeepSeek V3.2',
-    provider: 'openrouter',
-    inputPerM: 0.3,
-    outputPerM: 1.2,
-    thinking: false,
-    note: 'Open weights, very cheap. Best suited to Icarus.',
-  },
-  {
-    id: 'qwen/qwen3-235b-a22b',
-    label: 'Qwen3 235B',
-    provider: 'openrouter',
-    inputPerM: 0.2,
-    outputPerM: 0.8,
-    thinking: false,
-    note: 'Open weights. Strong structured output for its price.',
-  },
-  {
-    id: 'gpt-5',
-    label: 'GPT-5',
-    provider: 'openai',
-    inputPerM: 1.25,
-    outputPerM: 10,
-    thinking: false,
-    note: 'If you already hold an OpenAI key.',
-  },
+export const JOBS: Job[] = ['reading', 'questions'];
+export const JOB_LABEL: Record<Job, string> = { reading: 'Reading scenes (bulk)', questions: 'Questions and checks' };
+
+export const EMBEDDING_MODEL = 'voyage-3.5';
+
+export const HINT_NOTE = "May change: copy exact names from the provider's console.";
+export const HINTS: { group: string; preset: PresetId; model: string; text: string }[] = [
+  { group: 'Free to try first', preset: 'gemini', model: '', text: 'Gemini Flash or Flash-Lite, through AI Studio' },
+  { group: 'Free to try first', preset: 'groq', model: 'openai/gpt-oss-120b', text: 'gpt-oss-120b on Groq (low tokens-per-minute cap)' },
+  { group: 'Cheap, paid', preset: 'anthropic', model: 'claude-haiku-5-5', text: 'Claude Haiku 5.5' },
+  { group: 'Cheap, paid', preset: 'gemini', model: '', text: 'Gemini Flash on a paid tier' },
+  { group: 'Best for questions and checks', preset: 'anthropic', model: 'claude-sonnet-5-5', text: 'Claude Sonnet 5.5' },
+  { group: 'Best for questions and checks', preset: 'anthropic', model: 'claude-opus-5-5', text: 'Claude Opus 5.5, for the hardest checks' },
 ];
 
+export const capabilityKey = (provider: string, model: string) => `${provider}:${model}`;
 
-export function findModel(id: string): ModelOption | null {
-  return MODELS.find((m) => m.id === id) ?? null;
-}
-
-// Rough per-question cost at the sizes this app actually sends (~17k in, ~800 out), shown
-// in the picker so the choice is informed rather than a name in a list.
-export function estimateCostPerQuestion(model: ModelOption): string {
-  const dollars = (17_000 / 1_000_000) * model.inputPerM + (800 / 1_000_000) * model.outputPerM;
-  return dollars < 0.01 ? '<1c' : `~${Math.round(dollars * 100)}c`;
+/** Shown the first time a provider would receive the writer's text; confirmed once per provider. */
+export function dataNotice(label: string): string {
+  return `What goes to ${label}: the question you ask, the passages found for it, and any chapter, scene or document ` +
+    `the assistant reads to answer. That is your unpublished text. Whether ${label} keeps it, for how long, who can see it, ` +
+    `and whether it may be used to train models are set by ${label}'s own terms for your account and tier. StoryMap has ` +
+    `not confirmed any of them, and free tiers often differ from paid ones. Read ${label}'s terms before you confirm.`;
 }

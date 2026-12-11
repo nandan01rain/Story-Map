@@ -6,17 +6,15 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 type Db = SupabaseClient<any, any, any>;
 
 import { chunkText, hashChunk } from './chunk.ts';
-import { callModel } from './call-model.ts';
-import { findModel } from './models.ts';
+import { callModel, type ModelReply } from './call-model.ts';
+import type { Engine } from './engine.ts';
 
 // Graph extraction. Reads changed prose, returns who was present, who interacted with whom
 // and how, and what anyone learned — then writes that into graph_nodes/graph_edges.
 //
-// Structured extraction, not judgement: this runs on the Icarus tier (Haiku 4.5 by default)
-// and must never be pointed at the Daedalus tier. Extraction quality is bounded by whether
-// the model can follow a schema, not by how well it reasons about craft.
-
-const EXTRACTION_MODEL = 'claude-haiku-4-5';
+// Structured extraction, not judgement: this runs on the writer's model for READING (bulk), not
+// the one for questions and checks (Stage A, handoff §65). Extraction quality is bounded by
+// whether the model can follow a schema, not by how well it reasons about craft.
 
 // DEVIATION (spec §3.4): the spec suggests 0.6 as a starting threshold with a note that it
 // is a guess. Kept at 0.6 for writing, but nothing below it is discarded — it is written
@@ -120,6 +118,9 @@ export async function handleExtractGraph(
   supabase: Db,
   userId: string,
   json: (body: unknown, status?: number) => Response,
+  engine: Engine,
+  /** Every reply, so the run log can count requests, waits and shape failures. */
+  onReply: (r: ModelReply) => void = () => {},
 ): Promise<Response> {
   const { projectId, chapterId, sceneId, title, content, book, act, povCharacter, force } =
     await req.json();
@@ -127,8 +128,6 @@ export async function handleExtractGraph(
     return json({ error: 'projectId and chapterId are required.' }, 400);
   }
 
-  const model = findModel(EXTRACTION_MODEL);
-  if (!model) return json({ error: 'Extraction model is not in the catalogue.' }, 500);
 
   // Only changed paragraphs are re-read, reusing the same chunker and hash the retrieval
   // pipeline uses so a normal editing session costs almost nothing.
@@ -196,7 +195,9 @@ export async function handleExtractGraph(
       .join('\n\n');
 
     const reply = await callModel({
-      model,
+      model: engine.model,
+      apiKey: engine.apiKey,
+      capability: engine.capability,
       system: SYSTEM,
       stableContext: [
         `Known characters in this saga:\n${rosterText}`,
@@ -220,9 +221,11 @@ export async function handleExtractGraph(
       runTool: async () => ({ text: 'No tools here.', isError: true }),
       maxSteps: 1,
     });
+    onReply(reply);
 
     let result: ExtractionResult;
     try {
+      if (reply.format === 'failed') throw new Error('shape');
       result = JSON.parse(reply.text);
     } catch {
       continue; // A malformed reply loses one paragraph, not the pass.

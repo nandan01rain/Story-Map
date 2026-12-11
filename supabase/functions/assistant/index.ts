@@ -1,17 +1,23 @@
 // StoryMap's assistant Edge Function.
 //
-// This exists so the Anthropic and Voyage keys live on a server the user cannot read. The
-// PWA has deferred that since the beginning and its AI features still call api.anthropic.com
-// from client JS; nothing in the mobile app should repeat it.
+// Bring your own model and key (Stage A, handoff §65): the writer chooses a provider and a model
+// for each job and enters their own key in Assistant settings. The key is sealed here and never
+// goes back to an app (keys.ts).
 //
-// Two routes:
-//   POST /assistant/index          -- chunk and embed a chapter or document
+// Routes:
+//   POST /assistant/keys           -- store, replace or remove one of the writer's keys
+//   POST /assistant/test           -- the test call: what a model can do (probe.ts)
+//   POST /assistant/index          -- chunk and embed a chapter or document (needs a Voyage key)
 //   POST /assistant/ask            -- retrieve, then ask Icarus or Daedalus
 //   POST /assistant/extract-graph  -- read prose into the character knowledge graph
 //
-// Every request runs as the calling user: their Supabase JWT is forwarded to PostgREST, so
-// row-level security decides what they can read. The function never uses the service role
-// key, which means a bug here cannot leak one account's manuscript to another.
+// WHO MAY CALL IT: a signed-in account (the gateway checks the JWT, and so does this), AND only an
+// account named in ASSISTANT_ALLOWED_USER_IDS. Unset, it answers nobody.
+//
+// Every read and write of the writer's material runs as the calling user: their JWT is forwarded
+// to PostgREST, so row-level security decides what they can read. The service role is used for
+// one thing only -- the sealed keys, which no client role can touch -- and always for the verified
+// user id (keys.ts).
 import { fingerprint } from './fingerprint.ts';
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
@@ -22,13 +28,16 @@ type Db = SupabaseClient<any, any, any>;
 
 import { type Chunk, chunkText, hashChunk } from './chunk.ts';
 import { AGENTS, type AgentName, CITED_SCHEMA } from './agents.ts';
-import { callModel } from './call-model.ts';
-import { findModel } from './models.ts';
+import { callModel, type ModelReply, RateLimited } from './call-model.ts';
+import { capabilityKey, engineFor, logRun, type RunRow } from './engine.ts';
+import { adminStore, allowed, getKey, type KeyStore, scrub, setKey } from './keys.ts';
+import { EMBEDDING_MODEL, resolveConfig } from './models.ts';
+import { probeModel } from './probe.ts';
 import { handleExtractGraph } from './extract-graph.ts';
-import { isRetiredDoc, matchChunks, type ToolContext } from './library.ts';
+import { isRetiredDoc, type ToolContext } from './library.ts';
+import { retrieve } from './retrieval.ts';
 import { runTool, toolSpecs } from './tools.ts';
 
-const EMBEDDING_MODEL = 'voyage-3.5';
 const EMBEDDING_URL = 'https://api.voyageai.com/v1/embeddings';
 // Voyage caps a request by both count and total tokens; batching well under the limit keeps
 // a single oversized chapter from failing the whole index pass.
@@ -36,7 +45,7 @@ const EMBED_BATCH = 64;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, content-type',
+  'Access-Control-Allow-Headers': 'authorization, content-type, apikey, x-client-info',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
@@ -47,8 +56,17 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
+type Ctx = {
+  supabase: Db;
+  userId: string;
+  meta: Record<string, unknown>;
+  store: KeyStore;
+  secret: string;
+};
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  if (req.method !== 'POST') return json({ error: 'POST only.' }, 405);
 
   const authHeader = req.headers.get('Authorization');
   if (!authHeader) return json({ error: 'Not signed in.' }, 401);
@@ -62,26 +80,81 @@ Deno.serve(async (req) => {
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError || !userData?.user) return json({ error: 'Not signed in.' }, 401);
   const userId = userData.user.id;
+  if (!allowed(userId, Deno.env.get('ASSISTANT_ALLOWED_USER_IDS'))) {
+    return json({ error: 'This assistant does not answer this account.' }, 403);
+  }
 
+  const ctx: Ctx = {
+    supabase,
+    userId,
+    meta: (userData.user.user_metadata ?? {}) as Record<string, unknown>,
+    store: await adminStore(),
+    secret: Deno.env.get('ASSISTANT_KEY_SECRET') ?? '',
+  };
   const route = new URL(req.url).pathname.split('/').filter(Boolean).pop();
 
   try {
-    if (route === 'index') return await handleIndex(req, supabase, userId);
-    if (route === 'ask') return await handleAsk(req, supabase, userId);
-    if (route === 'extract-graph') return await handleExtractGraph(req, supabase, userId, json);
+    if (route === 'keys') return await handleKeys(req, ctx);
+    if (route === 'test') return await handleTest(req, ctx);
+    if (route === 'index') return await handleIndex(req, ctx);
+    if (route === 'ask') return await handleAsk(req, ctx);
+    if (route === 'extract-graph') return await handleGraph(req, ctx);
     return json({ error: `Unknown route: ${route}` }, 404);
   } catch (e) {
-    console.error(e);
-    return json({ error: e instanceof Error ? e.message : 'Unexpected error.' }, 500);
+    // Never the request body; and the message is scrubbed of anything key-shaped.
+    const message = scrub(e instanceof Error ? e.message : 'Unexpected error.');
+    console.error(`assistant/${route}: ${message}`);
+    return json({ error: message }, 500);
   }
 });
 
+// ---------------------------------------------------------------- keys and the test call
+
+async function handleKeys(req: Request, ctx: Ctx) {
+  const { slot, key, clear } = await req.json();
+  // The key is never echoed: the reply says only whether the slot is now set.
+  const r = await setKey(ctx.store, ctx.secret, ctx.userId, slot, key, clear === true);
+  return json(r.body, r.status);
+}
+
+async function handleTest(req: Request, ctx: Ctx) {
+  const { provider, baseUrl, model } = await req.json();
+  const m = resolveConfig({ provider, baseUrl, model });
+  if ('error' in m) return json({ error: m.error }, 400);
+  const apiKey = await getKey(ctx.store, ctx.secret, ctx.userId, m.provider);
+  if (!apiKey) return json({ error: `No ${m.label} key is set. Enter it first.` }, 400);
+
+  // The test sends none of the writer's text, so it needs no data-notice confirmation.
+  const t0 = Date.now();
+  const { report, stats } = await probeModel(m, apiKey);
+  await logRun(ctx.supabase, ctx.userId, {
+    job: 'test', route: 'test', provider: m.provider, model: m.id, ms: Date.now() - t0,
+    requests: stats.requests, rate_limited: stats.rateLimited, input_tokens: 0, output_tokens: 0,
+    outcome: report.ok ? 'ok' : /free-tier limits/.test(report.error ?? '') ? 'rate_limited' : 'error',
+    error: report.error ? scrub(report.error, [apiKey]) : null,
+  });
+  if (report.error) report.error = scrub(report.error, [apiKey]);
+  return json({ report, key: capabilityKey(m.provider, m.id) });
+}
+
 // ---------------------------------------------------------------- indexing
 
-async function handleIndex(req: Request, supabase: Db, userId: string) {
+async function voyageKey(ctx: Ctx): Promise<string | null> {
+  return await getKey(ctx.store, ctx.secret, ctx.userId, 'voyage');
+}
+
+async function handleIndex(req: Request, ctx: Ctx) {
+  const { supabase, userId } = ctx;
   const { projectId, sourceType, sourceId, title, content } = await req.json();
   if (!projectId || !sourceType || !sourceId) {
     return json({ error: 'projectId, sourceType and sourceId are required.' }, 400);
+  }
+  const key = await voyageKey(ctx);
+  if (!key) {
+    return json({
+      error: 'No Voyage key is set, so nothing is embedded. Questions use word search instead; add a Voyage key in Assistant settings to turn on meaning search.',
+      noEmbeddingKey: true,
+    }, 400);
   }
 
   const chunks = chunkText(content ?? '');
@@ -118,7 +191,7 @@ async function handleIndex(req: Request, supabase: Db, userId: string) {
     return json({ indexed: 0, total: chunks.length, unchanged: true });
   }
 
-  const embeddings = await embed(changed.map((c) => c.content));
+  const embeddings = await embed(changed.map((c) => c.content), key);
 
   const rows = changed.map((chunk, i) => ({
     user_id: userId,
@@ -141,78 +214,52 @@ async function handleIndex(req: Request, supabase: Db, userId: string) {
   return json({ indexed: rows.length, total: chunks.length, unchanged: false });
 }
 
-async function embed(texts: string[]): Promise<number[][]> {
-  const key = Deno.env.get('VOYAGE_API_KEY');
-  if (!key) throw new Error('VOYAGE_API_KEY is not set on the function.');
-
-  const out: number[][] = [];
-  for (let i = 0; i < texts.length; i += EMBED_BATCH) {
-    const batch = texts.slice(i, i + EMBED_BATCH);
-    const response = await fetch(EMBEDDING_URL, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      // input_type matters: Voyage embeds documents and queries into the same space but
-      // asymmetrically, and using the wrong one measurably degrades retrieval.
-      body: JSON.stringify({ model: EMBEDDING_MODEL, input: batch, input_type: 'document' }),
-    });
-    if (!response.ok) throw new Error(`Embedding failed (${response.status}): ${await response.text()}`);
-    const body = await response.json();
-    for (const item of body.data) out.push(item.embedding);
-  }
-  return out;
-}
-
-async function embedQuery(text: string): Promise<number[]> {
-  const key = Deno.env.get('VOYAGE_API_KEY');
-  if (!key) throw new Error('VOYAGE_API_KEY is not set on the function.');
+async function voyage(key: string, input: string[], inputType: 'document' | 'query'): Promise<number[][]> {
   const response = await fetch(EMBEDDING_URL, {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: EMBEDDING_MODEL, input: [text], input_type: 'query' }),
+    // input_type matters: Voyage embeds documents and queries into the same space but
+    // asymmetrically, and using the wrong one measurably degrades retrieval.
+    body: JSON.stringify({ model: EMBEDDING_MODEL, input, input_type: inputType }),
   });
-  if (!response.ok) throw new Error(`Embedding failed (${response.status}): ${await response.text()}`);
+  if (!response.ok) throw new Error(`Embedding failed (${response.status}): ${scrub(await response.text(), [key], 300)}`);
   const body = await response.json();
-  return body.data[0].embedding;
+  return body.data.map((d: { embedding: number[] }) => d.embedding);
+}
+
+async function embed(texts: string[], key: string): Promise<number[][]> {
+  const out: number[][] = [];
+  for (let i = 0; i < texts.length; i += EMBED_BATCH) out.push(...await voyage(key, texts.slice(i, i + EMBED_BATCH), 'document'));
+  return out;
 }
 
 // ---------------------------------------------------------------- asking
 
-async function handleAsk(req: Request, supabase: Db, userId: string) {
-  const { projectId, agent, question, history, currentChapter, model: requestedModel } =
-    await req.json();
-  // Validated against the roster rather than trusted, same reasoning as the model lookup
-  // below: an unknown name falls back to the read-only agent, never to one that can write.
+async function handleAsk(req: Request, ctx: Ctx) {
+  const { supabase, userId } = ctx;
+  const { projectId, agent, question, history, currentChapter } = await req.json();
+  // Validated against the roster rather than trusted: an unknown name falls back to the
+  // read-only agent, never to one that can write.
   const name: AgentName = agent === 'daedalus' ? 'daedalus' : 'icarus';
   const config = AGENTS[name];
 
   if (!projectId || !question) return json({ error: 'projectId and question are required.' }, 400);
 
-  // The writer's choice wins; the agent's default is only a fallback. Validated against the
-  // catalogue rather than trusted, so a stale app build cannot ask for a model that no
-  // longer exists or route a key to the wrong host.
-  const model = findModel(requestedModel) ?? findModel(config.defaultModel);
-  if (!model) return json({ error: `Unknown model: ${requestedModel}` }, 400);
+  // The writer's model for questions and checks; nothing is sent unless it is all in place.
+  const engine = await engineFor(ctx.meta, 'questions', ctx.store, ctx.secret, userId);
+  if ('error' in engine) return json({ error: engine.error }, 400);
 
-  const queryEmbedding = await embedQuery(question);
-  // Current material only: retired documents and set-aside scene versions never reach the
-  // passages a question starts from (handoff §58).
-  let matches: Record<string, unknown>[];
-  try {
-    matches = await matchChunks(supabase, projectId, queryEmbedding, config.matchCount);
-  } catch (e) {
-    return json({ error: e instanceof Error ? e.message : String(e) }, 500);
-  }
-
+  const t0 = Date.now();
+  const vKey = await voyageKey(ctx);
+  const embedQuery = vKey ? async (text: string) => (await voyage(vKey, [text], 'query'))[0] : null;
+  const { matches, retrieval } = await retrieve(supabase, projectId, question, config.matchCount, embedQuery, vKey);
   const passages = matches
     .map(
       (m, i: number) =>
         `[${i + 1}] ${String(m.source_type).replace(/^./, (c) => c.toUpperCase())}: ${m.source_title}
 ${m.content}`,
     )
-    // Backticks, not quotes: a single-quoted literal cannot span raw newlines, and this one
-    // did -- so the function has never parsed, which nothing caught because it has never
-    // been deployed. Kept as a multi-line literal rather than an escaped one-liner so the
-    // shape of what lands between two passages stays visible in the source.
+    // A multi-line literal so the shape of what lands between two passages stays visible.
     .join(`
 
 ---
@@ -241,49 +288,97 @@ ${passages}
 ${question}`
     : `${question}
 
-(No indexed material matched this question.)`;
+(No material matched this question.)`;
 
   // Everything a tool needs, and the place proposals made this turn are collected for the reply.
-  const ctx: ToolContext = { supabase, projectId, userId, agent: name, embedQuery, proposals: [] };
+  const toolCtx: ToolContext = { supabase, projectId, userId, agent: name, embedQuery, proposals: [] };
 
+  const run: RunRow = {
+    project_id: projectId, job: 'questions', route: 'ask', provider: engine.model.provider, model: engine.model.id,
+    ms: 0, requests: 0, rate_limited: 0, input_tokens: 0, output_tokens: 0, retrieval: retrieval.mode, outcome: 'ok',
+  };
+  let reply: ModelReply;
   try {
-    const reply = await callModel({
-      model,
+    reply = await callModel({
+      model: engine.model,
+      apiKey: engine.apiKey,
+      capability: engine.capability,
       system: config.system,
       stableContext,
       messages: [...(Array.isArray(history) ? history : []), { role: 'user', content: userContent }],
       maxTokens: config.maxTokens,
       effort: config.effort,
       thinking: config.preferThinking,
-      // Web search is a per-agent capability, not a per-model one, and only the Anthropic
-      // dialect exposes it as a server tool here.
-      webSearch: config.webSearch && model.provider === 'anthropic',
+      // Web search is a per-agent capability, and only the Anthropic dialect has it here.
+      webSearch: config.webSearch && engine.model.dialect === 'anthropic',
       schema: config.contract === 'cited' ? CITED_SCHEMA : undefined,
       tools: toolSpecs(name),
-      runTool: (tool, input) => runTool(ctx, tool, input),
+      runTool: (tool, input) => runTool(toolCtx, tool, input),
       maxSteps: config.maxSteps,
     });
-
-    // Provenance (Stage 7): keep the reply's fingerprint, never the reply, so a later paste of it
-    // into the manuscript can be recognised. Best effort: a missing table costs nothing else.
-    await recordOutput(supabase, projectId, name, reply.text).catch(() => {});
-
-    return json({
-      agent: name,
-      contract: config.contract,
-      model: model.id,
-      text: reply.text,
-      toolCalls: reply.toolCalls,
-      proposals: ctx.proposals,
-      sources: matches.map((m) => ({
-        type: String(m.source_type),
-        id: String(m.source_id),
-        title: String(m.source_title),
-      })),
-      usage: { input_tokens: reply.inputTokens, output_tokens: reply.outputTokens },
-    });
   } catch (e) {
-    return json({ error: e instanceof Error ? e.message : 'The model call failed.' }, 502);
+    const message = scrub(e instanceof Error ? e.message : 'The model call failed.', [engine.apiKey]);
+    await logRun(supabase, userId, { ...run, ms: Date.now() - t0, outcome: e instanceof RateLimited ? 'rate_limited' : 'error', error: message });
+    return json({ error: message, slowed: e instanceof RateLimited }, 502);
+  }
+  await logRun(supabase, userId, {
+    ...run, ms: Date.now() - t0, requests: reply.requests, rate_limited: reply.rateLimited,
+    input_tokens: reply.inputTokens, output_tokens: reply.outputTokens, format: reply.format,
+  });
+
+  // Provenance (Stage 7): keep the reply's fingerprint, never the reply, so a later paste of it
+  // into the manuscript can be recognised. Best effort: a missing table costs nothing else.
+  await recordOutput(supabase, projectId, name, reply.text).catch(() => {});
+
+  return json({
+    agent: name,
+    // A librarian reply that never fitted its shape is shown as it arrived, and says so.
+    contract: config.contract === 'cited' && reply.format === 'failed' ? 'prose' : config.contract,
+    model: engine.model.id,
+    engine: `${engine.model.label} · ${engine.model.id}`,
+    text: reply.text,
+    toolCalls: reply.toolCalls,
+    proposals: toolCtx.proposals,
+    sources: matches.map((m) => ({
+      type: String(m.source_type),
+      id: String(m.source_id),
+      title: String(m.source_title),
+    })),
+    retrieval,
+    slowed: reply.rateLimited > 0,
+    format: reply.format,
+    formatNote: reply.format === 'failed'
+      ? `This reply did not come back in the librarian's answer shape even after one retry (${reply.formatProblem}). It is shown as it arrived.`
+      : null,
+    toolsOff: reply.toolsOff,
+    usage: { input_tokens: reply.inputTokens, output_tokens: reply.outputTokens },
+  });
+}
+
+// ---------------------------------------------------------------- the knowledge graph
+
+async function handleGraph(req: Request, ctx: Ctx) {
+  const engine = await engineFor(ctx.meta, 'reading', ctx.store, ctx.secret, ctx.userId);
+  if ('error' in engine) return json({ error: engine.error }, 400);
+  const t0 = Date.now();
+  const tally = { requests: 0, rate_limited: 0, input_tokens: 0, output_tokens: 0, failed: 0 };
+  const base: RunRow = {
+    job: 'reading', route: 'extract-graph', provider: engine.model.provider, model: engine.model.id,
+    ms: 0, requests: 0, rate_limited: 0, input_tokens: 0, output_tokens: 0, outcome: 'ok',
+  };
+  try {
+    const res = await handleExtractGraph(req, ctx.supabase, ctx.userId, json, engine, (r) => {
+      tally.requests += r.requests; tally.rate_limited += r.rateLimited;
+      tally.input_tokens += r.inputTokens; tally.output_tokens += r.outputTokens;
+      if (r.format === 'failed') tally.failed++;
+    });
+    const { failed, ...counts } = tally;
+    await logRun(ctx.supabase, ctx.userId, { ...base, ...counts, ms: Date.now() - t0, format: failed ? 'failed' : 'ok' });
+    return res;
+  } catch (e) {
+    const message = scrub(e instanceof Error ? e.message : 'Reading failed.', [engine.apiKey]);
+    await logRun(ctx.supabase, ctx.userId, { ...base, ms: Date.now() - t0, outcome: e instanceof RateLimited ? 'rate_limited' : 'error', error: message });
+    return json({ error: message, slowed: e instanceof RateLimited }, 502);
   }
 }
 

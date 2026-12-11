@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
-import { type SourceType, indexSource, indexStatus } from '../lib/assistant';
+import { type CapabilityReport, type SourceType, clearKey, indexSource, indexStatus, keyStatus, saveKey } from '../lib/assistant';
+import { type Job, type PresetId, capabilityKey } from '../lib/assistantModels';
 import { extractGraphForChapter } from '../lib/characterGraph';
 import { supabase } from '../lib/supabase';
 
@@ -15,19 +16,23 @@ import { supabase } from '../lib/supabase';
 // deliberately gated on the same flag rather than running on every chapter save, because
 // embedding is itself a paid API call -- a toggle that still spends money in the background
 // is not a toggle.
-// Which engine each agent runs on. Per-agent because the two jobs have genuinely different
-// requirements: validation is classification and runs constantly, so cheap is right;
-// judgement is asked a few times a week and is where a stronger model actually shows.
-export type AgentModels = { icarus: string; daedalus: string };
-
-const DEFAULT_MODELS: AgentModels = {
-  icarus: 'claude-haiku-4-5',
-  daedalus: 'claude-opus-5',
+// Which model each JOB runs on, chosen by the writer (Stage A, handoff §65): provider, base URL
+// and the model name exactly as the provider's console shows it. With it, the providers whose data
+// notice the writer has confirmed, and each tested model's capability report. Account-wide, in
+// user_metadata.assistant_config, so the phone and the web read the same choice.
+export type JobConfig = { provider?: PresetId; baseUrl?: string; model?: string };
+export type AssistantConfig = {
+  jobs: Partial<Record<Job, JobConfig>>;
+  providers_confirmed: Partial<Record<PresetId, string>>;
+  capabilities: Record<string, CapabilityReport>;
 };
+const EMPTY_CONFIG: AssistantConfig = { jobs: {}, providers_confirmed: {}, capabilities: {} };
 
 type AssistantState = {
   enabled: boolean;
-  models: AgentModels;
+  config: AssistantConfig;
+  /** Slot -> when its key was set. Never a key. */
+  keys: Record<string, string>;
   hydrated: boolean;
   indexing: boolean;
   indexProgress: { done: number; total: number } | null;
@@ -35,7 +40,10 @@ type AssistantState = {
 
   hydrate: () => Promise<void>;
   setEnabled: (enabled: boolean) => Promise<void>;
-  setAgentModel: (agent: keyof AgentModels, modelId: string) => Promise<void>;
+  saveConfig: (next: AssistantConfig) => Promise<string | null>;
+  refreshKeys: () => Promise<string | null>;
+  setKey: (slot: string, key: string) => Promise<string | null>;
+  removeKey: (slot: string) => Promise<string | null>;
   indexProject: (projectId: string) => Promise<void>;
   indexChapter: (projectId: string, chapterId: string, title: string, content: string) => Promise<void>;
   extractGraph: (params: {
@@ -50,7 +58,8 @@ type AssistantState = {
 
 export const useAssistantStore = create<AssistantState>((set, get) => ({
   enabled: false,
-  models: DEFAULT_MODELS,
+  config: EMPTY_CONFIG,
+  keys: {},
   hydrated: false,
   indexing: false,
   indexProgress: null,
@@ -58,12 +67,13 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
 
   hydrate: async () => {
     const { data } = await supabase.auth.getUser();
-    const stored = data?.user?.user_metadata?.assistant_models as Partial<AgentModels> | undefined;
+    const stored = (data?.user?.user_metadata?.assistant_config ?? {}) as Partial<AssistantConfig>;
     set({
       enabled: data?.user?.user_metadata?.assistant_enabled === true,
-      models: { ...DEFAULT_MODELS, ...(stored ?? {}) },
+      config: { ...EMPTY_CONFIG, ...stored },
       hydrated: true,
     });
+    void get().refreshKeys();
   },
 
   setEnabled: async (enabled) => {
@@ -75,11 +85,31 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
     }
   },
 
-  setAgentModel: async (agent, modelId) => {
-    const next = { ...get().models, [agent]: modelId };
-    set({ models: next, lastError: null });
-    const { error } = await supabase.auth.updateUser({ data: { assistant_models: next } });
-    if (error) set({ lastError: error.message });
+  saveConfig: async (next) => {
+    const before = get().config;
+    set({ config: next, lastError: null });
+    const { error } = await supabase.auth.updateUser({ data: { assistant_config: next } });
+    if (error) { set({ config: before, lastError: error.message }); return error.message; }
+    return null;
+  },
+
+  refreshKeys: async () => {
+    const { slots, error } = await keyStatus();
+    set({ keys: slots });
+    return error;
+  },
+
+  // The key goes to the function once and is never kept here: not in the store, not on disk.
+  setKey: async (slot, key) => {
+    const { error } = await saveKey(slot, key);
+    await get().refreshKeys();
+    return error;
+  },
+
+  removeKey: async (slot) => {
+    const { error } = await clearKey(slot);
+    await get().refreshKeys();
+    return error;
   },
 
   // First enable pays to embed the manuscript once. Afterwards only changed chunks cost
@@ -146,7 +176,8 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
   },
 
   indexChapter: async (projectId, chapterId, title, content) => {
-    if (!get().enabled) return;
+    // No Voyage key: nothing is embedded, and questions use word search instead (§65).
+    if (!get().enabled || !get().keys.voyage) return;
     const { error } = await indexSource({
       projectId,
       sourceType: 'chapter',
@@ -164,7 +195,9 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
   // instead, which is the first moment a paragraph is plausibly finished. Gated on the
   // assistant toggle for the same reason indexing is: it is a paid call.
   extractGraph: async (params) => {
-    if (!get().enabled) return;
+    // Runs on the model chosen for reading; with none chosen, nothing is sent.
+    const reading = get().config.jobs.reading;
+    if (!get().enabled || !reading?.model || !get().config.capabilities[capabilityKey(reading.provider ?? '', reading.model)]?.ok) return;
     const { error } = await extractGraphForChapter(params);
     if (error) set({ lastError: error });
   },

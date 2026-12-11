@@ -15,7 +15,20 @@ node stage7_provenance.mjs
 npx deno@2.9.6 run --sloppy-imports --allow-read --allow-env --allow-net stage7_authorship.ts
 npx deno@2.9.6 run --sloppy-imports --allow-read --allow-env --allow-net web_assistant.ts
 npx deno@2.9.6 run --allow-read --allow-env --allow-net stage3_tool.ts
+node stageA_keys.mjs
+npx deno@2.9.6 run --allow-net --allow-env --allow-read stageA_provider.ts
 ```
+
+- `stageA_keys.mjs` (Stage A, handoff §65) runs `20261213_assistant_keys.sql` twice and checks that
+  no client role, not even the key's own account, can read, write or delete a sealed key; that
+  `assistant_key_status()` gives an account only its own set slots and never sealed text; that a
+  removed key leaves nothing behind; and that the run log is the account's own, never rewritten.
+- `stageA_provider.ts` runs the function's provider layer against stand-in providers on localhost:
+  sealing bound to account and slot, keys never echoed or logged (every console line is captured),
+  429 back-off and "slowed by free-tier limits", the capability report for capable, limited and
+  Anthropic-dialect hosts, a refused key and an unknown model, the answer shape checked in code and
+  retried once, a model without tools asked without them, nothing sent until model, data notice,
+  test and key are all in place, and retrieval falling back to exact words and saying so.
 
 - `stage1_retired_versions.mjs` replays the applied migration chain, then runs
   `20261210_retired_versions.sql` twice. It checks the backfill, both search functions with and

@@ -15,7 +15,8 @@ export type ToolContext = {
   projectId: string;
   userId: string;
   agent: 'icarus' | 'daedalus';
-  embedQuery: (text: string) => Promise<number[]>;
+  /** Null when the writer has no embedding key: meaning search falls back to exact words (§65). */
+  embedQuery: ((text: string) => Promise<number[]>) | null;
   /** Proposals made during this turn, returned to the app with the reply. */
   proposals: { id: string; kind: string; summary: string }[];
 };
@@ -109,6 +110,26 @@ export async function matchChunks(supabase: Db, projectId: string, embedding: nu
   return includeHistory ? marked : marked.filter((m) => !m.retired);
 }
 
+// Words too common to find anything by.
+const STOP = new Set(('a about after again all also am an and any are as at be been before being both but by can could did do does ' +
+  'doing down during each few for from further had has have having he her here hers him his how i if in into is it its just ' +
+  'me more most my no nor not now of off on once only or other our out over own same she should so some such than that the ' +
+  'their them then there these they this those through to too under until up very was we were what when where which while who ' +
+  'whom why will with would you your yours first last does says said tell show find where any every').split(' '));
+
+/**
+ * A question turned into a word search that finds passages sharing ANY of its words, best first.
+ * websearch_to_tsquery reads plain words as "all of these", which a whole question almost never
+ * meets; joined with "or" it ranks by how many it shares instead.
+ */
+export function wordsQuery(question: string): string {
+  const words = (String(question).toLowerCase().match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu) ?? [])
+    .map((w) => w.replace(/['’]s$/, ''))
+    .filter((w) => w.length > 2 && !STOP.has(w));
+  const unique = [...new Set(words)].slice(0, 12);
+  return unique.length ? unique.join(' or ') : String(question);
+}
+
 /** Exact-word search with history left out (or marked). */
 export async function searchWords(supabase: Db, projectId: string, query: string, includeHistory = false): Promise<Row[]> {
   let res = await supabase.rpc('search_everything', { p_project_id: projectId, p_query: query, p_include_history: includeHistory });
@@ -168,6 +189,10 @@ export async function searchLibrary(ctx: ToolContext, input: Row) {
   const query = str(input.query).trim();
   if (!query) throw new Error('query is required.');
   const kinds = Array.isArray(input.kinds) ? (input.kinds as string[]) : null;
+  if (!ctx.embedQuery) {
+    return '(Meaning search is off: the writer has no embedding key. This is an exact-word search on the same question.)\n' +
+      await keywordSearch(ctx, { ...input, query: wordsQuery(query) });
+  }
   const embedding = await ctx.embedQuery(query);
   const found = await matchChunks(ctx.supabase, ctx.projectId, embedding, kinds ? 40 : 15, wantsHistory(input));
   const hits = found.filter((m) => !kinds || kinds.includes(str(m.source_type))).slice(0, 15);

@@ -14,7 +14,7 @@ import {
 
 import Icon from '../components/Icon';
 import { type AgentName, type AssistantSource, type ChatTurn, type ProposalRef, askAssistant } from '../lib/assistant';
-import { MODELS, PROVIDER_LABELS, estimateCostPerQuestion, findModel } from '../lib/assistantModels';
+import { PRESETS } from '../lib/assistantModels';
 import type { SignedInStackParamList } from '../navigation/types';
 import { indexStatus, useAssistantStore } from '../store/assistantStore';
 import { useChapterStore } from '../store/chapterStore';
@@ -40,6 +40,9 @@ type Message = ChatTurn & {
   findings?: Finding[];
   toolCalls?: string[];
   proposals?: ProposalRef[];
+  /** Which model answered, how its passages were found, and anything that degraded (§65). */
+  engine?: string;
+  notes?: string[];
 };
 
 const VERDICT_LABEL: Record<Finding['verdict'], string> = {
@@ -95,10 +98,9 @@ export default function AssistantScreen({ route, navigation }: Props) {
 
   const chapter = useChapterStore((s) => s.chapters.find((c) => c.id === chapterId));
 
-  const models = useAssistantStore((s) => s.models);
-  const setAgentModel = useAssistantStore((s) => s.setAgentModel);
+  const questionsJob = useAssistantStore((s) => s.config.jobs.questions);
+  const hasVoyage = useAssistantStore((s) => !!s.keys.voyage);
   const [agent, setAgent] = useState<AgentName>('icarus');
-  const [pickerOpen, setPickerOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
@@ -159,6 +161,13 @@ export default function AssistantScreen({ route, navigation }: Props) {
         findings: cited?.findings,
         toolCalls: reply.toolCalls,
         proposals: reply.proposals,
+        engine: reply.engine,
+        notes: [
+          reply.retrieval?.note,
+          reply.slowed ? 'Slowed by free-tier limits: it waited on the provider before answering.' : null,
+          reply.toolsOff ? 'This model cannot call tools, so it answered from the passages found for the question only.' : null,
+          reply.formatNote,
+        ].filter((n): n is string => !!n),
       },
     ]);
     requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
@@ -180,7 +189,8 @@ export default function AssistantScreen({ route, navigation }: Props) {
     );
   }
 
-  const needsIndex = coverage !== null && coverage.embedded === 0;
+  // Embedding needs a Voyage key; without one, questions are answered by word search instead.
+  const needsIndex = hasVoyage && coverage !== null && coverage.embedded === 0;
 
   return (
     <KeyboardAvoidingView
@@ -203,45 +213,15 @@ export default function AssistantScreen({ route, navigation }: Props) {
       </View>
       <Text style={styles.agentBlurb}>{AGENT_BLURB[agent]}</Text>
 
-      <Pressable style={styles.modelRow} onPress={() => setPickerOpen((o) => !o)}>
-        <Text style={styles.modelLabel}>Engine</Text>
-        <Text style={styles.modelValue}>
-          {findModel(models[agent])?.label ?? models[agent]}
+      <Pressable style={styles.modelRow} onPress={() => navigation.navigate('AssistantSettings')}>
+        <Text style={styles.modelLabel}>Model</Text>
+        <Text style={styles.modelValue} numberOfLines={1}>
+          {questionsJob?.model
+            ? `${PRESETS[questionsJob.provider ?? 'custom']?.label ?? questionsJob.provider} · ${questionsJob.model}`
+            : 'None chosen yet'}
         </Text>
-        <Text style={styles.modelChevron}>{pickerOpen ? '▴' : '▾'}</Text>
+        <Text style={styles.modelChevron}>Settings ›</Text>
       </Pressable>
-
-      {pickerOpen && (
-        <ScrollView style={styles.picker} contentContainerStyle={styles.pickerInner}>
-          {MODELS.map((option) => {
-            const active = models[agent] === option.id;
-            return (
-              <Pressable
-                key={option.id}
-                style={[styles.modelOption, active && styles.modelOptionOn]}
-                onPress={() => {
-                  setAgentModel(agent, option.id);
-                  setPickerOpen(false);
-                }}
-              >
-                <View style={styles.modelOptionHead}>
-                  <Text style={[styles.modelOptionName, active && styles.modelOptionNameOn]}>
-                    {option.label}
-                  </Text>
-                  <Text style={styles.modelCost}>{estimateCostPerQuestion(option)}</Text>
-                </View>
-                <Text style={styles.modelMeta}>
-                  {PROVIDER_LABELS[option.provider]} · {option.note}
-                </Text>
-              </Pressable>
-            );
-          })}
-          <Text style={styles.pickerFoot}>
-            Each engine needs its provider's key set on the function. Switching engines changes
-            cost and quality, never what {agent === 'icarus' ? 'Icarus' : 'Daedalus'} is allowed to do.
-          </Text>
-        </ScrollView>
-      )}
 
       {(needsIndex || indexing) && (
         <View style={styles.indexBar}>
@@ -322,6 +302,10 @@ export default function AssistantScreen({ route, navigation }: Props) {
                 Drawn from: {message.sources.map((s) => s.title || 'Untitled').join(' · ')}
               </Text>
             )}
+            {message.notes?.map((n, ni) => (
+              <Text key={`n${ni}`} style={styles.sources}>{n}</Text>
+            ))}
+            {!!message.engine && <Text style={styles.sources}>Answered by {message.engine}</Text>}
           </View>
         ))}
 
@@ -435,22 +419,6 @@ function makeStyles(colors: ThemeColors) {
     },
     modelValue: { color: colors.text, fontSize: 13, flex: 1 },
     modelChevron: { color: colors.textFaint, fontSize: 11 },
-    picker: { maxHeight: 260, marginHorizontal: 16, marginTop: 8 },
-    pickerInner: { gap: 8, paddingBottom: 8 },
-    modelOption: {
-      padding: 12,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: colors.borderDim,
-      backgroundColor: colors.panel,
-    },
-    modelOptionOn: { borderColor: colors.gold, backgroundColor: withOpacity(colors.gold, 0.12) },
-    modelOptionHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 },
-    modelOptionName: { color: colors.textDim, fontFamily: FONTS.bodySemiBold, fontSize: 13.5 },
-    modelOptionNameOn: { color: colors.text },
-    modelCost: { color: colors.textFaint, fontFamily: FONTS.mono, fontSize: 11 },
-    modelMeta: { color: colors.textFaint, fontSize: 11.5, lineHeight: 17, marginTop: 4 },
-    pickerFoot: { color: colors.textFaint, fontSize: 11, lineHeight: 16, marginTop: 4 },
     sources: { color: colors.textFaint, fontSize: 11, marginTop: 8, lineHeight: 16 },
     headerLink: { color: colors.gold, fontFamily: FONTS.bodySemiBold, fontSize: 14 },
     proposed: { marginTop: 10, padding: 10, borderRadius: 8, borderWidth: 1, borderColor: colors.gold, backgroundColor: withOpacity(colors.gold, 0.08) },

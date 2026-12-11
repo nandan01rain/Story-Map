@@ -11,6 +11,7 @@ import ProseReportScreen from '../screens/ProseReportScreen';
 import ChronologyScreen from '../screens/ChronologyScreen';
 import AssistantScreen from '../screens/AssistantScreen';
 import ProposalsScreen from '../screens/ProposalsScreen';
+import AssistantSettingsScreen from '../screens/AssistantSettingsScreen';
 import BraidScreen from '../screens/BraidScreen';
 import TrashScreen from '../screens/TrashScreen';
 import GraphReviewScreen from '../screens/GraphReviewScreen';
@@ -107,6 +108,7 @@ export default function RootNavigator() {
           <Stack.Screen name="DriveImport" component={DriveImportScreen} />
           <Stack.Screen name="Assistant" component={AssistantScreen} />
           <Stack.Screen name="Proposals" component={ProposalsScreen} />
+          <Stack.Screen name="AssistantSettings" component={AssistantSettingsScreen} options={{ title: 'Assistant settings' }} />
           <Stack.Screen name="Braid" component={BraidScreen} />
           <Stack.Screen name="Trash" component={TrashScreen} />
           <Stack.Screen name="GraphReview" component={GraphReviewScreen} />

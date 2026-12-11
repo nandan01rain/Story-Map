@@ -1,159 +1,91 @@
-// The model catalogue and the providers behind it.
+// Providers, and how a job finds its model (Stage A, handoff §65).
 //
-// Agents are not defined by their model. Each one has its own tools, retrieval strategy,
-// output contract and permissions (see agents.ts) -- the model is the engine, swappable
-// without changing what the agent is or is allowed to do. That is the point of this file:
-// let the writer pick whatever they want to pay for, per agent, without any of the agent's
-// behaviour riding on that choice.
+// Bring your own model and key. StoryMap ships with no model and no key: the writer chooses a
+// provider and types the model name exactly as the provider's console shows it, separately for
+// each JOB, and enters the key in Assistant settings. Nothing here names a model the code relies
+// on; the names in HINTS are suggestions shown in the settings screen, editable, and may go stale.
 //
-// KEEP IN SYNC with mobile/src/lib/assistantModels.ts. Deno and React Native cannot share
-// a module, so the catalogue is duplicated; the app uses it to render the picker and the
-// function uses it to route and validate. If they drift, the app offers a model the
-// function will reject.
+// A PRESET fills in a base URL and nothing else. Every preset speaks one of two dialects:
+// Anthropic's own, or the OpenAI chat-completions shape (Gemini through its OpenAI-compatible
+// endpoint, Groq, OpenRouter, Mistral, and anything custom).
+//
+// Agents are still not defined by their model (agents.ts): the model is the engine; tools, the
+// answer format and permissions belong to the agent and do not change with it.
+//
+// KEEP IN SYNC with mobile/src/lib/assistantModels.ts and assistant-kit.js (the web).
+// supabase/tests/web_assistant.ts fails if the three disagree.
 
-export type ProviderId = 'anthropic' | 'openrouter' | 'moonshot' | 'openai' | 'custom';
+export type Dialect = 'anthropic' | 'openai';
+export type PresetId = 'gemini' | 'groq' | 'openrouter' | 'mistral' | 'anthropic' | 'custom';
+/** Where a key can be stored: every chat preset, and Voyage for embeddings. */
+export type SlotId = PresetId | 'voyage';
+export type Job = 'reading' | 'questions';
 
-export type Provider = {
-  id: ProviderId;
-  label: string;
-  // Anthropic has its own message shape; everything else here speaks the OpenAI chat
-  // completions dialect, which is the de-facto standard for open-model hosts.
-  dialect: 'anthropic' | 'openai';
-  baseUrl: string;
-  // Name of the Edge Function secret holding this provider's key.
-  keyEnv: string;
+export type Preset = { id: PresetId; label: string; dialect: Dialect; baseUrl: string };
+
+export const PRESETS: Record<PresetId, Preset> = {
+  gemini: { id: 'gemini', label: 'Google Gemini (AI Studio)', dialect: 'openai', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai' },
+  groq: { id: 'groq', label: 'Groq', dialect: 'openai', baseUrl: 'https://api.groq.com/openai/v1' },
+  openrouter: { id: 'openrouter', label: 'OpenRouter', dialect: 'openai', baseUrl: 'https://openrouter.ai/api/v1' },
+  mistral: { id: 'mistral', label: 'Mistral', dialect: 'openai', baseUrl: 'https://api.mistral.ai/v1' },
+  anthropic: { id: 'anthropic', label: 'Anthropic', dialect: 'anthropic', baseUrl: 'https://api.anthropic.com' },
+  custom: { id: 'custom', label: 'Custom (OpenAI-compatible)', dialect: 'openai', baseUrl: '' },
 };
 
-export const PROVIDERS: Record<ProviderId, Provider> = {
-  anthropic: {
-    id: 'anthropic',
-    label: 'Anthropic',
-    dialect: 'anthropic',
-    baseUrl: 'https://api.anthropic.com',
-    keyEnv: 'ANTHROPIC_API_KEY',
-  },
-  // One key, many models -- the pragmatic choice for trying open models without opening an
-  // account per vendor.
-  openrouter: {
-    id: 'openrouter',
-    label: 'OpenRouter',
-    dialect: 'openai',
-    baseUrl: 'https://openrouter.ai/api/v1',
-    keyEnv: 'OPENROUTER_API_KEY',
-  },
-  moonshot: {
-    id: 'moonshot',
-    label: 'Moonshot (Kimi)',
-    dialect: 'openai',
-    baseUrl: 'https://api.moonshot.ai/v1',
-    keyEnv: 'MOONSHOT_API_KEY',
-  },
-  openai: {
-    id: 'openai',
-    label: 'OpenAI',
-    dialect: 'openai',
-    baseUrl: 'https://api.openai.com/v1',
-    keyEnv: 'OPENAI_API_KEY',
-  },
-  // Anything else OpenAI-compatible: a self-hosted vLLM, Ollama behind a tunnel, Together,
-  // DeepInfra, Fireworks. Set ASSISTANT_CUSTOM_BASE_URL alongside the key.
-  custom: {
-    id: 'custom',
-    label: 'Custom (OpenAI-compatible)',
-    dialect: 'openai',
-    baseUrl: '',
-    keyEnv: 'CUSTOM_API_KEY',
-  },
+export const KEY_SLOTS: SlotId[] = ['gemini', 'groq', 'openrouter', 'mistral', 'anthropic', 'custom', 'voyage'];
+export const SLOT_LABEL: Record<SlotId, string> = {
+  ...Object.fromEntries(Object.values(PRESETS).map((p) => [p.id, p.label])) as Record<PresetId, string>,
+  voyage: 'Voyage (embeddings)',
 };
 
-export type ModelOption = {
-  id: string;
-  label: string;
-  provider: ProviderId;
-  // Rough guide only, US dollars per million tokens, for showing relative cost in the
-  // picker. Not used for billing and not kept current -- providers change prices.
-  inputPerM: number;
-  outputPerM: number;
-  // Whether this model supports the extended-thinking parameters the Anthropic models take.
-  thinking: boolean;
-  note: string;
-};
+export const JOBS: Job[] = ['reading', 'questions'];
+export const JOB_LABEL: Record<Job, string> = { reading: 'Reading scenes (bulk)', questions: 'Questions and checks' };
 
-export const MODELS: ModelOption[] = [
-  {
-    id: 'claude-opus-5',
-    label: 'Claude Opus 5',
-    provider: 'anthropic',
-    inputPerM: 5,
-    outputPerM: 25,
-    thinking: true,
-    note: 'Strongest judgement. The default for Daedalus.',
-  },
-  {
-    id: 'claude-sonnet-5',
-    label: 'Claude Sonnet 5',
-    provider: 'anthropic',
-    inputPerM: 3,
-    outputPerM: 15,
-    thinking: true,
-    note: 'Most of the capability at roughly half the cost.',
-  },
-  {
-    id: 'claude-haiku-4-5',
-    label: 'Claude Haiku 4.5',
-    provider: 'anthropic',
-    inputPerM: 1,
-    outputPerM: 5,
-    thinking: false,
-    note: 'Fast and cheap. The default for Icarus.',
-  },
-  {
-    id: 'moonshotai/kimi-k2.6',
-    label: 'Kimi K2.6',
-    provider: 'openrouter',
-    inputPerM: 0.95,
-    outputPerM: 4,
-    thinking: false,
-    note: 'Open weights. Competitive on validation work; weaker on craft judgement.',
-  },
-  {
-    id: 'kimi-k2.6',
-    label: 'Kimi K2.6 (direct)',
-    provider: 'moonshot',
-    inputPerM: 0.95,
-    outputPerM: 4,
-    thinking: false,
-    note: 'Same model, billed by Moonshot rather than OpenRouter.',
-  },
-  {
-    id: 'deepseek/deepseek-v3.2',
-    label: 'DeepSeek V3.2',
-    provider: 'openrouter',
-    inputPerM: 0.3,
-    outputPerM: 1.2,
-    thinking: false,
-    note: 'Open weights, very cheap. Best suited to Icarus.',
-  },
-  {
-    id: 'qwen/qwen3-235b-a22b',
-    label: 'Qwen3 235B',
-    provider: 'openrouter',
-    inputPerM: 0.2,
-    outputPerM: 0.8,
-    thinking: false,
-    note: 'Open weights. Strong structured output for its price.',
-  },
-  {
-    id: 'gpt-5',
-    label: 'GPT-5',
-    provider: 'openai',
-    inputPerM: 1.25,
-    outputPerM: 10,
-    thinking: false,
-    note: 'If you already hold an OpenAI key.',
-  },
+/** Embeddings stay on Voyage's voyage-3.5 until the writer decides otherwise (handoff §65). */
+export const EMBEDDING_MODEL = 'voyage-3.5';
+
+export const HINT_NOTE = "May change: copy exact names from the provider's console.";
+/** Suggestions only, shown as editable hints. `model` empty means "copy it from the console". */
+export const HINTS: { group: string; preset: PresetId; model: string; text: string }[] = [
+  { group: 'Free to try first', preset: 'gemini', model: '', text: 'Gemini Flash or Flash-Lite, through AI Studio' },
+  { group: 'Free to try first', preset: 'groq', model: 'openai/gpt-oss-120b', text: 'gpt-oss-120b on Groq (low tokens-per-minute cap)' },
+  { group: 'Cheap, paid', preset: 'anthropic', model: 'claude-haiku-5-5', text: 'Claude Haiku 5.5' },
+  { group: 'Cheap, paid', preset: 'gemini', model: '', text: 'Gemini Flash on a paid tier' },
+  { group: 'Best for questions and checks', preset: 'anthropic', model: 'claude-sonnet-5-5', text: 'Claude Sonnet 5.5' },
+  { group: 'Best for questions and checks', preset: 'anthropic', model: 'claude-opus-5-5', text: 'Claude Opus 5.5, for the hardest checks' },
 ];
 
-export function findModel(id: string): ModelOption | null {
-  return MODELS.find((m) => m.id === id) ?? null;
+/** How a model can be held to an answer shape, as its test call found (null: not tested yet). */
+export type Structured = 'json_schema' | 'json_object' | 'prompt';
+
+export type ResolvedModel = {
+  provider: PresetId;
+  label: string;
+  dialect: Dialect;
+  baseUrl: string;
+  id: string;
+  structured: Structured | null;
+};
+
+export type JobConfig = { provider?: string; baseUrl?: string; model?: string };
+
+/**
+ * The model the writer chose for a job, checked, or a plain reason it cannot be used.
+ * `meta` is the account's user_metadata, read fresh on every request.
+ */
+export function resolveJob(meta: Record<string, unknown> | null | undefined, job: Job): ResolvedModel | { error: string } {
+  const jobs = ((meta?.assistant_config as Record<string, unknown> | undefined)?.jobs ?? {}) as Record<string, JobConfig>;
+  return resolveConfig(jobs[job] ?? {}, JOB_LABEL[job].toLowerCase());
+}
+
+/** One provider + base URL + model name, checked. `forWhat` only words the errors. */
+export function resolveConfig(c: JobConfig, forWhat = 'this model'): ResolvedModel | { error: string } {
+  const preset = PRESETS[c.provider as PresetId];
+  if (!preset) return { error: `No provider is chosen for ${forWhat}. Choose one in Assistant settings.` };
+  const model = String(c.model ?? '').trim();
+  if (!model) return { error: `No model name is set for ${forWhat}. Type it in Assistant settings, exactly as the provider's console shows it.` };
+  if (model.length > 200 || /\s/.test(model)) return { error: "That model name has spaces or is too long. Copy it exactly from the provider's console." };
+  const baseUrl = String(c.baseUrl ?? '').trim().replace(/\/+$/, '') || preset.baseUrl;
+  if (!/^https:\/\/[^\s/]+/.test(baseUrl)) return { error: `The base URL for ${preset.label} must start with https://.` };
+  return { provider: preset.id, label: preset.label, dialect: preset.dialect, baseUrl, id: model, structured: null };
 }

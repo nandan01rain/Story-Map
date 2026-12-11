@@ -503,11 +503,20 @@ textarea.wr-ta{field-sizing:content;width:100%;border:none;background:none;resiz
 .as-link{color:var(--gold);font-family:var(--hand);font-size:19px;text-decoration:none}
 .as-link.dim{color:var(--faint);font-size:17px}
 .as-blurb{color:var(--faint);font-size:13px;line-height:1.5;margin:8px 0 4px}
-.as-picker{display:grid;gap:6px;margin:8px 0;max-height:300px;overflow:auto}
-.as-model{display:flex;flex-direction:column;gap:3px;text-align:left;background:var(--panel);border:1px solid var(--border-dim);border-radius:8px;color:var(--dim);padding:8px 10px}
-.as-model.on{border-color:var(--gold);color:var(--text)}
-.as-model-h{display:flex;justify-content:space-between;gap:10px}
-.as-model-n{font-size:12.5px;color:var(--faint)}
+.as-settings{display:grid;gap:10px;margin:8px 0;max-height:60vh;overflow:auto;padding-right:4px}
+.as-settings h4{margin:8px 0 0;color:var(--gold);font-family:var(--serif)}
+.as-card{display:grid;gap:6px;background:var(--panel);border:1px solid var(--border-dim);border-radius:10px;padding:10px 12px}
+.as-card label{display:grid;gap:3px}
+.as-in{background:var(--bg);border:1px solid var(--border-dim);border-radius:6px;color:var(--text);padding:6px 8px;font:inherit;font-size:13.5px}
+.as-hintrow{font-size:12.5px;color:var(--dim);text-decoration:none}
+.as-hintrow:hover{color:var(--text)}
+.as-report{border-left:2px solid var(--gold);padding-left:10px;display:grid;gap:2px;font-size:13px}
+.as-warn{color:var(--gold);font-size:12.5px}
+.as-notice{border:1px solid var(--gold);border-radius:8px;padding:8px 10px}
+.as-notice p{margin:4px 0 8px;font-size:13px}
+.as-key{display:grid;grid-template-columns:minmax(150px,1fr) 110px minmax(160px,2fr) auto auto;gap:6px;align-items:center;border-bottom:1px solid var(--border-dim);padding:6px 0}
+.as-key-n{font-size:13.5px}
+.as-set{color:var(--gold);font-size:12.5px}
 .as-indexbar{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:8px 0;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--panel);font-size:13px;color:var(--dim)}
 .as-indexbar a{color:var(--gold)}
 .as-thread{flex:1;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:10px 0}
@@ -2820,8 +2829,10 @@ const AGENT_BLURB = {
   daedalus: 'The editor. Structure, parallels, technique and comparable books — and exact fixes, proposed for you to accept or reject. It may fix your text, never add to it.',
 };
 const VERDICT_LABEL = { problem: 'Problem', false_alarm: 'False alarm', inconclusive: 'Inconclusive' };
-const AS = { agent: 'icarus', messages: [], busy: false, error: '', coverage: null, picker: false, indexing: false, progress: null, chapterId: null, chapterTitle: '' };
-const NOT_DEPLOYED = 'The assistant is not set up on the server yet. See supabase/README.md — it needs the Edge Function deployed and an API key set before it can answer anything.';
+const AS = { agent: 'icarus', messages: [], busy: false, error: '', coverage: null, settings: false, indexing: false, progress: null, chapterId: null, chapterTitle: '',
+  keys: {}, keyErr: '', runs: [], draft: {}, jobBusy: {}, jobErr: {} };
+const NOT_DEPLOYED = 'The assistant is not set up on the server yet: the Edge Function is not deployed. See supabase/README.md.';
+const asConfig = () => ({ jobs: {}, providers_confirmed: {}, capabilities: {}, ...(acct.assistant_config || {}) });
 
 function syncAssistantTabs(){
   document.querySelectorAll('[data-tab="assistant"],[data-tab="proposals"]').forEach((b) => { b.hidden = journalOnly || acct.assistant_enabled !== true; });
@@ -2865,6 +2876,106 @@ function describeTools(calls){
   for (const c of calls) counts.set(c, (counts.get(c) || 0) + 1);
   return [...counts].map(([n, k]) => `${n.replace(/_/g, ' ')}${k > 1 ? ` ×${k}` : ''}`).join(' · ');
 }
+// ---- Assistant settings (Stage A, handoff §65): your model and key. The phone's
+// AssistantSettingsScreen, the same choices in the same account field (user_metadata.assistant_config).
+async function loadKeysAndRuns(){
+  const [k, r] = await Promise.all([sb.rpc('assistant_key_status'), sb.from('assistant_runs').select('*').order('started_at', { ascending: false }).limit(200)]);
+  AS.keyErr = k.error ? (/assistant_key_status/.test(k.error.message) ? 'Paste 20261213_assistant_keys.sql first.' : k.error.message) : '';
+  AS.keys = Object.fromEntries((k.data || []).map((x) => [x.slot, x.set_at]));
+  AS.runs = r.data || [];
+}
+async function saveConfig(next){
+  const { data, error } = await sb.auth.updateUser({ data: { assistant_config: next } });
+  if (error) return error.message;
+  acct = (data && data.user && data.user.user_metadata) || { ...acct, assistant_config: next };
+  return null;
+}
+function settingsHtml(){
+  const cfg = asConfig();
+  const jobCard = (job) => {
+    const saved = cfg.jobs[job] || {};
+    const d = AS.draft[job] || (AS.draft[job] = { provider: saved.provider || '', baseUrl: saved.baseUrl || '', model: saved.model || '' });
+    const preset = AK.PRESETS[d.provider];
+    const rep = saved.provider && saved.model ? cfg.capabilities[AK.capabilityKey(saved.provider, saved.model)] : null;
+    const shape = rep ? ({ json_schema: 'enforced to a schema', json_object: 'JSON only, checked in code', prompt: 'asked for, checked in code' })[rep.structured || 'prompt'] : '';
+    const report = !rep ? '' : !rep.ok ? `<div class="as-err">Test failed: ${esc(rep.error || '')}</div>` :
+      `<div class="as-report"><div>Tested ${esc(rep.tested_at.slice(0, 16).replace('T', ' '))} · ${esc(rep.model)}</div><div>Tool calls: ${rep.tools ? 'yes' : 'no'} · Answer shape: ${esc(shape)}</div>${rep.notes.map((n) => `<div class="status">· ${esc(n)}</div>`).join('')}${rep.error ? `<div class="as-warn">${esc(rep.error)}</div>` : ''}</div>`;
+    const sp = saved.provider && AK.PRESETS[saved.provider];
+    const notice = sp && !cfg.providers_confirmed[saved.provider]
+      ? `<div class="as-notice"><b>Before anything of yours goes to ${esc(sp.label)}</b><p>${esc(AK.dataNotice(sp.label))}</p><button class="btn solid" data-confirm="${esc(saved.provider)}">I have read this; send to ${esc(sp.label)}</button></div>`
+      : sp ? `<div class="status">Data notice for ${esc(sp.label)} confirmed ${esc(cfg.providers_confirmed[saved.provider])}.</div>` : '';
+    return `<div class="as-card" data-job="${job}"><b>${esc(AK.JOB_LABEL[job])}</b>
+      <div class="groups">${Object.values(AK.PRESETS).map((p) => `<button class="chip ${d.provider === p.id ? 'on' : ''}" data-preset="${p.id}">${esc(p.label)}</button>`).join('')}</div>
+      <label class="status">Base URL<input class="as-in" data-f="baseUrl" value="${esc(d.baseUrl)}" placeholder="${esc((preset && preset.baseUrl) || 'https://…')}" autocomplete="off" spellcheck="false"></label>
+      <label class="status">Model name<input class="as-in" data-f="model" value="${esc(d.model)}" placeholder="exactly as the provider's console shows it" autocomplete="off" spellcheck="false"></label>
+      <div class="status">Suggestions. ${esc(AK.HINT_NOTE)}</div>
+      ${AK.HINTS.map((h, i) => `<a href="#" class="as-hintrow" data-hint="${i}">${esc(h.group)}: ${esc(h.text)}${h.model ? ` (${esc(h.model)})` : ' — copy the name from the console'}</a>`).join('')}
+      ${d.provider && !AS.keys[d.provider] ? `<div class="as-warn">No ${esc(AK.PRESETS[d.provider].label)} key is set yet (below).</div>` : ''}
+      <div><button class="btn solid" data-test="1" ${AS.jobBusy[job] ? 'disabled' : ''}>${AS.jobBusy[job] ? 'Testing…' : 'Save and test'}</button></div>
+      ${AS.jobErr[job] ? `<div class="as-err">${esc(AS.jobErr[job])}</div>` : ''}${report}${notice}</div>`;
+  };
+  const since = new Date(); since.setHours(0, 0, 0, 0);
+  const today = AS.runs.filter((r) => r.started_at >= since.toISOString());
+  const by = new Map();
+  for (const r of today) {
+    const k = `${r.provider} · ${r.model}`, t = by.get(k) || { requests: 0, waits: 0, shape: 0, errors: 0, runs: 0 };
+    t.requests += r.requests; t.waits += r.rate_limited; t.runs++; if (r.format === 'failed') t.shape++; if (r.outcome !== 'ok') t.errors++;
+    by.set(k, t);
+  }
+  const usage = !AS.runs.length ? '<div class="status">Nothing has run yet (or 20261213_assistant_keys.sql has not been pasted).</div>' :
+    [...by].map(([k, t]) => `<div>${esc(k)}: ${t.requests} request${t.requests === 1 ? '' : 's'} in ${t.runs} run${t.runs === 1 ? '' : 's'}${t.waits ? ` · slowed by free-tier limits ${t.waits}×` : ''}${t.shape ? ` · ${t.shape} missed the answer shape` : ''}${t.errors ? ` · ${t.errors} failed` : ''}</div>`).join('') +
+    (by.size ? '' : '<div class="status">Nothing today.</div>') +
+    `<div class="status" style="margin-top:8px">RECENT RUNS</div>` + AS.runs.slice(0, 12).map((r) => `<div class="status">${esc(r.started_at.slice(5, 16).replace('T', ' '))} · ${esc(r.job)} · ${esc(r.model)} · ${esc(r.outcome)}${r.retrieval ? ` · ${esc(r.retrieval)}` : ''}${r.format && r.format !== 'ok' ? ` · shape ${esc(r.format)}` : ''}${r.rate_limited ? ` · waited ${r.rate_limited}×` : ''}${r.error ? ` · ${esc(r.error)}` : ''}</div>`).join('');
+  return `<div class="as-settings">
+    <p class="status">StoryMap ships with no model and no key. Choose a model for each job and enter your own key. Keys go to the server once and never come back to this page.</p>
+    ${AK.JOBS.map(jobCard).join('')}
+    <h4>Keys</h4>
+    <p class="status">Only whether each key is set is shown. Removing a key overwrites it with nothing. The Voyage key turns on search by meaning (${esc(AK.EMBEDDING_MODEL)}); without it, questions are answered by exact-word search, and each answer says which was used.</p>
+    ${AS.keyErr ? `<div class="as-err">${esc(AS.keyErr)}</div>` : ''}
+    ${AK.KEY_SLOTS.map((slot) => `<div class="as-key" data-slot="${slot}"><span class="as-key-n">${esc(AK.SLOT_LABEL[slot])}</span><span class="${AS.keys[slot] ? 'as-set' : 'status'}">${AS.keys[slot] ? `Set ${esc(AS.keys[slot].slice(0, 10))}` : 'Not set'}</span>
+      <input type="password" class="as-in" placeholder="${AS.keys[slot] ? 'Replace key' : 'Paste key'}" autocomplete="off" spellcheck="false"><button class="btn" data-key="save">Save</button>${AS.keys[slot] ? '<button class="btn" data-key="clear">Remove</button>' : ''}</div>`).join('')}
+    <h4>Usage today</h4>${usage}</div>`;
+}
+function wireSettings(box){
+  box.querySelectorAll('.as-card').forEach((card) => {
+    const job = card.dataset.job, d = AS.draft[job];
+    card.querySelectorAll('[data-preset]').forEach((b) => (b.onclick = () => { d.provider = b.dataset.preset; drawAssistant(); }));
+    card.querySelectorAll('[data-f]').forEach((i) => (i.oninput = () => { d[i.dataset.f] = i.value; }));
+    card.querySelectorAll('[data-hint]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); const h = AK.HINTS[+a.dataset.hint]; d.provider = h.preset; if (h.model) d.model = h.model; drawAssistant(); }));
+    const c = card.querySelector('[data-confirm]');
+    if (c) c.onclick = async () => { const cfg = asConfig(); AS.jobErr[job] = await saveConfig({ ...cfg, providers_confirmed: { ...cfg.providers_confirmed, [c.dataset.confirm]: new Date().toISOString().slice(0, 10) } }) || ''; drawAssistant(); };
+    card.querySelector('[data-test]').onclick = async () => {
+      if (!d.provider) { AS.jobErr[job] = 'Choose a provider.'; return drawAssistant(); }
+      if (!d.model.trim()) { AS.jobErr[job] = "Type the model name exactly as the provider's console shows it."; return drawAssistant(); }
+      AS.jobBusy[job] = true; AS.jobErr[job] = ''; drawAssistant();
+      const one = { provider: d.provider, baseUrl: d.baseUrl.trim(), model: d.model.trim() };
+      let cfg = asConfig(); cfg = { ...cfg, jobs: { ...cfg.jobs, [job]: one } };
+      let err = await saveConfig(cfg);
+      if (!err) {
+        const { data, error } = await callAssistant('test', one);
+        if (error || !data) err = error || 'The test call did not answer.';
+        else err = await saveConfig({ ...cfg, capabilities: { ...cfg.capabilities, [data.key]: data.report } });
+      }
+      AS.jobBusy[job] = false; AS.jobErr[job] = err || '';
+      await loadKeysAndRuns(); drawAssistant();
+    };
+  });
+  box.querySelectorAll('.as-key').forEach((row) => {
+    const slot = row.dataset.slot, input = row.querySelector('input');
+    row.querySelectorAll('[data-key]').forEach((b) => (b.onclick = async () => {
+      const clear = b.dataset.key === 'clear';
+      if (!clear && !input.value) return;
+      // The key goes to the function once; the field is emptied whatever the answer.
+      const body = clear ? { slot, clear: true } : { slot, key: input.value };
+      input.value = '';
+      const { error } = await callAssistant('keys', body);
+      await loadKeysAndRuns();
+      AS.keyErr = error || AS.keyErr;
+      drawAssistant();
+    }));
+  });
+}
+
 async function indexCoverage(){
   const { data, error } = await sb.rpc('content_chunk_status', { p_project_id: projectId });
   AS.coverage = error || !data || !data.length ? { total: 0, embedded: 0 } : { total: Number(data[0].total), embedded: Number(data[0].embedded) };
@@ -2884,7 +2995,7 @@ async function renderAssistant(opts = {}){
     AS.chapterTitle = data ? data.title || 'Untitled chapter' : '';
     if (!data) AS.chapterId = null;
   }
-  await Promise.all([indexCoverage(), loadProposals()]);
+  await Promise.all([indexCoverage(), loadProposals(), loadKeysAndRuns()]);
   view.innerHTML = `<div class="as">
     <div class="as-head">
       <div class="groups">${['icarus', 'daedalus'].map((a) => `<button class="chip ${AS.agent === a ? 'on' : ''}" data-agent="${a}">${a === 'icarus' ? 'Icarus' : 'Daedalus'}</button>`).join('')}</div>
@@ -2902,8 +3013,8 @@ async function renderAssistant(opts = {}){
       <div class="as-row"><textarea id="as-q" rows="2"></textarea><button class="btn solid" id="as-send">Ask</button></div>
     </div>
   </div>`;
-  view.querySelectorAll('[data-agent]').forEach((b) => (b.onclick = () => { AS.agent = b.dataset.agent; AS.picker = false; view.querySelectorAll('[data-agent]').forEach((x) => x.classList.toggle('on', x === b)); drawAssistant(); }));
-  $('#as-engine').onclick = () => { AS.picker = !AS.picker; drawAssistant(); };
+  view.querySelectorAll('[data-agent]').forEach((b) => (b.onclick = () => { AS.agent = b.dataset.agent; AS.settings = false; view.querySelectorAll('[data-agent]').forEach((x) => x.classList.toggle('on', x === b)); drawAssistant(); }));
+  $('#as-engine').onclick = () => { AS.settings = !AS.settings; drawAssistant(); };
   $('#as-props').onclick = (e) => { e.preventDefault(); go('proposals'); };
   $('#as-off').onclick = async (e) => { e.preventDefault(); if (confirm('Turn the assistant off? It goes off on every device; nothing is sent anywhere while it is off.') && await setAssistantOn(false)) go('assistant'); };
   $('#as-send').onclick = askNow;
@@ -2914,25 +3025,15 @@ async function renderAssistant(opts = {}){
 
 function drawAssistant(){
   if (!$('#as-thread')) return;
-  const models = { ...AK.DEFAULT_MODELS, ...(acct.assistant_models || {}) };
-  const current = AK.MODELS.find((m) => m.id === models[AS.agent]);
-  const who = AS.agent === 'icarus' ? 'Icarus' : 'Daedalus';
+  const qj = asConfig().jobs.questions || {};
   $('#as-blurb').textContent = AGENT_BLURB[AS.agent];
-  $('#as-engine').innerHTML = `<span class="status">ENGINE</span> ${esc(current ? current.label : models[AS.agent])} <span class="status">${AS.picker ? '▴' : '▾'}</span>`;
+  $('#as-engine').innerHTML = `<span class="status">MODEL</span> ${esc(qj.model ? `${(AK.PRESETS[qj.provider] || {}).label || qj.provider} · ${qj.model}` : 'None chosen yet')} <span class="status">${AS.settings ? 'Close settings ▴' : 'Settings ▾'}</span>`;
   const pending = PR.list.filter((p) => p.status === 'pending').length;
   $('#as-props').textContent = pending ? `Proposals — ${pending} waiting` : 'Proposals';
-  $('#as-picker').innerHTML = AS.picker ? `<div class="as-picker">${AK.MODELS.map((m) => `<button class="as-model ${m.id === models[AS.agent] ? 'on' : ''}" data-model="${esc(m.id)}">
-      <span class="as-model-h"><b>${esc(m.label)}</b><span class="status">${AK.estimateCost(m)} a question</span></span>
-      <span class="as-model-n">${esc(AK.PROVIDER_LABELS[m.provider])} · ${esc(m.note)}</span></button>`).join('')}
-      <p class="status">Each engine needs its provider's key set on the function. Switching engines changes cost and quality, never what ${who} is allowed to do.</p></div>` : '';
-  $('#as-picker').querySelectorAll('[data-model]').forEach((b) => (b.onclick = async () => {
-    const next = { ...models, [AS.agent]: b.dataset.model };
-    const { data, error } = await sb.auth.updateUser({ data: { assistant_models: next } });
-    if (error) return alert(error.message);
-    acct = (data && data.user && data.user.user_metadata) || { ...acct, assistant_models: next };
-    AS.picker = false; drawAssistant();
-  }));
-  const needsIndex = AS.coverage && AS.coverage.embedded === 0;
+  $('#as-picker').innerHTML = AS.settings ? settingsHtml() : '';
+  if (AS.settings) wireSettings($('#as-picker'));
+  // Embedding needs a Voyage key; without one, questions are answered by word search instead.
+  const needsIndex = !!AS.keys.voyage && AS.coverage && AS.coverage.embedded === 0;
   $('#as-index').innerHTML = AS.indexing || needsIndex ? `<div class="as-indexbar"><span>${AS.indexing ? `Indexing ${AS.progress ? AS.progress.done : 0} of ${AS.progress ? AS.progress.total : 0}…` : 'Nothing is indexed yet — the assistant can only see what has been indexed.'}</span>${AS.indexing ? '' : '<a href="#" id="as-idx">Index now</a>'}</div>` : '';
   const idx = $('#as-idx'); if (idx) idx.onclick = (e) => { e.preventDefault(); indexProjectNow(); };
   $('#as-about').innerHTML = AS.chapterId ? `<span class="status">About: ${esc(AS.chapterTitle)} — its text goes with your question · <a href="#" id="as-about-x">leave it out</a></span>` : '';
@@ -2953,7 +3054,9 @@ function drawAssistant(){
       const props = m.proposals && m.proposals.length ? `<a href="#" class="as-proposed" data-goprops="1"><b>Proposed ${m.proposals.length} change${m.proposals.length === 1 ? '' : 's'} — review</b>${m.proposals.map((p) => `<span>· ${esc(p.summary)}</span>`).join('')}</a>` : '';
       return `<div class="as-msg agent"><div class="as-who">${m.agent === 'daedalus' ? 'Daedalus' : 'Icarus'}</div>${body}${cites}${finds}${props}
         ${m.toolCalls && m.toolCalls.length ? `<div class="status">Looked at: ${esc(describeTools(m.toolCalls))}</div>` : ''}
-        ${m.sources && m.sources.length ? `<div class="status">Drawn from: ${m.sources.map((s) => esc(s.title || 'Untitled')).join(' · ')}</div>` : ''}</div>`;
+        ${m.sources && m.sources.length ? `<div class="status">Drawn from: ${m.sources.map((s) => esc(s.title || 'Untitled')).join(' · ')}</div>` : ''}
+        ${(m.notes || []).map((n) => `<div class="status">${esc(n)}</div>`).join('')}
+        ${m.engine ? `<div class="status">Answered by ${esc(m.engine)}</div>` : ''}</div>`;
     }).join('');
   }
   if (AS.busy) t.insertAdjacentHTML('beforeend', '<div class="status">Thinking…</div>');
@@ -2979,7 +3082,9 @@ async function askNow(){
   AS.busy = false;
   if (error || !reply) { AS.error = error || 'No answer came back.'; drawAssistant(); return; }
   const cited = reply.contract === 'cited' || reply.contract === 'findings' ? parseCited(reply.text) : null;
-  AS.messages.push({ role: 'assistant', content: reply.text, agent: reply.agent, sources: reply.sources, toolCalls: reply.toolCalls, proposals: reply.proposals,
+  const notes = [reply.retrieval && reply.retrieval.note, reply.slowed ? 'Slowed by free-tier limits: it waited on the provider before answering.' : null,
+    reply.toolsOff ? 'This model cannot call tools, so it answered from the passages found for the question only.' : null, reply.formatNote].filter(Boolean);
+  AS.messages.push({ role: 'assistant', content: reply.text, agent: reply.agent, sources: reply.sources, toolCalls: reply.toolCalls, proposals: reply.proposals, notes, engine: reply.engine,
     answer: cited ? cited.answer : undefined, citations: cited ? cited.citations : undefined, findings: cited ? cited.findings : undefined });
   if (reply.proposals && reply.proposals.length) await loadProposals();
   drawAssistant();

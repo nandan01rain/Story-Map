@@ -68,6 +68,7 @@ export type SignedInStackParamList = {
   DriveImport: { projectId: string };
   Assistant: { projectId: string; chapterId?: string };
   Proposals: { projectId: string };
+  AssistantSettings: undefined;
   /**
    * `focusNodeId` opens the web on one thing rather than on the saga.
    *

@@ -6555,4 +6555,112 @@ write"); the card shows Reject only.
   wrong part of a bible (an earlier age, a superseded line), which is why each value shows the line it
   came from and the writer ticks each one.
 - The engine list is now in three copies (server `models.ts`, phone `assistantModels.ts`,
-  `assistant-kit.js`); the test fails if they drift.
+  `assistant-kit.js`); the test fails if they drift. *(Superseded in §65: no fixed list remains; the
+  three copies now hold presets, jobs and hints.)*
+
+## 65. STAGE A: BRING YOUR OWN MODEL AND KEY (2026-12-11, both apps and the assistant)
+
+The assistant build brief v2 (the writer's, not in the repo; where it and `STORYMAP_NEXT_BUILD_PROMPT.md`
+disagree, v2 wins) adds stages A–F to stages 4–6. Order agreed: A, B, C (with v2 §7.4 the
+no-verdict check and §7.6 rules and open flags re-sent every turn moved into it), Stage 4 (first run
+on ~5 scenes, which also scores the model; the writer judges the scenes beside their text), D, 5, 6,
+E, F. One stage at a time, each waiting for the writer's go.
+
+### 65.1 What changed
+
+- **No model, no key in the product.** The fixed engine list (`MODELS` in the function, the phone and
+  `assistant-kit.js`) is gone. For each JOB the writer picks a provider preset, a base URL (the preset
+  fills it; nothing else), and types the model name exactly as the provider's console shows it:
+  - `reading` — bulk scene reading (graph extraction today; Stage 4's story record next);
+  - `questions` — questions and checks (both Icarus and Daedalus).
+  Presets: Gemini (AI Studio, its OpenAI-compatible endpoint), Groq, OpenRouter, Mistral, Anthropic,
+  custom OpenAI-compatible. Suggestions are editable hints with "May change: copy exact names from the
+  provider's console". Stored account-wide in `user_metadata.assistant_config` = `{ jobs,
+  providers_confirmed, capabilities }`; the old `assistant_models` field is no longer read.
+- **Keys are the writer's, write-only.** `POST /assistant/keys` seals a key with AES-GCM under
+  `ASSISTANT_KEY_SECRET` (a function secret only the writer sets), bound to "<user id>:<slot>", and
+  stores only ciphertext in `assistant_keys`. No client role can read, write or delete that table;
+  `assistant_key_status()` tells an account which of its own slots are set, never more. Removing a
+  key overwrites it with nothing (not a delete of a story item, and nothing of the secret is kept).
+  Every provider and embedding error passes through `scrub()` (the known key, and anything
+  key-shaped) before it is returned or logged; the function never logs a request body.
+- **Who may call it.** Gateway JWT check (deploy without `--no-verify-jwt`), then `getUser()`, then
+  `ASSISTANT_ALLOWED_USER_IDS`. Unset, it answers nobody (fails closed).
+- **One provider layer, plain fetch, both dialects** (`call-model.ts`). The Anthropic SDK is gone so
+  that rate limits are handled once, for both, and a stand-in can test all of it. On 429 it waits
+  (Retry-After honoured, else 2s/4s/8s, at most 20s a wait) and retries up to three times, then fails
+  with "Slowed by free-tier limits…". A reply that waited says so.
+- **The test call** (`POST /assistant/test`, `probe.ts`): three or four tiny calls with none of the
+  writer's text. Reports tool calls yes/no; answer shape `json_schema` (enforced) / `json_object` (JSON
+  only) / `prompt` (asked); Anthropic only, whether adaptive thinking and effort are accepted; and
+  plain notes on what degrades. The app stores the report under `"<provider>:<model>"`.
+- **Nothing of the writer's goes anywhere until all four are in place** (`engine.ts`): a model for the
+  job, the provider's data notice confirmed, a passing test, a key. Each missing one is one sentence.
+  The test call itself sends no writer text, so it needs no confirmation.
+- **The data notice** (phone and web, identical text): what is sent, and that the provider's retention,
+  access and training terms are set by the provider for the writer's tier and **StoryMap has not
+  confirmed any of them**. Confirmed once per provider; the date is kept.
+- **Answer shape checked in code, always** (`shape.ts`): whatever the model promised. A reply that
+  does not fit is sent back once, without tools, asking for the shape only ("change the shape only,
+  not the content"); if it still does not fit, it is shown as it arrived with a note saying so. Every
+  run logs `format` = ok / retried_ok / failed. With tools in play on the OpenAI dialect the shape is
+  stated rather than enforced (hosts differ on combining the two).
+- **A model that cannot call tools** is asked without them and the answer says it worked from the
+  passages found for the question only.
+- **Embeddings optional** (`retrieval.ts`). With a Voyage key: meaning search (`voyage-3.5`,
+  unchanged). Without one, or when the index has nothing that matches, or Voyage fails: exact words,
+  the question turned into an any-of-these-words query (`wordsQuery`, plain words would mean "all").
+  Every answer carries `retrieval = { mode, note }` and both apps show it. `search_library` (the tool)
+  falls back the same way and says so. Indexing without a Voyage key is refused with a plain sentence,
+  and the apps no longer try (no error on every chapter save).
+- **The run log** (`assistant_runs`): per call — job, route, provider, model, ms, requests, 429 waits,
+  tokens, format, retrieval, outcome, a scrubbed error of at most 300 characters. Never the question,
+  the answer or any writer text. The account reads and adds its own rows; nothing updates or deletes.
+  Assistant settings shows today's requests per model (the daily counter) and the last twelve runs.
+- **Screens.** Phone: `AssistantSettingsScreen` (from the Assistant screen's Model row). Web: the
+  studio's ✦ Assistant tab, MODEL … Settings. The same cards: each job, keys (secure field, emptied
+  after sending, only "Set <date>" shown), usage today. The engine picker is gone from both.
+
+### 65.2 Migration (unrun): `20261213_assistant_keys.sql`
+
+Creates `assistant_keys` (RLS on, no policies, all privileges revoked from anon and authenticated,
+granted to service_role; a check that sealed text and nonce travel together), `assistant_key_status()`
+(security definer, authenticated only), and `assistant_runs` (RLS: read own, add own; no update or
+delete). Re-runnable. Risk: low — two new tables and one function; nothing existing is altered. Until
+it runs, the settings screens say what to paste and saving a key fails with the same sentence.
+
+### 65.3 Embeddings: what a switch would involve (not done; the writer decides)
+
+Nothing is indexed: the only writer of `content_chunks` is this function, which has never been
+deployed (OPTIONS on `/functions/v1/assistant/ask` → 404, probed 2026-12-11). So a switch to a
+voyage-4 model at 1024 dimensions is: change `EMBEDDING_MODEL` in the three copies, send
+`output_dimension: 1024` explicitly, no migration (`vector(1024)` stays), no re-index. It must happen
+before the first indexing — an index mixing two models' vectors would match badly with no error.
+The voyage-4 family's dimensions and free allowance are as understood, not confirmed here; the
+writer is checking Voyage's pricing page.
+
+### 65.4 Proofs
+
+- `supabase/tests/stageA_keys.mjs` — 24/24 (PGlite).
+- `supabase/tests/stageA_provider.ts` — 56/56 (stand-in providers on localhost, every console line
+  captured and searched for the key).
+- `web_assistant.ts` — 31/31 (presets, slots, jobs, hints, embedding model and the data notice agree
+  across server, phone and web; no fixed model list anywhere). Earlier suites unchanged: stage1_guard
+  11/11, stage3_tool 15/15, stage7_authorship 39/39.
+- Studio harness (private): key saved → "Set <date>", field emptied, key in neither the DOM nor the
+  metadata; hint fills Groq + `openai/gpt-oss-120b`; Save and test → report and notes; data notice →
+  confirmed with date; an answer shows "Found by exact words…", "Slowed by free-tier limits…",
+  "Answered by Groq · openai/gpt-oss-120b"; key removed → "Not set"; no console errors.
+- Phone: typecheck clean. Not run on the device.
+
+### 65.5 Not proven, and limits stated plainly
+
+- No real provider has been called. The function is not deployed; Gemini and Groq behaviour (tool
+  calls, schema support, 429 headers, what Groq's tokens-per-minute cap does to scene reading) is
+  unknown until the writer's first test calls. The stand-ins prove the code's handling, not the hosts.
+- The shape retry can change content as well as shape: it is asked not to, and nothing enforces it.
+- The capability report lives in account metadata the writer's own apps can write; it decides how a
+  model is asked, never what it may touch (tools and permissions stay per agent).
+- A model may claim a tool call or JSON on the test's tiny prompt and fail on a long real one; the
+  per-run `format` log is where that shows.
+- Losing or changing `ASSISTANT_KEY_SECRET` makes stored keys unreadable (by design); re-enter them.

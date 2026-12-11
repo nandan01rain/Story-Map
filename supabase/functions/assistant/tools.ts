@@ -24,7 +24,7 @@ const HISTORY = { type: 'boolean', description: 'Also return history -- retired 
 const TOOLS: Record<string, { spec: ToolSpec; run: Run }> = {
   // ---- the library -----------------------------------------------------------------------
   search_library: {
-    spec: { name: 'search_library', description: 'Search everything the writer keeps by MEANING (semantic): chapters, documents, scenes, pages, storyboard notes, characters. Returns the closest passages with their source ids. Use for "where do I talk about X" and for gathering evidence.',
+    spec: { name: 'search_library', description: 'Search everything the writer keeps by MEANING (semantic): chapters, documents, scenes, pages, storyboard notes, characters. Returns the closest passages with their source ids (when the writer has no embedding key it says so and searches by exact words instead). Use for "where do I talk about X" and for gathering evidence.',
       input_schema: obj({ query: s('What to look for, in plain words.'), kinds: { type: 'array', items: { type: 'string', enum: KINDS }, description: 'Optional: only these kinds.' }, include_history: HISTORY }, ['query']) },
     run: lib.searchLibrary,
   },
