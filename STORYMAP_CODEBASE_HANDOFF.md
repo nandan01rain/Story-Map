@@ -6187,7 +6187,7 @@ statement listed under Earlier wording with the date. No console errors. `tsc` c
 **What it is:** one table, `decisions`, holding every decision made in the app, dated, in the
 writer's words, never deleted and never rewritten. The questioner (Stage 6) reads it so it can say
 "you decided this on [date] because [reason]". Migration: `supabase/migrations/20261211_decisions.sql`,
-pasted after `20261210b_rulings.sql`.
+pasted after `20261210b_rulings.sql` (applied 2026-12-11, probed).
 
 **The kinds, and who writes them:**
 - **Written by the database**, via triggers on `rulings`, `retired_terms` and `sweep_dismissals`, so
@@ -6341,7 +6341,7 @@ Asked for by the writer after §61 found both were hard deletes. Removing a char
 of the character wheel, now **sets it aside**: hidden from the list, the wheel and the storyboard's
 colours; kept with everything written in it; in the backup; restorable.
 
-**Database — `20261211b_set_aside_characters.sql` (unrun):** `set_aside_at timestamptz` on
+**Database — `20261211b_set_aside_characters.sql` (applied 2026-12-11, probed):** `set_aside_at timestamptz` on
 `storyboard_cast` and `character_fields`, and each table's single `for all` policy split into read,
 add and change, with **no delete policy** — so a delete from code that has not updated removes
 nothing. A whole project's deletion still cascades (foreign keys are not subject to RLS). Proof:
@@ -6411,7 +6411,7 @@ empty scene template" instead of the model's text.
 **No autocomplete** of ours on any writing surface; the phone keyboard's own predictions are the
 operating system's, not the app's.
 
-**Provenance — `20261212_provenance.sql` (unrun).**
+**Provenance — `20261212_provenance.sql` (applied 2026-12-11, probed).**
 - `assistant_output_hashes`: the Edge Function keeps each reply's **fingerprint** (a 53-bit hash of
   every run of 8 words, `fingerprint.ts`), never the reply.
 - `text_provenance`, one row per chapter or scene: characters **typed**, **pasted** (source
