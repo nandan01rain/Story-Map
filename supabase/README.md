@@ -88,6 +88,10 @@ rest are no longer read. Enter keys in Assistant settings.
 cd E:\StoryMap; npx supabase functions deploy assistant
 ```
 
+Status, checked 2026-12-18 by a read-only probe (handoff §66.2): a function named `assistant` is
+deployed and answers; which version is not visible from outside. Nothing from the impact build (the
+privacy gate, the project-scoped index) is live until it is deployed again with the command above.
+
 Deployed without `--no-verify-jwt`, so Supabase's gateway refuses any request without a valid
 signed-in token before the function runs; the function then checks the token itself and the
 allow-list. Check after deploying: a request with no token gets 401, and a signed-in account

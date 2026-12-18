@@ -6696,3 +6696,109 @@ writer is checking Voyage's pricing page.
   rather than relying on 429 back-off; and before the first run, an estimate of the days needed to read
   the whole book on each free tier configured, from the provider's published limits (marked
   unconfirmed) and the scenes' measured lengths.
+
+---
+
+## 66. IMPACT BUILD R1: FOUNDATIONS (2026-12-18, both apps and the assistant)
+
+The impact build (`STORYMAP_IMPACT_BUILD_PROMPT.md`, stages R0–R9) works on branch `impact-build`,
+merged to `main` locally only after a reviewer's PASS; `main` is never pushed without the writer.
+`BUILD_STATE.md` says where it stands; `audits/R<n>_AUDIT.md` and `reviews/R<n>_REVIEW.md` hold each
+stage's audit and its review. R0 (read-only investigation) is `audits/R0_AUDIT.md`. This section is R1.
+
+### 66.1 What R1 built (one commit per step)
+
+1. **Line endings** (`4b78d00`). The 128 files git showed as modified were line endings only (124 CRLF,
+   4 mixed), not content: `scripts/check-line-endings.mjs` compares each tracked file's raw and normalised
+   hash. `.gitattributes` (`* text=auto eol=lf`; `.bat`/`.cmd` CRLF; images and fonts binary) ends it.
+   No blob changed. Working copies are rewritten to LF on their next checkout; an editor may ask once.
+   `.gitignore` gains `.claude/settings.local.json` and `.claude/scheduled_tasks.lock`.
+2. **Known-answer scaffold** (`1c8a3d7`). `impact-tests/known_answers.json` (no cases: the writer supplies
+   them), `impact-tests/run.mjs` (validates, runs a checker, scores recall and false flags; with no checker
+   yet it uses a stand-in that finds nothing and reports "0 cases"), `impact-tests/selftest.mjs`.
+3. **Backup and the index** (`a89fb86`). The phone's backup (snapshot version 7) now carries
+   `project_settings`, `health_marks`, `text_provenance`, `assistant_output_hashes`, `assistant_proposals`;
+   the restore list lives in `mobile/src/lib/restoreTables.ts` with each table's conflict key and whether a
+   restore may overwrite (decisions, provenance, output hashes and proposals keep what is there).
+   Deliberately not backed up, each with its reason in that file: `content_chunks` (rebuilt from the text),
+   `assistant_keys` (sealed secrets), `assistant_runs` (a numbers-only log), `journal_pages` (account-level).
+   The assistant function's index route read and deleted `content_chunks` by source alone; it is now
+   scoped to the project (`supabase/functions/assistant/chunk-store.ts`).
+4. **The privacy gate** (`c205a7f`), 66.3.
+5. **The synthetic saga** (`5f61fca`), 66.4.
+
+### 66.2 Corrections to earlier sections
+
+Each fact marked **checked** (by the read-only REST probe, `scripts/r0-probe-live.mjs` and
+`scripts/r0-probe-functions.mjs`, on 2026-12-18) or **unchecked**.
+
+- **The assistant function IS deployed** — checked. `OPTIONS /functions/v1/assistant/ask` answers 200 from
+  the function; a POST with no token gets the gateway's 401 `UNAUTHORIZED_NO_AUTH_HEADER`, not 404. So
+  "not deployed" in §15, §51, §63, §64.5 and §65.5, and "still undeployed" in CLAUDE.md, are stale.
+- **Which code is deployed** — unchecked; the anon key cannot see it. It is at least older than R1: none of
+  R1 is deployed, so the live function has no privacy gate and its index route is not project-scoped
+  until the writer runs `npx supabase functions deploy assistant`.
+- **`ASSISTANT_KEY_SECRET` and `ASSISTANT_ALLOWED_USER_IDS` set on the function** — unchecked.
+- **`20261213_assistant_keys.sql` has run** — checked (`assistant_keys` and `assistant_runs` answer 42501,
+  no privilege, rather than PGRST205, missing). CLAUDE.md calls it unrun: stale.
+- **`20260825_spine_support` and `20260921_progressions` have run** — checked (`chapters.story_time`,
+  `scenes.story_time`, `health_marks`, `document_progressions` all answer). CLAUDE.md's START HERE says
+  "confirmed NOT run (2026-10-12)": stale since.
+- **Every migration file through `20261213` is live** — checked by one column or table each (R0 audit 2.3),
+  except `20260824_graph_pairs` (a function body) — unchecked.
+- **Live indexes and row counts** — unchecked (`pg_indexes` and counts are not visible to the anon key).
+
+CLAUDE.md's START HERE is rewritten in R9, per the brief; until then, this list is the correction.
+
+### 66.3 The privacy gate
+
+The writer records, per provider, what they read in its terms: **tier** (free / paid / not sure),
+**training** on what is sent (does not train / may train / not sure) and **retention** in the terms' own
+words, dated. Stored in `user_metadata.assistant_config.provider_terms[<provider>]`; "unconfirmed" until
+then. StoryMap never states a provider's terms.
+
+Manuscript text is refused when terms are not recorded, when training is allowed, or when training is
+not known on a free or not-known tier. Paid with training not known is allowed (the brief's default,
+kept by the R0 review). An override lifts the refusal for one provider only: stored in
+`manuscript_override[<provider>]` as `{at, risk}`, and it counts only if `risk` is exactly
+`overrideRisk(label)` — the sentence that names the risk (kept, trained on, terms not confirmed). The
+writer can withdraw it.
+
+Enforced in the function: `engineFor` (after the data-notice and capability checks — the capability test
+sends none of the writer's text — and before the key is read) for reading and questions; Voyage has the
+same gate (`voyageGate` in `index.ts`): the index route refuses to embed, and the question route falls
+back to exact-word search and says why. **Before R1, Voyage received the writer's text with no notice or
+gate at all.** Synthetic text (the marker `⟦synthetic-saga⟧` first, and a placeholder token) is exempt
+where the route can send nothing else; never on the question route, whose tools can read the whole
+project. The marker guards against accidents, not against the writer.
+
+Three copies, one answer: `supabase/functions/assistant/privacy.ts` (enforced), `mobile/src/lib/privacyGate.ts`,
+`assistant-kit.js`. Both apps' Assistant settings show a terms panel under each job's provider and under
+the Voyage key: what was recorded, whether manuscript text goes, the reason, record, override (a
+confirmation that shows the exact sentence), withdraw.
+
+### 66.4 The synthetic saga
+
+`scripts/make-synthetic-saga.mjs` writes a fake project in placeholder tokens (`Character-017`,
+`Place-004`, …) and a fixed vocabulary, every scene starting with the marker, at the measured sketch size
+(64,973 words), 2x and 10x, or `--words N`. Planted, with the answers in a separate `answers.json`:
+appearances per scene; lessons (who learns what, when) and their later uses; character arcs
+(setup / development / payoff, each beat a verbatim quote); symbol echoes; flashbacks (~3%); and one
+change — `Character-017` gone from a story time onward — with its layer-1 scenes, layer-2 scenes (acting on
+what only it could have told them), affected arc, and decoys that must not be flagged (an arc wholly
+before, a lesson from before, a flashback read after but set before). Same seed, same saga. Output goes to
+`synthetic-out/` (git-ignored). Used by R4, R6, R8, R9.
+
+### 66.5 Proofs
+
+`node scripts/run-all-tests.mjs` (every suite, `deno check`, `tsc`): 452 passed, 0 failed. New:
+`r1_backup_tables.mjs` 31, `r1_privacy_gate.ts` 48, `test-synthetic-saga.mjs` 72, `impact-tests/selftest.mjs`
+19; `stageA_provider.ts` 62 (gains the gate step). Each new suite was shown failing on planted faults.
+The web terms panel was exercised in the studio harness (fake client): record free / not sure → refused;
+override → the exact sentence asked, then sent; withdraw → refused; no console errors.
+
+### 66.6 Not proven
+
+- The phone's terms panel is typechecked, not run on a device.
+- Nothing in R1 is deployed (66.2). The gate protects nothing live until the function is redeployed.
+- The web app (`index.html`) has no table-level backup; only the phone's backup carries the new tables.
