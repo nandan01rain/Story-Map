@@ -30,3 +30,7 @@ canon-import/
 # The database tests' own install (PGlite), not committed.
 supabase/tests/node_modules/
 supabase/tests/package-lock.json
+
+# Claude Code local settings: machine permissions, never committed (R0 review fix 2).
+.claude/settings.local.json
+.claude/scheduled_tasks.lock
