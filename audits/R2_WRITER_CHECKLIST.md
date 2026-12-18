@@ -8,8 +8,10 @@ after an over-the-air update, which I publish only when you say so.
 
 The live assistant is older than the privacy gate. Until this step, do not enter keys or index anything.
 
-1. If you have not already set the function's two settings, follow `supabase/README.md` section 2
-   (`ASSISTANT_KEY_SECRET` and `ASSISTANT_ALLOWED_USER_IDS`). I could not check whether they are set.
+1. Check which of the function's two settings are set — this shows their names only, never their values:
+   `cd E:\StoryMap; npx supabase secrets list`
+   You should see `ASSISTANT_KEY_SECRET` and `ASSISTANT_ALLOWED_USER_IDS`. If either is missing, follow
+   `supabase/README.md` section 2. (I cannot see them from outside.)
 2. Deploy, in PowerShell:
    `cd E:\StoryMap; npx supabase functions deploy assistant`
 3. Tell me it is done. I can then confirm from outside that it answers (that probe reads nothing of yours).
