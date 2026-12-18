@@ -4,17 +4,15 @@ Impact build (STORYMAP_IMPACT_BUILD_PROMPT.md). Updated after every numbered ste
 step's own commit; the commit that updates this file follows it.
 
 - **stage:** R1 — foundations
-- **step:** 2 of 5 done (known-answer scaffold)
+- **step:** 3 of 5 done (backup additions, index project filter)
 - **status:** in progress
 - **branch:** `impact-build` (from `main` at `63d859e`). Pushes so far: `impact-build` only (see R1 audit §1).
-- **last_commit:** `1c8a3d7` R1.2: known-answer scaffold (no cases; stand-in checker) and its self-test
+- **last_commit:** `a89fb86` R1.3: five tables into the phone backup; index chunk lookups scoped to the project
 - **uncommitted_files:** none of mine. Left untracked by the reviewer's answer (R0 review §5.3):
   `STAGE_A_AUDIT.md`, `STORYMAP_ASSISTANT_BUILD_PROMPT.md`, `STORYMAP_IMPACT_BUILD_PROMPT.md`,
   `STORYMAP_NEXT_BUILD_PROMPT.md`.
-- **tests (last run 2026-12-18):** R0 baseline 281/281; check-line-endings 128 eol-only, 0 content; impact-tests/selftest.mjs 19/19; run.mjs "0 cases".
-  only, 0 content (also with `GIT_CONFIG_NOSYSTEM=1`).
-- **next_action:** R1 step 3 — add project_settings, health_marks, text_provenance, assistant_output_hashes, assistant_proposals to the phone backup and restore (and the web export if it carries tables), and add the project filter to handleIndex with a wrong-project test.
-  `impact-tests/run.mjs` (stand-in impact check) and show it reporting "0 cases".
+- **tests (last run 2026-12-18):** `node scripts/run-all-tests.mjs` → TOTAL 331 passed, 0 failed (incl. r1_backup_tables 31/31, impact-tests/selftest 19/19); deno check and tsc exit 0; check-line-endings 128 eol-only, 0 content.
+- **next_action:** R1 step 4 — privacy gate: per-provider tier and training/retention terms as the writer confirmed them ("unconfirmed" until then) in user_metadata.assistant_config; the function refuses manuscript text for a training-allowed/free tier unless that provider's override is on; synthetic generator text exempt; both apps' data notice shows it; Deno test r1_privacy_gate.ts.
 - **decisions_taken:**
   - R0 review: PASS WITH FIXES, no re-review. Fixes 2, 3, 5, 8 belong to R1; fixes 1, 4, 6, 7 are R3 design rules:
     1. branch-aware unique keys must be plain column lists (`NULLS NOT DISTINCT` on Postgres 15+, or `branch_id`
@@ -31,5 +29,6 @@ step's own commit; the commit that updates this file follows it.
   - Branch rule: work on `impact-build`; merge to `main` locally only after a PASS; never push `main` without the
     writer. Every push is listed in the stage's audit.
   - Privacy gate default kept (R0 review §5.2).
-  - Any script whose output an audit quotes is saved under `scripts/` (R0 review fix 8).
+  - Any script whose output an audit quotes is saved under `scripts/` (R0 review fix 8). `scripts/run-all-tests.mjs` runs every suite.
+  - The web app has no table-level backup (only index.html's old in-memory Export); not widened in R1, reported in the R1 audit.
 - **blocked_on:** nothing.
