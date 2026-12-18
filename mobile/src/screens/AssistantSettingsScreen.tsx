@@ -20,7 +20,7 @@ import { FONTS, type ThemeColors, useTheme, withOpacity } from '../theme';
 //     is sent to it until the writer confirms, once per provider.
 //   - The PRIVACY GATE (impact build R1): each provider's tier, training and retention terms as the
 //     writer read and recorded them ("unconfirmed" until then). Manuscript text is refused for terms
-//     not recorded, training allowed, or training unknown on a free or unknown tier, unless the writer
+//     not recorded, training allowed, or training not known (any tier), unless the writer
 //     overrides for that provider in words that name the risk. The function enforces it; this shows it.
 //   - KEYS go to the server once and never come back: the screen shows only whether a slot is set.
 //   - The RUN LOG: today's requests per model, waits on rate limits, answers that missed their

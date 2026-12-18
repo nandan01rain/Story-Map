@@ -4,8 +4,8 @@
 //
 //   * terms not recorded                         -> refused ("unconfirmed")
 //   * the writer recorded that training is allowed -> refused
-//   * training unknown on a free or unknown tier  -> refused
-//   * otherwise                                   -> allowed
+//   * training not known, on any tier            -> refused (stricter default, R1 review; revertible)
+//   * recorded as not training                    -> allowed
 //
 // A refusal is lifted for one provider only by an override the writer gives explicitly, with the
 // risk named in overrideRisk()'s exact words. StoryMap never claims to know any provider's terms: what
@@ -60,9 +60,9 @@ export function overrideRisk(label: string): string {
 export function termsRisk(terms: Terms | undefined | null): string | null {
   if (!terms || !terms.tier || !terms.training) return 'its tier and training terms are not recorded yet (unconfirmed)';
   if (terms.training === 'allowed') return `you recorded that its ${terms.tier === 'unknown' ? '' : `${terms.tier} `}terms allow training on what is sent`;
-  if (terms.training === 'unknown' && terms.tier !== 'paid') {
-    return `you recorded a ${terms.tier === 'free' ? 'free' : 'not-known'} tier and did not find whether it trains on what is sent`;
-  }
+  // Stricter default (R1 review, 2026-12-18; the writer may revert): training not known is refused on every
+  // tier, paid included. Only a recorded "does not train" lets manuscript text go.
+  if (terms.training !== 'not_allowed') return 'you recorded that you did not find whether it trains on what is sent';
   return null;
 }
 

@@ -122,7 +122,7 @@
 
   /* ---------------------------------------------------------------- the privacy gate (impact build R1) */
   // Copy of supabase/functions/assistant/privacy.ts and mobile/src/lib/privacyGate.ts. Terms not recorded,
-  // training allowed, or training unknown on a free or unknown tier: manuscript text refused, unless the
+  // training allowed, or training not known on any tier: manuscript text refused, unless the
   // writer overrides for that provider in overrideRisk()'s exact words. Synthetic generator text is exempt.
   const SYNTHETIC_MARKER = '⟦synthetic-saga⟧';
   const PLACEHOLDER = /\b(?:Character|Place|Faction|Object|Event|Arc|Symbol)-\d{3}\b/;
@@ -139,9 +139,7 @@
   function termsRisk(terms) {
     if (!terms || !terms.tier || !terms.training) return 'its tier and training terms are not recorded yet (unconfirmed)';
     if (terms.training === 'allowed') return `you recorded that its ${terms.tier === 'unknown' ? '' : `${terms.tier} `}terms allow training on what is sent`;
-    if (terms.training === 'unknown' && terms.tier !== 'paid') {
-      return `you recorded a ${terms.tier === 'free' ? 'free' : 'not-known'} tier and did not find whether it trains on what is sent`;
-    }
+    if (terms.training !== 'not_allowed') return 'you recorded that you did not find whether it trains on what is sent';
     return null;
   }
   function manuscriptGate(cfg, provider, label, texts, exemptable = true) {

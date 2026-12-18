@@ -35,8 +35,9 @@ ok(!gate(terms('free', 'unknown'), [REAL]).ok, 'free tier, training not known: r
 ok(!gate(terms('unknown', 'unknown'), [REAL]).ok, 'tier not known, training not known: refused');
 ok(!gate(terms('paid', 'allowed'), [REAL]).ok, 'paid tier whose terms allow training: refused');
 ok(!gate(terms('free', 'allowed'), [REAL]).ok, 'free tier whose terms allow training: refused');
-ok(gate(terms('paid', 'unknown'), [REAL]).ok, 'paid tier, training not known: allowed (the writer\'s chosen default)');
+ok(!gate(terms('paid', 'unknown'), [REAL]).ok, 'paid tier, training not known: refused (the stricter default, R1 review)');
 ok(gate(terms('free', 'not_allowed'), [REAL]).ok, 'free tier recorded as not training: allowed');
+ok(gate(terms('unknown', 'not_allowed'), [REAL]).ok, 'tier not known, recorded as not training: allowed');
 ok(gate(terms('paid', 'not_allowed'), [REAL]).ok, 'paid tier recorded as not training: allowed');
 ok(!gate({ provider_terms: { groq: { tier: 'paid' } } }, [REAL]).ok, 'half-recorded terms count as unrecorded');
 ok(gate(terms('paid', 'not_allowed'), [REAL]).ok && !server.manuscriptGate(terms('paid', 'not_allowed') as server.PrivacyConfig, 'gemini', 'Google Gemini (AI Studio)', [REAL]).ok,
