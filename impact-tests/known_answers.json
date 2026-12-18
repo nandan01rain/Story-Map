@@ -1,0 +1,5 @@
+{
+  "about": "Known-answer cases for the change check (impact build R1 step 2; run by impact-tests/run.mjs). The writer supplies every case; none is invented. Each case: id (unique), change (the writer's own words), applies_from (where in the story the change holds from: 'always', or a chapter/scene/story-time reference), must_flag (list of {ref, why}: places the check must raise, and why), must_not_flag (list of ref: places it must not raise), note (optional). A ref names a place as kind:id, e.g. 'scene:<uuid>', 'chapter:<uuid>', 'arc:<uuid>', 'document:<uuid>'.",
+  "schema_version": 1,
+  "cases": []
+}
