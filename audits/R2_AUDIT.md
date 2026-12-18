@@ -122,3 +122,12 @@ Questions:
 - [x] The test set runs against the stand-in providers (29/29, three stand-ins).
 - [ ] Real capability reports in this audit exactly as returned — **not yet: no keys entered.** Stage marked
       "done except real providers".
+
+### Fixes after review (R2 review: PASS WITH FIXES, re-review yes)
+
+- **Fix 1** — R2_AUDIT_2 will show, per saved model, three raw replies that scored pass (one per question type),
+  unedited, beside the scores. Recorded in `BUILD_STATE.md`; nothing to build now.
+- **Fix 2** — R3's provider-free parts start now, on stand-ins; the R3 audit will say which.
+- **Fix 3** — checklist step 1.1: `npx supabase secrets list` shows which secrets are set, names only (`9d28003`).
+- **Fix 4** — checklist step 1.3 says what the outside probe is (`37d3197`).
+- Answers recorded: the stricter gate default stays; the phone update waits for a test restore of a v7 backup.
