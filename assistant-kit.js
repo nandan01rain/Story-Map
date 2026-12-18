@@ -9,6 +9,8 @@
 //   insertedText                 mobile/src/lib/provenanceRules.ts
 //   PRESETS / HINTS / dataNotice mobile/src/lib/assistantModels.ts and the function's models.ts
 //                                (bring your own model and key, Stage A, handoff §65)
+//   manuscriptGate and friends   supabase/functions/assistant/privacy.ts, mobile/src/lib/privacyGate.ts
+//                                (the privacy gate, impact build R1; tested by r1_privacy_gate.ts)
 // supabase/tests/web_assistant.ts runs this file against the server's and the phone's copies and
 // fails if any answer differs. Change them together.
 (function (root) {
@@ -118,6 +120,42 @@
       `not confirmed any of them, and free tiers often differ from paid ones. Read ${label}'s terms before you confirm.`;
   }
 
+  /* ---------------------------------------------------------------- the privacy gate (impact build R1) */
+  // Copy of supabase/functions/assistant/privacy.ts and mobile/src/lib/privacyGate.ts. Terms not recorded,
+  // training allowed, or training unknown on a free or unknown tier: manuscript text refused, unless the
+  // writer overrides for that provider in overrideRisk()'s exact words. Synthetic generator text is exempt.
+  const SYNTHETIC_MARKER = '⟦synthetic-saga⟧';
+  const PLACEHOLDER = /\b(?:Character|Place|Faction|Object|Event|Arc|Symbol)-\d{3}\b/;
+  function isSyntheticText(text) {
+    return typeof text === 'string' && text.trimStart().startsWith(SYNTHETIC_MARKER) && PLACEHOLDER.test(text);
+  }
+  function overrideRisk(label) {
+    return `${label} may keep my unpublished manuscript and may use it to train its models. StoryMap has not ` +
+      `confirmed ${label}'s terms. I accept that risk for ${label}.`;
+  }
+  function termsRisk(terms) {
+    if (!terms || !terms.tier || !terms.training) return 'its tier and training terms are not recorded yet (unconfirmed)';
+    if (terms.training === 'allowed') return `you recorded that its ${terms.tier === 'unknown' ? '' : `${terms.tier} `}terms allow training on what is sent`;
+    if (terms.training === 'unknown' && terms.tier !== 'paid') {
+      return `you recorded a ${terms.tier === 'free' ? 'free' : 'not-known'} tier and did not find whether it trains on what is sent`;
+    }
+    return null;
+  }
+  function manuscriptGate(cfg, provider, label, texts, exemptable = true) {
+    if (exemptable && texts.length > 0 && texts.every(isSyntheticText)) return { ok: true, basis: 'synthetic' };
+    const risk = termsRisk(cfg && cfg.provider_terms ? cfg.provider_terms[provider] : undefined);
+    if (!risk) return { ok: true, basis: 'terms' };
+    const o = cfg && cfg.manuscript_override ? cfg.manuscript_override[provider] : undefined;
+    if (o && typeof o.at === 'string' && o.at && o.risk === overrideRisk(label)) return { ok: true, basis: 'override' };
+    return {
+      ok: false,
+      reason: risk,
+      error: `Your manuscript is not sent to ${label}: ${risk}. In Assistant settings, record ${label}'s terms ` +
+        `as you read them, or override for ${label} there, which names the risk.`,
+    };
+  }
+
   root.AssistantKit = { POLISH_LIMITS, checkPolish, CARD_LINE, findWords, insertedText,
-    PRESETS, KEY_SLOTS, SLOT_LABEL, JOBS, JOB_LABEL, EMBEDDING_MODEL, EMBEDDING_DIMENSION, HINT_NOTE, HINTS, capabilityKey, dataNotice };
+    PRESETS, KEY_SLOTS, SLOT_LABEL, JOBS, JOB_LABEL, EMBEDDING_MODEL, EMBEDDING_DIMENSION, HINT_NOTE, HINTS, capabilityKey, dataNotice,
+    SYNTHETIC_MARKER, isSyntheticText, overrideRisk, termsRisk, manuscriptGate };
 })(typeof window !== 'undefined' ? window : globalThis);

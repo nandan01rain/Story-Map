@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { type CapabilityReport, type RunRow, recentRuns, testModel } from '../lib/assistant';
 import {
   HINTS, HINT_NOTE, JOBS, JOB_LABEL, KEY_SLOTS, PRESETS, SLOT_LABEL, EMBEDDING_MODEL,
   type Job, type PresetId, capabilityKey, dataNotice,
 } from '../lib/assistantModels';
+import { type Tier, type Training, overrideRisk, termsRisk } from '../lib/privacyGate';
 import { type AssistantConfig, useAssistantStore } from '../store/assistantStore';
 import { FONTS, type ThemeColors, useTheme, withOpacity } from '../theme';
 
@@ -17,6 +18,10 @@ import { FONTS, type ThemeColors, useTheme, withOpacity } from '../theme';
 //     plain report of what the model can do and what degrades.
 //   - The first time a provider would receive the writer's text, its DATA NOTICE is shown; nothing
 //     is sent to it until the writer confirms, once per provider.
+//   - The PRIVACY GATE (impact build R1): each provider's tier, training and retention terms as the
+//     writer read and recorded them ("unconfirmed" until then). Manuscript text is refused for terms
+//     not recorded, training allowed, or training unknown on a free or unknown tier, unless the writer
+//     overrides for that provider in words that name the risk. The function enforces it; this shows it.
 //   - KEYS go to the server once and never come back: the screen shows only whether a slot is set.
 //   - The RUN LOG: today's requests per model, waits on rate limits, answers that missed their
 //     shape. Numbers only.
@@ -66,6 +71,7 @@ export default function AssistantSettingsScreen() {
       {KEY_SLOTS.map((slot) => (
         <KeyRow key={slot} slot={slot} setAt={keys[slot]} setKey={setKey} removeKey={removeKey} styles={styles} />
       ))}
+      <PrivacyTerms provider="voyage" label={SLOT_LABEL.voyage} config={config} saveConfig={saveConfig} styles={styles} />
 
       <Text style={styles.h}>Usage today (approximate)</Text>
       <Text style={styles.small}>
@@ -161,6 +167,98 @@ function JobCard({ job, config, keys, saveConfig, onTested, styles }: {
       {saved.provider && config.providers_confirmed[saved.provider] && (
         <Text style={styles.small}>Data notice for {PRESETS[saved.provider].label} confirmed {config.providers_confirmed[saved.provider]}.</Text>
       )}
+      {saved.provider && (
+        <PrivacyTerms provider={saved.provider} label={PRESETS[saved.provider].label} config={config} saveConfig={saveConfig} styles={styles} />
+      )}
+    </View>
+  );
+}
+
+const TIERS: [Tier, string][] = [['free', 'Free'], ['paid', 'Paid'], ['unknown', 'Not sure']];
+const TRAINING: [Training, string][] = [['not_allowed', 'Does not train'], ['allowed', 'May train'], ['unknown', 'Not sure']];
+const today = () => new Date().toISOString().slice(0, 10);
+
+// The privacy gate, shown (impact build R1). StoryMap never states a provider's terms: the writer reads
+// them on the provider's site and records what they found, dated. Same panel in studio.html.
+function PrivacyTerms({ provider, label, config, saveConfig, styles }: {
+  provider: string; label: string; config: AssistantConfig;
+  saveConfig: (c: AssistantConfig) => Promise<string | null>; styles: Styles;
+}) {
+  const terms = config.provider_terms?.[provider];
+  const override = config.manuscript_override?.[provider];
+  const [tier, setTier] = useState<Tier | undefined>(terms?.tier);
+  const [training, setTraining] = useState<Training | undefined>(terms?.training);
+  const [retention, setRetention] = useState(terms?.retention ?? '');
+  const [error, setError] = useState('');
+  const risk = termsRisk(terms);
+  const overridden = !!override && override.risk === overrideRisk(label);
+
+  async function record() {
+    if (!tier || !training) { setError('Choose a tier and what you found about training.'); return; }
+    const next = { tier, training, retention: retention.trim(), confirmed: today() };
+    setError(await saveConfig({ ...config, provider_terms: { ...config.provider_terms, [provider]: next } }) ?? '');
+  }
+  function askOverride() {
+    Alert.alert(`Override for ${label}?`, overrideRisk(label), [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'I accept this risk', style: 'destructive',
+        onPress: async () => setError(await saveConfig({
+          ...config, manuscript_override: { ...config.manuscript_override, [provider]: { at: new Date().toISOString(), risk: overrideRisk(label) } },
+        }) ?? ''),
+      },
+    ]);
+  }
+  async function withdraw() {
+    setError(await saveConfig({ ...config, manuscript_override: { ...config.manuscript_override, [provider]: undefined } }) ?? '');
+  }
+
+  return (
+    <View style={styles.notice}>
+      <Text style={styles.noticeTitle}>{label}: terms as you recorded them</Text>
+      <Text style={styles.noticeText}>
+        {terms
+          ? `Tier: ${TIERS.find((t) => t[0] === terms.tier)?.[1]} · Training: ${TRAINING.find((t) => t[0] === terms.training)?.[1]} · Retention: ${terms.retention || 'not noted'} · recorded ${terms.confirmed ?? ''}`
+          : 'Tier, training and retention: unconfirmed. Read them on the provider\'s site and record what you find.'}
+      </Text>
+      <Text style={risk && !overridden ? styles.warn : styles.small}>
+        {!risk ? 'Your manuscript may be sent under these terms.'
+          : overridden ? `Your manuscript is sent: you overrode for ${label} on ${override!.at.slice(0, 10)}, accepting that ${risk}.`
+          : `Your manuscript is not sent: ${risk}.`}
+      </Text>
+      <Text style={styles.label}>Tier</Text>
+      <View style={styles.chips}>
+        {TIERS.map(([v, l]) => (
+          <Pressable key={v} onPress={() => setTier(v)} style={[styles.chip, tier === v && styles.chipOn]}>
+            <Text style={[styles.chipText, tier === v && styles.chipTextOn]}>{l}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Text style={styles.label}>Training on what is sent</Text>
+      <View style={styles.chips}>
+        {TRAINING.map(([v, l]) => (
+          <Pressable key={v} onPress={() => setTraining(v)} style={[styles.chip, training === v && styles.chipOn]}>
+            <Text style={[styles.chipText, training === v && styles.chipTextOn]}>{l}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Text style={styles.label}>Retention (as the terms say it)</Text>
+      <TextInput style={styles.input} value={retention} onChangeText={setRetention}
+        placeholder="e.g. kept 30 days for abuse checks" placeholderTextColor={styles.placeholder.color} />
+      <Pressable style={styles.btn} onPress={record}>
+        <Text style={styles.btnText}>Record these terms</Text>
+      </Pressable>
+      {!!risk && !overridden && (
+        <Pressable style={styles.btnGhost} onPress={askOverride}>
+          <Text style={styles.btnGhostText}>Override for {label}…</Text>
+        </Pressable>
+      )}
+      {overridden && (
+        <Pressable style={styles.btnGhost} onPress={withdraw}>
+          <Text style={styles.btnGhostText}>Withdraw the override</Text>
+        </Pressable>
+      )}
+      {!!error && <Text style={styles.error}>{error}</Text>}
     </View>
   );
 }

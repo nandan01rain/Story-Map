@@ -514,6 +514,7 @@ textarea.wr-ta{field-sizing:content;width:100%;border:none;background:none;resiz
 .as-warn{color:var(--gold);font-size:12.5px}
 .as-notice{border:1px solid var(--gold);border-radius:8px;padding:8px 10px}
 .as-notice p{margin:4px 0 8px;font-size:13px}
+.as-terms{margin-top:8px}.as-terms .groups{margin:2px 0 6px}
 .as-key{display:grid;grid-template-columns:minmax(150px,1fr) 110px minmax(160px,2fr) auto auto;gap:6px;align-items:center;border-bottom:1px solid var(--border-dim);padding:6px 0}
 .as-key-n{font-size:13.5px}
 .as-set{color:var(--gold);font-size:12.5px}
@@ -2830,7 +2831,7 @@ const AGENT_BLURB = {
 };
 const VERDICT_LABEL = { problem: 'Problem', false_alarm: 'False alarm', inconclusive: 'Inconclusive' };
 const AS = { agent: 'icarus', messages: [], busy: false, error: '', coverage: null, settings: false, indexing: false, progress: null, chapterId: null, chapterTitle: '',
-  keys: {}, keyErr: '', runs: [], draft: {}, jobBusy: {}, jobErr: {} };
+  keys: {}, keyErr: '', runs: [], draft: {}, jobBusy: {}, jobErr: {}, terms: {}, termsErr: {} };
 const NOT_DEPLOYED = 'The assistant is not set up on the server yet: the Edge Function is not deployed. See supabase/README.md.';
 const asConfig = () => ({ jobs: {}, providers_confirmed: {}, capabilities: {}, ...(acct.assistant_config || {}) });
 
@@ -2890,6 +2891,30 @@ async function saveConfig(next){
   acct = (data && data.user && data.user.user_metadata) || { ...acct, assistant_config: next };
   return null;
 }
+// The privacy gate, shown (impact build R1; the function enforces it). Each provider's tier, training and
+// retention as the writer read and recorded them -- "unconfirmed" until then. StoryMap never states a
+// provider's terms. The phone's PrivacyTerms panel is the same.
+const TIERS = [['free', 'Free'], ['paid', 'Paid'], ['unknown', 'Not sure']];
+const TRAINING = [['not_allowed', 'Does not train'], ['allowed', 'May train'], ['unknown', 'Not sure']];
+function termsHtml(cfg, provider, label){
+  const t = (cfg.provider_terms || {})[provider];
+  const o = (cfg.manuscript_override || {})[provider];
+  const d = AS.terms[provider] || (AS.terms[provider] = { tier: t && t.tier, training: t && t.training, retention: (t && t.retention) || '' });
+  const risk = AK.termsRisk(t);
+  const overridden = !!o && o.risk === AK.overrideRisk(label);
+  const name = (list, v) => (list.find((x) => x[0] === v) || [, ''])[1];
+  const state = !risk ? '<div class="status">Your manuscript may be sent under these terms.</div>'
+    : overridden ? `<div class="status">Your manuscript is sent: you overrode for ${esc(label)} on ${esc(o.at.slice(0, 10))}, accepting that ${esc(risk)}.</div>`
+    : `<div class="as-warn">Your manuscript is not sent: ${esc(risk)}.</div>`;
+  return `<div class="as-notice as-terms" data-tprov="${esc(provider)}" data-tlabel="${esc(label)}"><b>${esc(label)}: terms as you recorded them</b>
+    <p>${t ? `Tier: ${esc(name(TIERS, t.tier))} · Training: ${esc(name(TRAINING, t.training))} · Retention: ${esc(t.retention || 'not noted')} · recorded ${esc(t.confirmed || '')}`
+      : "Tier, training and retention: unconfirmed. Read them on the provider's site and record what you find."}</p>${state}
+    <div class="status">Tier</div><div class="groups">${TIERS.map(([v, l]) => `<button class="chip ${d.tier === v ? 'on' : ''}" data-tier="${v}">${l}</button>`).join('')}</div>
+    <div class="status">Training on what is sent</div><div class="groups">${TRAINING.map(([v, l]) => `<button class="chip ${d.training === v ? 'on' : ''}" data-train="${v}">${l}</button>`).join('')}</div>
+    <label class="status">Retention (as the terms say it)<input class="as-in" data-tret="1" value="${esc(d.retention)}" placeholder="e.g. kept 30 days for abuse checks" autocomplete="off"></label>
+    <div><button class="btn solid" data-trec="1">Record these terms</button>${risk && !overridden ? ` <button class="btn" data-tover="1">Override for ${esc(label)}…</button>` : ''}${overridden ? ' <button class="btn" data-twith="1">Withdraw the override</button>' : ''}</div>
+    ${AS.termsErr[provider] ? `<div class="as-err">${esc(AS.termsErr[provider])}</div>` : ''}</div>`;
+}
 function settingsHtml(){
   const cfg = asConfig();
   const jobCard = (job) => {
@@ -2912,7 +2937,7 @@ function settingsHtml(){
       ${AK.HINTS.map((h, i) => `<a href="#" class="as-hintrow" data-hint="${i}">${esc(h.group)}: ${esc(h.text)}${h.model ? ` (${esc(h.model)})` : ' — copy the name from the console'}</a>`).join('')}
       ${d.provider && !AS.keys[d.provider] ? `<div class="as-warn">No ${esc(AK.PRESETS[d.provider].label)} key is set yet (below).</div>` : ''}
       <div><button class="btn solid" data-test="1" ${AS.jobBusy[job] ? 'disabled' : ''}>${AS.jobBusy[job] ? 'Testing…' : 'Save and test'}</button></div>
-      ${AS.jobErr[job] ? `<div class="as-err">${esc(AS.jobErr[job])}</div>` : ''}${report}${notice}</div>`;
+      ${AS.jobErr[job] ? `<div class="as-err">${esc(AS.jobErr[job])}</div>` : ''}${report}${notice}${sp ? termsHtml(cfg, saved.provider, sp.label) : ''}</div>`;
   };
   const since = new Date(); since.setHours(0, 0, 0, 0);
   const today = AS.runs.filter((r) => r.started_at >= since.toISOString());
@@ -2934,6 +2959,7 @@ function settingsHtml(){
     ${AS.keyErr ? `<div class="as-err">${esc(AS.keyErr)}</div>` : ''}
     ${AK.KEY_SLOTS.map((slot) => `<div class="as-key" data-slot="${slot}"><span class="as-key-n">${esc(AK.SLOT_LABEL[slot])}</span><span class="${AS.keys[slot] ? 'as-set' : 'status'}">${AS.keys[slot] ? `Set ${esc(AS.keys[slot].slice(0, 10))}` : 'Not set'}</span>
       <input type="password" class="as-in" placeholder="${AS.keys[slot] ? 'Replace key' : 'Paste key'}" autocomplete="off" spellcheck="false"><button class="btn" data-key="save">Save</button>${AS.keys[slot] ? '<button class="btn" data-key="clear">Remove</button>' : ''}</div>`).join('')}
+    ${termsHtml(cfg, 'voyage', AK.SLOT_LABEL.voyage)}
     <h4>Usage today (approximate)</h4><p class="status">Counted from midnight on this computer. Providers count on their own clock, often UTC or a rolling window, so this is a guide to your free-tier limits, not their count.</p>${usage}</div>`;
 }
 function wireSettings(box){
@@ -2959,6 +2985,26 @@ function wireSettings(box){
       AS.jobBusy[job] = false; AS.jobErr[job] = err || '';
       await loadKeysAndRuns(); drawAssistant();
     };
+  });
+  box.querySelectorAll('.as-terms').forEach((panel) => {
+    const prov = panel.dataset.tprov, label = panel.dataset.tlabel, d = AS.terms[prov];
+    const save = async (patch) => { AS.termsErr[prov] = await saveConfig({ ...asConfig(), ...patch(asConfig()) }) || ''; drawAssistant(); };
+    panel.querySelectorAll('[data-tier]').forEach((b) => (b.onclick = () => { d.tier = b.dataset.tier; drawAssistant(); }));
+    panel.querySelectorAll('[data-train]').forEach((b) => (b.onclick = () => { d.training = b.dataset.train; drawAssistant(); }));
+    panel.querySelector('[data-tret]').oninput = (e) => { d.retention = e.target.value; };
+    panel.querySelector('[data-trec]').onclick = () => {
+      if (!d.tier || !d.training) { AS.termsErr[prov] = 'Choose a tier and what you found about training.'; return drawAssistant(); }
+      const terms = { tier: d.tier, training: d.training, retention: d.retention.trim(), confirmed: new Date().toISOString().slice(0, 10) };
+      save((c) => ({ provider_terms: { ...(c.provider_terms || {}), [prov]: terms } }));
+    };
+    const over = panel.querySelector('[data-tover]');
+    if (over) over.onclick = () => {
+      const risk = AK.overrideRisk(label);
+      if (!confirm(`Override for ${label}?\n\n${risk}`)) return;
+      save((c) => ({ manuscript_override: { ...(c.manuscript_override || {}), [prov]: { at: new Date().toISOString(), risk } } }));
+    };
+    const withdraw = panel.querySelector('[data-twith]');
+    if (withdraw) withdraw.onclick = () => save((c) => ({ manuscript_override: { ...(c.manuscript_override || {}), [prov]: null } }));
   });
   box.querySelectorAll('.as-key').forEach((row) => {
     const slot = row.dataset.slot, input = row.querySelector('input');

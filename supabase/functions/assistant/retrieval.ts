@@ -35,6 +35,7 @@ export async function retrieve(
   count: number,
   embedQuery: ((text: string) => Promise<number[]>) | null,
   key: string | null = null,
+  offNote = 'Found by exact words: no embedding key is set, so meaning search is off.',
 ): Promise<{ matches: Row[]; retrieval: Retrieval }> {
   let note: string;
   if (embedQuery) {
@@ -46,7 +47,7 @@ export async function retrieve(
       note = `Meaning search failed (${scrub(e instanceof Error ? e.message : String(e), [key], 160)}), so exact words were used.`;
     }
   } else {
-    note = 'Found by exact words: no embedding key is set, so meaning search is off.';
+    note = offNote;
   }
   const hits = await searchWords(supabase, projectId, wordsQuery(question));
   const matches = hits.slice(0, count).map((h) => ({

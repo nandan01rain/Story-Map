@@ -4,6 +4,7 @@ import { type CapabilityReport, type SourceType, clearKey, indexSource, indexSta
 import { type Job, type PresetId, capabilityKey } from '../lib/assistantModels';
 import { extractGraphForChapter } from '../lib/characterGraph';
 import { supabase } from '../lib/supabase';
+import type { Override, Terms } from '../lib/privacyGate';
 
 // The assistant's on/off switch, and the indexing it gates.
 //
@@ -25,6 +26,10 @@ export type AssistantConfig = {
   jobs: Partial<Record<Job, JobConfig>>;
   providers_confirmed: Partial<Record<PresetId, string>>;
   capabilities: Record<string, CapabilityReport>;
+  // The privacy gate (impact build R1): each provider's terms as the writer read and recorded them,
+  // and any explicit override in the named words. Keyed by preset id, or 'voyage'.
+  provider_terms?: Partial<Record<string, Terms>>;
+  manuscript_override?: Partial<Record<string, Override>>;
 };
 const EMPTY_CONFIG: AssistantConfig = { jobs: {}, providers_confirmed: {}, capabilities: {} };
 

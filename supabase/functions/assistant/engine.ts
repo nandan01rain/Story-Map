@@ -4,6 +4,7 @@
 import type { Capability } from './call-model.ts';
 import { getKey, type KeyStore } from './keys.ts';
 import { type Job, type ResolvedModel, resolveJob } from './models.ts';
+import { manuscriptGate, type PrivacyConfig } from './privacy.ts';
 
 export type Engine = { model: ResolvedModel; apiKey: string; capability: Capability };
 
@@ -12,8 +13,13 @@ const cfg = (meta: Meta) => ((meta?.assistant_config ?? {}) as Record<string, Re
 
 export const capabilityKey = (provider: string, model: string) => `${provider}:${model}`;
 
+// `texts` is what this call would send. The privacy gate (impact build R1, privacy.ts) refuses it
+// unless the writer recorded acceptable terms for the provider or overrode for it in the named words;
+// synthetic test text is exempt only when `exemptable` (a call whose tools can read the whole project
+// is not: what it sends is not known in advance).
 export async function engineFor(
   meta: Meta, job: Job, store: KeyStore, secret: string, userId: string,
+  texts: string[] = [], exemptable = true,
 ): Promise<Engine | { error: string }> {
   const m = resolveJob(meta, job);
   if ('error' in m) return m;
@@ -24,6 +30,8 @@ export async function engineFor(
   if (!cap?.ok) {
     return { error: `Test ${m.id} in Assistant settings first: the test finds what it can do and how its answers can be held to shape.` };
   }
+  const gate = manuscriptGate(cfg(meta) as PrivacyConfig, m.provider, m.label, texts, exemptable);
+  if (!gate.ok) return { error: gate.error };
   const apiKey = await getKey(store, secret, userId, m.provider);
   if (!apiKey) return { error: `No ${m.label} key is set. Enter it in Assistant settings.` };
   return {

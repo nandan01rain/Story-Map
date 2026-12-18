@@ -32,11 +32,12 @@ import { AGENTS, type AgentName, CITED_SCHEMA } from './agents.ts';
 import { callModel, type ModelReply, RateLimited } from './call-model.ts';
 import { capabilityKey, engineFor, logRun, type RunRow } from './engine.ts';
 import { adminStore, allowed, getKey, type KeyStore, scrub, setKey } from './keys.ts';
-import { resolveConfig } from './models.ts';
+import { resolveConfig, SLOT_LABEL } from './models.ts';
 import { probeModel } from './probe.ts';
 import { handleExtractGraph } from './extract-graph.ts';
 import { isRetiredDoc, type ToolContext } from './library.ts';
 import { retrieve, voyage } from './retrieval.ts';
+import { manuscriptGate, type PrivacyConfig } from './privacy.ts';
 import { runTool, toolSpecs } from './tools.ts';
 
 // Voyage caps a request by both count and total tokens; batching well under the limit keeps
@@ -143,6 +144,13 @@ async function voyageKey(ctx: Ctx): Promise<string | null> {
   return await getKey(ctx.store, ctx.secret, ctx.userId, 'voyage');
 }
 
+// The privacy gate for embeddings: Voyage receives the same text a model would, so it answers to
+// the same recorded terms or override (impact build R1). Before R1 it had no gate at all.
+function voyageGate(ctx: Ctx, texts: string[], exemptable: boolean) {
+  const config = ((ctx.meta?.assistant_config ?? {}) as PrivacyConfig);
+  return manuscriptGate(config, 'voyage', SLOT_LABEL.voyage, texts, exemptable);
+}
+
 async function handleIndex(req: Request, ctx: Ctx) {
   const { supabase, userId } = ctx;
   const { projectId, sourceType, sourceId, title, content } = await req.json();
@@ -156,6 +164,9 @@ async function handleIndex(req: Request, ctx: Ctx) {
       noEmbeddingKey: true,
     }, 400);
   }
+
+  const gate = voyageGate(ctx, [String(title ?? ''), String(content ?? '')].filter(Boolean), true);
+  if (!gate.ok) return json({ error: gate.error, gated: true }, 400);
 
   const chunks = chunkText(content ?? '');
 
@@ -226,13 +237,19 @@ async function handleAsk(req: Request, ctx: Ctx) {
   if (!projectId || !question) return json({ error: 'projectId and question are required.' }, 400);
 
   // The writer's model for questions and checks; nothing is sent unless it is all in place.
-  const engine = await engineFor(ctx.meta, 'questions', ctx.store, ctx.secret, userId);
+  // Never exempt: the agents' tools can read anything in the project, so what is sent is not known here.
+  const sent = [String(question), String(currentChapter ?? '')].filter(Boolean);
+  const engine = await engineFor(ctx.meta, 'questions', ctx.store, ctx.secret, userId, sent, false);
   if ('error' in engine) return json({ error: engine.error }, 400);
 
   const t0 = Date.now();
-  const vKey = await voyageKey(ctx);
+  const vGate = voyageGate(ctx, sent, false);
+  const vKey = vGate.ok ? await voyageKey(ctx) : null;
   const embedQuery = vKey ? async (text: string) => (await voyage(vKey, [text], 'query'))[0] : null;
-  const { matches, retrieval } = await retrieve(supabase, projectId, question, config.matchCount, embedQuery, vKey);
+  const offNote = vGate.ok
+    ? undefined
+    : `Found by exact words: nothing is sent to ${SLOT_LABEL.voyage}, because ${vGate.reason}.`;
+  const { matches, retrieval } = await retrieve(supabase, projectId, question, config.matchCount, embedQuery, vKey, offNote);
   const passages = matches
     .map(
       (m, i: number) =>
@@ -338,7 +355,11 @@ ${question}`
 // ---------------------------------------------------------------- the knowledge graph
 
 async function handleGraph(req: Request, ctx: Ctx) {
-  const engine = await engineFor(ctx.meta, 'reading', ctx.store, ctx.secret, ctx.userId);
+  // Read a copy of the body for the gate; handleExtractGraph reads the original.
+  let body: Record<string, unknown> = {};
+  try { body = await req.clone().json(); } catch { /* handleExtractGraph reports a bad body */ }
+  const sent = [String(body.title ?? ''), String(body.content ?? '')].filter(Boolean);
+  const engine = await engineFor(ctx.meta, 'reading', ctx.store, ctx.secret, ctx.userId, sent, true);
   if ('error' in engine) return json({ error: engine.error }, 400);
   const t0 = Date.now();
   const tally = { requests: 0, rate_limited: 0, input_tokens: 0, output_tokens: 0, failed: 0 };

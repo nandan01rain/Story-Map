@@ -18,6 +18,7 @@ npx deno@2.9.6 run --allow-read --allow-env --allow-net stage3_tool.ts
 node stageA_keys.mjs
 npx deno@2.9.6 run --allow-net --allow-env --allow-read stageA_provider.ts
 node r1_backup_tables.mjs
+npx deno@2.9.6 run --sloppy-imports --allow-read --allow-env --allow-net r1_privacy_gate.ts
 ```
 
 Or all of them, with both typechecks, from the repo root: `node scripts/run-all-tests.mjs`.
@@ -27,6 +28,12 @@ Or all of them, with both typechecks, from the repo root: `node scripts/run-all-
   rule, run as PostgREST's upsert against the real migrations (twice is once; an older backup never
   lowers a typed/pasted count or reopens a decided proposal; two planted failures); and the index's
   `content_chunks` reads and deletes stay inside the project asked for.
+- `r1_privacy_gate.ts` (impact build R1): manuscript text is refused for a provider whose terms the writer
+  has not recorded, whose terms allow training, or whose training is unknown on a free or unknown tier,
+  unless overridden for that provider in the named words; synthetic generator text is exempt only where
+  the route can send nothing else; the function, phone and web copies agree on 90 cases; engineFor and
+  the ask, index and graph routes gate before anything leaves (Voyage included); both apps show it.
+  Calls no provider.
 
 - `stageA_keys.mjs` (Stage A, handoff §65) runs `20261213_assistant_keys.sql` twice and checks that
   no client role, not even the key's own account, can read, write or delete a sealed key; that

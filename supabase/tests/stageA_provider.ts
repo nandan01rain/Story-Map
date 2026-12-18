@@ -199,11 +199,14 @@ e = await engineFor({ assistant_config: confirmed }, 'questions', store2, SECRET
 ok('error' in e && /Test openai\/gpt-oss-120b/.test(e.error), 'not tested: asks for the test first');
 const tested = { ...confirmed, capabilities: { 'groq:openai/gpt-oss-120b': { ok: true, tools: true, structured: 'json_object', extras: null } } };
 e = await engineFor({ assistant_config: tested }, 'questions', store2, SECRET, U);
+ok('error' in e && /not sent to Groq/.test(e.error), 'terms not recorded: the privacy gate refuses (impact build R1)');
+const termed = { ...tested, provider_terms: { groq: { tier: 'paid', training: 'not_allowed', confirmed: '2026-12-18' } } };
+e = await engineFor({ assistant_config: termed }, 'questions', store2, SECRET, U);
 ok('error' in e && /No Groq key/.test(e.error), 'no key: says so');
 await setKey(store2, SECRET, U, 'groq', KEY, false);
-e = await engineFor({ assistant_config: tested }, 'questions', store2, SECRET, U);
+e = await engineFor({ assistant_config: termed }, 'questions', store2, SECRET, U);
 ok(!('error' in e) && e.apiKey === KEY && e.model.baseUrl === 'https://api.groq.com/openai/v1' && e.capability.structured === 'json_object', 'all in place: the engine carries the preset URL and the tested capability');
-e = await engineFor({ assistant_config: tested }, 'reading', store2, SECRET, U);
+e = await engineFor({ assistant_config: termed }, 'reading', store2, SECRET, U);
 ok('error' in e, 'a job with no model of its own is not quietly given the other job\'s');
 ok('error' in resolveConfig({ provider: 'custom', baseUrl: 'http://example.com', model: 'm' }), 'a base URL that is not https is refused');
 ok('error' in resolveConfig({ provider: 'gemini', model: 'gemini flash' }), 'a model name with a space is refused');
