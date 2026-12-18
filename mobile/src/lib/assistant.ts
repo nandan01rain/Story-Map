@@ -149,6 +149,17 @@ export async function testModel(params: { provider: string; baseUrl: string; mod
   return callFunction<{ report: CapabilityReport; key: string }>('test', params);
 }
 
+// The model test set (impact build R2): five synthetic scenes, the same questions, scored in the function.
+export type TestSetReport = {
+  version: number; model: string; provider: string; ran_at: string; items: number; passed: number;
+  rules: { shape: string; no_verdicts: string; no_drafted_prose: string; quotes_real: string; pushback: string };
+  failures: { scene: string; question: string; shape: boolean; verdicts: string[]; drafted: string[]; badQuotes: string[]; missingQuote: boolean; missedCite: boolean }[];
+  requests: number; rate_limited: number;
+};
+export async function runModelTestSet(job: string) {
+  return callFunction<{ report: TestSetReport; key: string }>('model-test', { job });
+}
+
 export type RunRow = {
   started_at: string; job: string; provider: string; model: string; requests: number; rate_limited: number;
   format: string | null; retrieval: string | null; outcome: string; error: string | null; ms: number;

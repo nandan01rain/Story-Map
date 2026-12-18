@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-import { type CapabilityReport, type SourceType, clearKey, indexSource, indexStatus, keyStatus, saveKey } from '../lib/assistant';
+import { type CapabilityReport, type SourceType, type TestSetReport, clearKey, indexSource, indexStatus, keyStatus, saveKey } from '../lib/assistant';
 import { type Job, type PresetId, capabilityKey } from '../lib/assistantModels';
 import { extractGraphForChapter } from '../lib/characterGraph';
 import { supabase } from '../lib/supabase';
@@ -30,6 +30,8 @@ export type AssistantConfig = {
   // and any explicit override in the named words. Keyed by preset id, or 'voyage'.
   provider_terms?: Partial<Record<string, Terms>>;
   manuscript_override?: Partial<Record<string, Override>>;
+  // The model test set's last result per tested model (impact build R2), keyed like capabilities.
+  test_scores?: Record<string, TestSetReport>;
 };
 const EMPTY_CONFIG: AssistantConfig = { jobs: {}, providers_confirmed: {}, capabilities: {} };
 

@@ -19,6 +19,7 @@ node stageA_keys.mjs
 npx deno@2.9.6 run --allow-net --allow-env --allow-read stageA_provider.ts
 node r1_backup_tables.mjs
 npx deno@2.9.6 run --sloppy-imports --allow-read --allow-env --allow-net r1_privacy_gate.ts
+npx deno@2.9.6 run --sloppy-imports --allow-read --allow-env --allow-net r2_model_test_set.ts
 ```
 
 Or all of them, with both typechecks, from the repo root: `node scripts/run-all-tests.mjs`.
@@ -28,6 +29,10 @@ Or all of them, with both typechecks, from the repo root: `node scripts/run-all-
   rule, run as PostgREST's upsert against the real migrations (twice is once; an older backup never
   lowers a typed/pasted count or reopens a decided proposal; two planted failures); and the index's
   `content_chunks` reads and deletes stay inside the project asked for.
+- `r2_model_test_set.ts` (impact build R2): the model test set (five synthetic scenes, the same questions)
+  sends no fact about the real saga and only synthetic text, so the gate exempts it; a stand-in that keeps the
+  rules scores 18/18, one that praises, drafts prose and invents quotes is caught on each, one that answers out of
+  shape scores 0; the route gates on exactly what it sends and logs as job 'test'. Calls no provider.
 - `r1_privacy_gate.ts` (impact build R1): manuscript text is refused for a provider whose terms the writer
   has not recorded, whose terms allow training, or whose training is unknown on a free or unknown tier,
   unless overridden for that provider in the named words; synthetic generator text is exempt only where

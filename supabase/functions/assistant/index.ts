@@ -39,6 +39,7 @@ import { isRetiredDoc, type ToolContext } from './library.ts';
 import { retrieve, voyage } from './retrieval.ts';
 import { manuscriptGate, type PrivacyConfig } from './privacy.ts';
 import { runTool, toolSpecs } from './tools.ts';
+import { runTestSet, SENT_TEXTS } from './test-set.ts';
 
 // Voyage caps a request by both count and total tokens; batching well under the limit keeps
 // a single oversized chapter from failing the whole index pass.
@@ -100,6 +101,7 @@ Deno.serve(async (req) => {
     if (route === 'index') return await handleIndex(req, ctx);
     if (route === 'ask') return await handleAsk(req, ctx);
     if (route === 'extract-graph') return await handleGraph(req, ctx);
+    if (route === 'model-test') return await handleModelTest(req, ctx);
     return json({ error: `Unknown route: ${route}` }, 404);
   } catch (e) {
     // Never the request body; and the message is scrubbed of anything key-shaped.
@@ -350,6 +352,36 @@ ${question}`
     toolsOff: reply.toolsOff,
     usage: { input_tokens: reply.inputTokens, output_tokens: reply.outputTokens },
   });
+}
+
+// ---------------------------------------------------------------- the model test set (impact build R2)
+
+// The same five synthetic scenes and questions for any saved model, scored in code (test-set.ts). Only
+// synthetic text is sent, so the privacy gate exempts it; the run is logged like any other, job 'test'.
+async function handleModelTest(req: Request, ctx: Ctx) {
+  let body: Record<string, unknown> = {};
+  try { body = await req.json(); } catch { /* no body: the questions job */ }
+  const job = body.job === 'reading' ? 'reading' : 'questions';
+  const engine = await engineFor(ctx.meta, job, ctx.store, ctx.secret, ctx.userId, SENT_TEXTS, true);
+  if ('error' in engine) return json({ error: engine.error }, 400);
+  const t0 = Date.now();
+  const base: RunRow = {
+    job: 'test', route: 'model-test', provider: engine.model.provider, model: engine.model.id,
+    ms: 0, requests: 0, rate_limited: 0, input_tokens: 0, output_tokens: 0, outcome: 'ok',
+  };
+  try {
+    const report = await runTestSet(engine, callModel);
+    await logRun(ctx.supabase, ctx.userId, {
+      ...base, ms: Date.now() - t0, requests: report.requests, rate_limited: report.rate_limited,
+      input_tokens: report.input_tokens, output_tokens: report.output_tokens,
+      format: report.failures.some((f) => !f.shape) ? 'failed' : 'ok',
+    });
+    return json({ key: capabilityKey(engine.model.provider, engine.model.id), report });
+  } catch (e) {
+    const message = scrub(e instanceof Error ? e.message : 'The test set failed.', [engine.apiKey]);
+    await logRun(ctx.supabase, ctx.userId, { ...base, ms: Date.now() - t0, outcome: e instanceof RateLimited ? 'rate_limited' : 'error', error: message });
+    return json({ error: message, slowed: e instanceof RateLimited }, 502);
+  }
 }
 
 // ---------------------------------------------------------------- the knowledge graph

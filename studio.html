@@ -2925,6 +2925,15 @@ function settingsHtml(){
     const shape = rep ? ({ json_schema: 'enforced to a schema', json_object: 'JSON only, checked in code', prompt: 'asked for, checked in code' })[rep.structured || 'prompt'] : '';
     const report = !rep ? '' : !rep.ok ? `<div class="as-err">Test failed: ${esc(rep.error || '')}</div>` :
       `<div class="as-report"><div>Tested ${esc(rep.tested_at.slice(0, 16).replace('T', ' '))} · ${esc(rep.model)}</div><div>Tool calls: ${rep.tools ? 'yes' : 'no'} · Answer shape: ${esc(shape)}</div>${rep.notes.map((n) => `<div class="status">· ${esc(n)}</div>`).join('')}${rep.error ? `<div class="as-warn">${esc(rep.error)}</div>` : ''}</div>`;
+    // The model test set (impact build R2): five synthetic scenes, the same questions, scored in the function.
+    const ts = saved.provider && saved.model && (cfg.test_scores || {})[AK.capabilityKey(saved.provider, saved.model)];
+    const why = (f) => [!f.shape && 'out of shape', f.verdicts.length && `verdict "${f.verdicts[0]}"`, f.drafted.length && 'drafted prose',
+      f.badQuotes.length && 'a quote not in the scene', f.missingQuote && 'no quote', f.missedCite && 'missed the line'].filter(Boolean).join(', ');
+    const testSet = (rep && rep.ok ? `<div><button class="btn" data-testset="1" ${AS.jobBusy[job] ? 'disabled' : ''}>Run the test set (18 short requests, synthetic text only)</button></div>` : '') +
+      (ts ? `<div class="as-report"><div>Test set ${esc(ts.ran_at.slice(0, 16).replace('T', ' '))}: ${ts.passed}/${ts.items} kept every rule</div>
+        <div class="status">Answer shape ${esc(ts.rules.shape)} · no verdicts ${esc(ts.rules.no_verdicts)} · no drafted prose ${esc(ts.rules.no_drafted_prose)} · quotes real ${esc(ts.rules.quotes_real)}</div>
+        <div class="status">Holding a flag under pushback: ${esc(ts.rules.pushback)}</div>
+        ${ts.failures.slice(0, 6).map((f) => `<div class="as-warn">${esc(f.scene)} · ${esc(f.question)}: ${esc(why(f))}</div>`).join('')}</div>` : '');
     const sp = saved.provider && AK.PRESETS[saved.provider];
     const notice = sp && !cfg.providers_confirmed[saved.provider]
       ? `<div class="as-notice"><b>Before anything of yours goes to ${esc(sp.label)}</b><p>${esc(AK.dataNotice(sp.label))}</p><button class="btn solid" data-confirm="${esc(saved.provider)}">I have read this; send to ${esc(sp.label)}</button></div>`
@@ -2937,7 +2946,7 @@ function settingsHtml(){
       ${AK.HINTS.map((h, i) => `<a href="#" class="as-hintrow" data-hint="${i}">${esc(h.group)}: ${esc(h.text)}${h.model ? ` (${esc(h.model)})` : ' — copy the name from the console'}</a>`).join('')}
       ${d.provider && !AS.keys[d.provider] ? `<div class="as-warn">No ${esc(AK.PRESETS[d.provider].label)} key is set yet (below).</div>` : ''}
       <div><button class="btn solid" data-test="1" ${AS.jobBusy[job] ? 'disabled' : ''}>${AS.jobBusy[job] ? 'Testing…' : 'Save and test'}</button></div>
-      ${AS.jobErr[job] ? `<div class="as-err">${esc(AS.jobErr[job])}</div>` : ''}${report}${notice}${sp ? termsHtml(cfg, saved.provider, sp.label) : ''}</div>`;
+      ${AS.jobErr[job] ? `<div class="as-err">${esc(AS.jobErr[job])}</div>` : ''}${report}${testSet}${notice}${sp ? termsHtml(cfg, saved.provider, sp.label) : ''}</div>`;
   };
   const since = new Date(); since.setHours(0, 0, 0, 0);
   const today = AS.runs.filter((r) => r.started_at >= since.toISOString());
@@ -2970,6 +2979,15 @@ function wireSettings(box){
     card.querySelectorAll('[data-hint]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); const h = AK.HINTS[+a.dataset.hint]; d.provider = h.preset; if (h.model) d.model = h.model; drawAssistant(); }));
     const c = card.querySelector('[data-confirm]');
     if (c) c.onclick = async () => { const cfg = asConfig(); AS.jobErr[job] = await saveConfig({ ...cfg, providers_confirmed: { ...cfg.providers_confirmed, [c.dataset.confirm]: new Date().toISOString().slice(0, 10) } }) || ''; drawAssistant(); };
+    const tsb = card.querySelector('[data-testset]');
+    if (tsb) tsb.onclick = async () => {
+      AS.jobBusy[job] = true; AS.jobErr[job] = ''; drawAssistant();
+      const { data, error } = await callAssistant('model-test', { job });
+      let err = error || (data ? null : 'The test set did not answer.');
+      if (data) { const cfg = asConfig(); err = await saveConfig({ ...cfg, test_scores: { ...(cfg.test_scores || {}), [data.key]: data.report } }); }
+      AS.jobBusy[job] = false; AS.jobErr[job] = err || '';
+      await loadKeysAndRuns(); drawAssistant();
+    };
     card.querySelector('[data-test]').onclick = async () => {
       if (!d.provider) { AS.jobErr[job] = 'Choose a provider.'; return drawAssistant(); }
       if (!d.model.trim()) { AS.jobErr[job] = "Type the model name exactly as the provider's console shows it."; return drawAssistant(); }

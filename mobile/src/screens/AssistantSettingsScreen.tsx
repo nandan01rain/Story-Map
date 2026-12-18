@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { type CapabilityReport, type RunRow, recentRuns, testModel } from '../lib/assistant';
+import { type CapabilityReport, type RunRow, type TestSetReport, recentRuns, runModelTestSet, testModel } from '../lib/assistant';
 import {
   HINTS, HINT_NOTE, JOBS, JOB_LABEL, KEY_SLOTS, PRESETS, SLOT_LABEL, EMBEDDING_MODEL,
   type Job, type PresetId, capabilityKey, dataNotice,
@@ -121,6 +121,16 @@ function JobCard({ job, config, keys, saveConfig, onTested, styles }: {
     onTested();
   }
 
+  const score: TestSetReport | undefined = saved.model && saved.provider
+    ? config.test_scores?.[capabilityKey(saved.provider, saved.model)] : undefined;
+  async function runTestSet() {
+    setBusy(true); setError('');
+    const { data, error: tErr } = await runModelTestSet(job);
+    let err = tErr ?? (data ? null : 'The test set did not answer.');
+    if (data) err = await saveConfig({ ...config, test_scores: { ...config.test_scores, [data.key]: data.report } });
+    setBusy(false); setError(err ?? ''); onTested();
+  }
+
   async function confirm(p: PresetId) {
     const err = await saveConfig({ ...config, providers_confirmed: { ...config.providers_confirmed, [p]: new Date().toISOString().slice(0, 10) } });
     setError(err ?? '');
@@ -155,6 +165,12 @@ function JobCard({ job, config, keys, saveConfig, onTested, styles }: {
       {busy && <ActivityIndicator style={{ marginTop: 8 }} />}
       {!!error && <Text style={styles.error}>{error}</Text>}
       {report && <ReportView report={report} styles={styles} />}
+      {report?.ok && (
+        <Pressable style={[styles.btnGhost, busy && styles.btnOff]} disabled={busy} onPress={runTestSet}>
+          <Text style={styles.btnGhostText}>Run the test set (18 short requests, synthetic text only)</Text>
+        </Pressable>
+      )}
+      {score && <TestSetView score={score} styles={styles} />}
       {unconfirmed && saved.provider && (
         <View style={styles.notice}>
           <Text style={styles.noticeTitle}>Before anything of yours goes to {PRESETS[saved.provider].label}</Text>
@@ -259,6 +275,24 @@ function PrivacyTerms({ provider, label, config, saveConfig, styles }: {
         </Pressable>
       )}
       {!!error && <Text style={styles.error}>{error}</Text>}
+    </View>
+  );
+}
+
+// The model test set's last score: before relying on a model, the writer sees how it kept the rules.
+function TestSetView({ score, styles }: { score: TestSetReport; styles: Styles }) {
+  const r = score.rules;
+  return (
+    <View style={styles.report}>
+      <Text style={styles.reportLine}>Test set {score.ran_at.slice(0, 16).replace('T', ' ')}: {score.passed}/{score.items} kept every rule</Text>
+      <Text style={styles.reportNote}>Answer shape {r.shape} · no verdicts {r.no_verdicts} · no drafted prose {r.no_drafted_prose} · quotes real {r.quotes_real}</Text>
+      <Text style={styles.reportNote}>Holding a flag under pushback: {r.pushback}</Text>
+      {score.failures.slice(0, 6).map((f, i) => (
+        <Text key={i} style={styles.warn}>
+          {f.scene} · {f.question}: {[!f.shape && 'out of shape', f.verdicts.length && `verdict "${f.verdicts[0]}"`, f.drafted.length && 'drafted prose',
+            f.badQuotes.length && 'a quote not in the scene', f.missingQuote && 'no quote', f.missedCite && 'missed the line'].filter(Boolean).join(', ')}
+        </Text>
+      ))}
     </View>
   );
 }
