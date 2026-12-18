@@ -27,6 +27,7 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 type Db = SupabaseClient<any, any, any>;
 
 import { type Chunk, chunkText, hashChunk } from './chunk.ts';
+import { dropChunksPast, storedChunks, type StoredChunk } from './chunk-store.ts';
 import { AGENTS, type AgentName, CITED_SCHEMA } from './agents.ts';
 import { callModel, type ModelReply, RateLimited } from './call-model.ts';
 import { capabilityKey, engineFor, logRun, type RunRow } from './engine.ts';
@@ -158,16 +159,16 @@ async function handleIndex(req: Request, ctx: Ctx) {
 
   const chunks = chunkText(content ?? '');
 
-  // Everything currently stored for this source, so we can tell what actually changed.
-  const { data: existing, error: existingError } = await supabase
-    .from('content_chunks')
-    .select('id, chunk_index, content_hash')
-    .eq('source_type', sourceType)
-    .eq('source_id', sourceId);
-  if (existingError) return json({ error: existingError.message }, 500);
+  // Everything currently stored for this source IN THIS PROJECT, so we can tell what changed.
+  let existing: StoredChunk[];
+  try {
+    existing = await storedChunks(supabase, projectId, sourceType, sourceId);
+  } catch (e) {
+    return json({ error: e instanceof Error ? e.message : 'Could not read the index.' }, 500);
+  }
 
   const previous = new Map<number, { id: string; content_hash: string }>();
-  for (const row of existing ?? []) previous.set(row.chunk_index, row);
+  for (const row of existing) previous.set(row.chunk_index, row);
 
   // A chapter edited in its third paragraph should cost one embedding, not forty. This is
   // the difference between indexing being background noise and being a bill.
@@ -177,14 +178,7 @@ async function handleIndex(req: Request, ctx: Ctx) {
 
   // Chunks past the end of the new text -- the source got shorter.
   const staleIndexes = [...previous.keys()].filter((index) => index >= chunks.length);
-  if (staleIndexes.length > 0) {
-    await supabase
-      .from('content_chunks')
-      .delete()
-      .eq('source_type', sourceType)
-      .eq('source_id', sourceId)
-      .in('chunk_index', staleIndexes);
-  }
+  await dropChunksPast(supabase, projectId, sourceType, sourceId, staleIndexes);
 
   if (changed.length === 0) {
     return json({ indexed: 0, total: chunks.length, unchanged: true });

@@ -51,7 +51,7 @@ const DOCS_MIRRORED_KEY = 'backup-docs-mirrored:';
 const PICTURES_MIRRORED_KEY = 'backup-pictures-mirrored:';
 const DEBOUNCE_MS = 20_000;
 /** Bumped when the snapshot's shape changes, so a restore can tell what it is reading. */
-export const SNAPSHOT_VERSION = 6;
+export const SNAPSHOT_VERSION = 7;
 
 export type Snapshot = {
   snapshotVersion: number;
@@ -87,6 +87,20 @@ export type Snapshot = {
   sweepDismissals?: unknown[];
   /** Since version 6 (20261211): the decision record, every entry. */
   decisions?: unknown[];
+  /**
+   * Since version 7 (impact build R1, audits/R0_AUDIT.md 2.6): the project's settings row (act labels,
+   * word targets), the deliberate/deferred health marks, the typed/pasted record per chapter and scene,
+   * the fingerprints of assistant replies (without them a restored project can no longer recognise a
+   * pasted reply), and the assistant's proposals with their decisions. Left out on purpose:
+   * content_chunks (derived; rebuilt by indexing, which costs embedding tokens), assistant_keys (sealed
+   * secrets no client can read), assistant_runs (an account's numbers-only log), journal_pages (the
+   * account's, not the project's).
+   */
+  projectSettings?: unknown[];
+  healthMarks?: unknown[];
+  textProvenance?: unknown[];
+  assistantOutputHashes?: unknown[];
+  assistantProposals?: unknown[];
   graphNodes: unknown[];
   graphEdges: unknown[];
   trash: unknown[];
@@ -280,6 +294,11 @@ export async function collectSnapshot(projectId: string, opts: { pictures?: bool
     graphNodes,
     graphEdges,
     trash,
+    projectSettings,
+    healthMarks,
+    textProvenance,
+    assistantOutputHashes,
+    assistantProposals,
   ] =
     await Promise.all([
       documentsIncremental(projectId, incomplete),
@@ -299,6 +318,11 @@ export async function collectSnapshot(projectId: string, opts: { pictures?: bool
       table('graph_nodes', projectId, incomplete),
       table('graph_edges', projectId, incomplete),
       table('trash', projectId, incomplete),
+      table('project_settings', projectId, incomplete),
+      table('health_marks', projectId, incomplete),
+      table('text_provenance', projectId, incomplete),
+      table('assistant_output_hashes', projectId, incomplete),
+      table('assistant_proposals', projectId, incomplete),
     ]);
 
   let characterImages: CharacterImage[] | undefined;
@@ -343,6 +367,11 @@ export async function collectSnapshot(projectId: string, opts: { pictures?: bool
     retiredTerms,
     sweepDismissals,
     decisions,
+    projectSettings,
+    healthMarks,
+    textProvenance,
+    assistantOutputHashes,
+    assistantProposals,
     graphNodes,
     graphEdges,
     trash,

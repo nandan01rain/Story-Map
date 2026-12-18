@@ -5,6 +5,7 @@ import { Alert } from 'react-native';
 import { uuid } from './outbox';
 import { supabase } from './supabase';
 import { type Snapshot, pictureType, withoutGenerated } from './backup';
+import { TABLES, upsertOptions } from './restoreTables';
 import { useProjectStore } from '../store/projectStore';
 import { CHARACTER_BUCKET } from '../store/storyboardStore';
 
@@ -82,35 +83,8 @@ function retarget(row: Row, projectId: string, userId: string): Row {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Every table a snapshot carries, parents before children (the foreign keys are real). */
-const TABLES: [table: string, key: keyof Snapshot][] = [
-  ['chapters', 'chapters'],
-  // The decision record before the rulings: saving a ruling logs it, and the database keeps an
-  // entry already there (same origin) rather than adding a second, so the restored record -- with
-  // the wording as first made and its real dates -- is the one that stays (20261211_decisions.sql).
-  ['decisions', 'decisions'],
-  // Rulings before documents: a document a ruling retired points at it (documents.retired_by),
-  // and the database refuses the link to a ruling not yet there. A ruling needs only its
-  // chapter (applies_chapter_id); what it replaces is jsonb, remapped like any other id.
-  ['rulings', 'rulings'],
-  ['documents', 'documents'],
-  ['scenes', 'scenes'],
-  ['sticky_notes', 'pages'],
-  ['treatments', 'treatments'],
-  ['treatment_versions', 'treatmentVersions'],
-  ['character_fields', 'characterFields'],
-  ['storyboard_cast', 'storyboardCast'],
-  ['storyboard_events', 'storyboardEvents'],
-  // Threads and events before the links that join them.
-  ['storyboard_threads', 'storyboardThreads'],
-  ['storyboard_links', 'storyboardLinks'],
-  ['graph_nodes', 'graphNodes'],
-  ['graph_edges', 'graphEdges'],
-  ['document_progressions', 'documentProgressions'],
-  ['retired_terms', 'retiredTerms'],
-  ['sweep_dismissals', 'sweepDismissals'],
-  ['trash', 'trash'],
-];
+// The table list, restore order and each table's upsert rule live in restoreTables.ts (no imports),
+// so the test can load them under plain Node (supabase/tests/r1_backup_tables.mjs).
 
 /** A fresh uuid for every row id in the snapshot, and the new project's for the old one's. */
 function freshIds(snapshot: Snapshot, projectId: string): Map<string, string> {
@@ -213,7 +187,7 @@ async function upsert(table: string, rows: Row[], report: RestoreReport): Promis
   let written = 0;
   for (let i = 0; i < rows.length; i += size) {
     let chunk = rows.slice(i, i + size);
-    let { error } = await supabase.from(table).upsert(chunk, { onConflict: 'id', ignoreDuplicates: table === 'decisions' });
+    let { error } = await supabase.from(table).upsert(chunk, upsertOptions(table));
     // A backup from a newer database into an older one: a column the database does not have yet
     // (e.g. set_aside_at before 20261211b) is dropped and the chunk tried again -- but only when no
     // row holds anything in it, so nothing in the backup is lost by doing so.
@@ -221,7 +195,7 @@ async function upsert(table: string, rows: Row[], report: RestoreReport): Promis
       const col = /could not find the '([^']+)' column/i.exec(error.message)?.[1];
       if (!col || chunk.some((r) => r[col] !== null && r[col] !== undefined)) break;
       chunk = chunk.map(({ [col]: _gone, ...rest }) => rest);
-      ({ error } = await supabase.from(table).upsert(chunk, { onConflict: 'id', ignoreDuplicates: table === 'decisions' }));
+      ({ error } = await supabase.from(table).upsert(chunk, upsertOptions(table)));
     }
     if (error) {
       report.skipped.push({ table, reason: error.message });

@@ -17,7 +17,16 @@ npx deno@2.9.6 run --sloppy-imports --allow-read --allow-env --allow-net web_ass
 npx deno@2.9.6 run --allow-read --allow-env --allow-net stage3_tool.ts
 node stageA_keys.mjs
 npx deno@2.9.6 run --allow-net --allow-env --allow-read stageA_provider.ts
+node r1_backup_tables.mjs
 ```
+
+Or all of them, with both typechecks, from the repo root: `node scripts/run-all-tests.mjs`.
+
+- `r1_backup_tables.mjs` (impact build R1): every table a migration creates is backed up or listed as
+  deliberately not, with a reason; backup.ts reads every table restore writes; each new table's restore
+  rule, run as PostgREST's upsert against the real migrations (twice is once; an older backup never
+  lowers a typed/pasted count or reopens a decided proposal; two planted failures); and the index's
+  `content_chunks` reads and deletes stay inside the project asked for.
 
 - `stageA_keys.mjs` (Stage A, handoff §65) runs `20261213_assistant_keys.sql` twice and checks that
   no client role, not even the key's own account, can read, write or delete a sealed key; that
