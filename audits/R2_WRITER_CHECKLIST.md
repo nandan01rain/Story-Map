@@ -14,7 +14,9 @@ The live assistant is older than the privacy gate. Until this step, do not enter
    `supabase/README.md` section 2. (I cannot see them from outside.)
 2. Deploy, in PowerShell:
    `cd E:\StoryMap; npx supabase functions deploy assistant`
-3. Tell me it is done. I can then confirm from outside that it answers (that probe reads nothing of yours).
+3. Tell me it is done. I can then confirm from outside that it answers: one OPTIONS request, and one POST with
+   no sign-in that the server's gateway refuses — the same probe as in R0. It reads nothing of yours and cannot
+   tell me which version is deployed.
 
 ## 2. Keys (get each from the provider's own site; paste it only into Assistant settings)
 
