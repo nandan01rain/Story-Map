@@ -1,27 +1,35 @@
 # BUILD_STATE
 
-Impact build (STORYMAP_IMPACT_BUILD_PROMPT.md). Updated after every numbered step.
+Impact build (STORYMAP_IMPACT_BUILD_PROMPT.md). Updated after every numbered step. `last_commit` names the
+step's own commit; the commit that updates this file follows it.
 
-- **stage:** R0 — orientation audit
-- **step:** 9 of 9 (audit written)
-- **status:** awaiting review
-- **branch:** `impact-build` (from `main` at `63d859e`)
-- **last_commit:** `963f489` R0: orientation audit (read only)
-- **uncommitted_files:** none of mine. Untracked and left alone because the writer/reviewer placed them:
+- **stage:** R1 — foundations
+- **step:** 1 of 5 done (line endings, ignore entries, review-loop files)
+- **status:** in progress
+- **branch:** `impact-build` (from `main` at `63d859e`). Pushes so far: `impact-build` only (see R1 audit §1).
+- **last_commit:** `4b78d00` R1.1: line endings fixed by .gitattributes; local settings ignored; review loop files
+- **uncommitted_files:** none of mine. Left untracked by the reviewer's answer (R0 review §5.3):
   `STAGE_A_AUDIT.md`, `STORYMAP_ASSISTANT_BUILD_PROMPT.md`, `STORYMAP_IMPACT_BUILD_PROMPT.md`,
-  `STORYMAP_NEXT_BUILD_PROMPT.md`, `reviews/`, `scripts/wait-for-review.mjs` (R0 audit §8 Q3).
-- **tests (last run 2026-12-18, baseline, nothing new):** stage1_retired_versions 17/17, stage2_rulings 30/30,
-  stage3_decisions 29/29, set_aside_characters 10/10, stage7_provenance 13/13, stageA_keys 24/24, stage1_guard 11/11,
-  stage3_tool 15/15, stage7_authorship 39/39, web_assistant 32/32, stageA_provider 61/61 (281 total);
-  `deno check index.ts` exit 0; mobile `tsc --noEmit` exit 0.
-- **next_action:** run `node scripts/wait-for-review.mjs R0 9` (up to ten times); when `reviews/R0_REVIEW.md`
-  exists, read its first two lines and follow brief §3 step 4; on PASS start R1 step 1 (`.gitattributes` as its own
-  commit, per R0 audit §2.2).
+  `STORYMAP_NEXT_BUILD_PROMPT.md`.
+- **tests (last run 2026-12-18):** R0 baseline 281/281; `node scripts/check-line-endings.mjs` → 128 line-ending
+  only, 0 content (also with `GIT_CONFIG_NOSYSTEM=1`).
+- **next_action:** R1 step 2 — create `impact-tests/known_answers.json` (schema only, no cases) and
+  `impact-tests/run.mjs` (stand-in impact check) and show it reporting "0 cases".
 - **decisions_taken:**
-  - Branch rule default taken: work on `impact-build`, merge to `main` only after a stage's PASS.
-  - `impact-build` and this file were created in R0 (R1 step 1 items done early) so the audit could be committed.
-  - Privacy gate default (refuse manuscript text on training-allowed tiers, override once per provider) will be taken
-    in R1 unless the writer says otherwise.
-  - Proposed (awaiting review): R1 step 3 ships code only (backup additions + project filter in `handleIndex`); all new
-    indexes go into R3's one migration (R0 audit §5 items 4–6).
-- **blocked_on:** review of R0 (`reviews/R0_REVIEW.md`).
+  - R0 review: PASS WITH FIXES, no re-review. Fixes 2, 3, 5, 8 belong to R1; fixes 1, 4, 6, 7 are R3 design rules:
+    1. branch-aware unique keys must be plain column lists (`NULLS NOT DISTINCT` on Postgres 15+, or `branch_id`
+       not null with a fixed main value), proven by a test: same row upserted on main twice → 1 row, on main and a
+       branch → 2 rows;
+    4. R3's migration needs a pre-check that existing rows fit the new keys, a PGlite run with all existing checks,
+       and a tested reverse script;
+    6. R3 reads the newest live version of each sketch and lists every other live version as "not read" in the
+       coverage report;
+    7. facts get an idempotency key; a changed passage supersedes its old facts; `manual_override` and confirmed
+       rows are never superseded automatically.
+  - Proposals 1–9 of the R0 audit accepted (R0 review §4). Unmatched character names stay candidates and never
+    create a character on their own. `handleIndex`'s project filter gets a test that a wrong project id returns nothing.
+  - Branch rule: work on `impact-build`; merge to `main` locally only after a PASS; never push `main` without the
+    writer. Every push is listed in the stage's audit.
+  - Privacy gate default kept (R0 review §5.2).
+  - Any script whose output an audit quotes is saved under `scripts/` (R0 review fix 8).
+- **blocked_on:** nothing.
