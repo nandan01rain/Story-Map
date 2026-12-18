@@ -6758,8 +6758,12 @@ words, dated. Stored in `user_metadata.assistant_config.provider_terms[<provider
 then. StoryMap never states a provider's terms.
 
 Manuscript text is refused when terms are not recorded, when training is allowed, or when training is
-not known on a free or not-known tier. Paid with training not known is allowed (the brief's default,
-kept by the R0 review). An override lifts the refusal for one provider only: stored in
+not known — on any tier. Only a recorded "does not train" lets it go. (Until the R1 review, paid with
+training not known was allowed; the review asked for the stricter rule until the writer decides, and
+reverting is one line in each copy.) The reading route gates everything its prompt carries — passage,
+title, viewpoint name and the project's character roster with aliases — inside the extraction, after
+the roster is read; names that are only placeholder tokens keep the synthetic exemption, any other
+name defeats it (R1 review fix 1). An override lifts the refusal for one provider only: stored in
 `manuscript_override[<provider>]` as `{at, risk}`, and it counts only if `risk` is exactly
 `overrideRisk(label)` — the sentence that names the risk (kept, trained on, terms not confirmed). The
 writer can withdraw it.
@@ -6801,4 +6805,8 @@ override → the exact sentence asked, then sent; withdraw → refused; no conso
 
 - The phone's terms panel is typechecked, not run on a device.
 - Nothing in R1 is deployed (66.2). The gate protects nothing live until the function is redeployed.
+- **After that deploy, meaning search and indexing stay off until Voyage's terms are recorded** (or overridden)
+  in Assistant settings: the gate refuses unrecorded terms, so the index route answers "not sent" and
+  questions fall back to exact words, saying why. Intended, not a breakage. The same holds for each model
+  provider: reading and questions refuse manuscript text until its terms are recorded.
 - The web app (`index.html`) has no table-level backup; only the phone's backup carries the new tables.

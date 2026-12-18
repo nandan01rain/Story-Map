@@ -172,3 +172,27 @@ All run from `E:\StoryMap`. Nothing below touches the live project.
 - **Fix 8** — scripts quoted by an audit saved under `scripts/` (`scripts/r0-*.mjs`, `016f6ef`); every R1 proof is a
   committed script.
 - Fixes 1, 4, 6, 7 are R3 design rules, recorded in `BUILD_STATE.md` and carried to R3.
+
+### Fixes after review (R1 review: PASS WITH FIXES, no re-review)
+
+- **Fix 1 — the reading route gates everything its prompt carries** (`6d29d8b`). The extraction prompt carries the
+  passage, title, viewpoint name and the project's character roster with aliases; the gate saw only title and passage.
+  It now runs inside `handleExtractGraph`, after the roster is read and before anything is written or sent, as a
+  required argument. Names that are only placeholder tokens (`isPlaceholderName`, added to all three copies) keep the
+  synthetic exemption; any other name defeats it, and the recorded terms decide. Test first: 7 new checks in
+  `r1_privacy_gate.ts` (a stand-in database with a non-placeholder roster, a stand-in `fetch` recording what leaves)
+  failed on the unfixed handler — "synthetic passage, a real-looking roster, nothing recorded: … status 200, 1
+  request(s)" — and pass after. Other routes: the question route was already never exempt; the index route embeds
+  only `content` and gates title and content; the test route sends none of the writer's text. The synthetic saga's
+  titles now carry the marker and a token, so they still pass. `r1_privacy_gate` 59/59, `test-synthetic-saga` 75/75.
+- **Stricter default** (`d43e3e1`), per the review's section 4 until you decide: training not known is refused on every
+  tier, paid included; only a recorded "does not train" lets manuscript text go. One line in each copy to revert.
+  `r1_privacy_gate` 60/60.
+- **Fix 2 — what happens after deploy.** Once the function is redeployed, meaning search and indexing stay off until
+  you record Voyage's terms (or override) in Assistant settings, and reading and questions refuse manuscript text
+  until each model provider's terms are recorded. That is the gate working, not a breakage. Also in handoff §66.6.
+- **Fix 3 — the privacy settings live in `user_metadata`**, which the signed-in account can write: fine for one writer,
+  not for a multi-user release. Recorded in handoff §66.6 and in `BUILD_STATE.md` for R9: before any multi-user
+  release, terms and overrides move to a server-only table the client cannot write.
+- **Fix 4 —** `BUILD_STATE.md` records the verdict.
+- All suites after the fixes: 467 passed, 0 failed; `deno check` and `tsc` clean.
