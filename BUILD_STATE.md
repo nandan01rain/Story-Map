@@ -4,16 +4,16 @@ Impact build (STORYMAP_IMPACT_BUILD_PROMPT.md). Updated after every numbered ste
 step's own commit; the commit that updates this file follows it.
 
 - **stage:** R1 — foundations
-- **step:** 1 of 5 done (line endings, ignore entries, review-loop files)
+- **step:** 2 of 5 done (known-answer scaffold)
 - **status:** in progress
 - **branch:** `impact-build` (from `main` at `63d859e`). Pushes so far: `impact-build` only (see R1 audit §1).
-- **last_commit:** `4b78d00` R1.1: line endings fixed by .gitattributes; local settings ignored; review loop files
+- **last_commit:** `1c8a3d7` R1.2: known-answer scaffold (no cases; stand-in checker) and its self-test
 - **uncommitted_files:** none of mine. Left untracked by the reviewer's answer (R0 review §5.3):
   `STAGE_A_AUDIT.md`, `STORYMAP_ASSISTANT_BUILD_PROMPT.md`, `STORYMAP_IMPACT_BUILD_PROMPT.md`,
   `STORYMAP_NEXT_BUILD_PROMPT.md`.
-- **tests (last run 2026-12-18):** R0 baseline 281/281; `node scripts/check-line-endings.mjs` → 128 line-ending
+- **tests (last run 2026-12-18):** R0 baseline 281/281; check-line-endings 128 eol-only, 0 content; impact-tests/selftest.mjs 19/19; run.mjs "0 cases".
   only, 0 content (also with `GIT_CONFIG_NOSYSTEM=1`).
-- **next_action:** R1 step 2 — create `impact-tests/known_answers.json` (schema only, no cases) and
+- **next_action:** R1 step 3 — add project_settings, health_marks, text_provenance, assistant_output_hashes, assistant_proposals to the phone backup and restore (and the web export if it carries tables), and add the project filter to handleIndex with a wrong-project test.
   `impact-tests/run.mjs` (stand-in impact check) and show it reporting "0 cases".
 - **decisions_taken:**
   - R0 review: PASS WITH FIXES, no re-review. Fixes 2, 3, 5, 8 belong to R1; fixes 1, 4, 6, 7 are R3 design rules:
