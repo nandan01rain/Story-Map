@@ -4,15 +4,15 @@ Impact build (STORYMAP_IMPACT_BUILD_PROMPT.md). Updated after every numbered ste
 step's own commit; the commit that updates this file follows it.
 
 - **stage:** R1 — foundations
-- **step:** 4 of 5 done (privacy gate)
-- **status:** in progress
+- **step:** 5 of 5 done; audit written (`audits/R1_AUDIT.md`)
+- **status:** awaiting review of R1
 - **branch:** `impact-build` (from `main` at `63d859e`). Pushes so far: `impact-build` only (see R1 audit §1).
-- **last_commit:** `c205a7f` R1.4: privacy gate -- recorded terms decide whether manuscript text leaves
+- **last_commit:** `016f6ef` R1 wrap: handoff §66; R0's measurement scripts saved under scripts/ (the audit's commit follows)
 - **uncommitted_files:** none of mine. Left untracked by the reviewer's answer (R0 review §5.3):
   `STAGE_A_AUDIT.md`, `STORYMAP_ASSISTANT_BUILD_PROMPT.md`, `STORYMAP_IMPACT_BUILD_PROMPT.md`,
   `STORYMAP_NEXT_BUILD_PROMPT.md`.
-- **tests (last run 2026-12-18):** `node scripts/run-all-tests.mjs` → TOTAL 380 passed, 0 failed (incl. r1_privacy_gate 48/48, stageA_provider 62/62, r1_backup_tables 31/31); deno check and tsc exit 0. Web panel exercised in the studio harness (fake client); phone panel typechecked only.
-- **next_action:** R1 step 5 — `scripts/make-synthetic-saga.mjs` (placeholder tokens only, every text starts with the synthetic marker, planted setups/payoffs and one planted change with known affected scenes, sizes 1x/2x/10x of the 64,973-word sketch set, answers in a separate file) and `scripts/test-synthetic-saga.mjs`. Then the R1 audit and handoff §66.
+- **tests (last run 2026-12-18):** `node scripts/run-all-tests.mjs` → TOTAL 452 passed, 0 failed (incl. test-synthetic-saga 72/72, r1_privacy_gate 48/48); deno check and tsc exit 0.
+- **next_action:** wait for `reviews/R1_REVIEW.md` (`node scripts/wait-for-review.mjs R1 9`, up to ten times); then follow its verdict. On PASS: merge `impact-build` into `main` locally (not pushed) and start R2.
 - **decisions_taken:**
   - R0 review: PASS WITH FIXES, no re-review. Fixes 2, 3, 5, 8 belong to R1; fixes 1, 4, 6, 7 are R3 design rules:
     1. branch-aware unique keys must be plain column lists (`NULLS NOT DISTINCT` on Postgres 15+, or `branch_id`
