@@ -3,16 +3,16 @@
 Impact build (STORYMAP_IMPACT_BUILD_PROMPT.md). Updated after every numbered step. `last_commit` names the
 step's own commit; the commit that updates this file follows it.
 
-- **stage:** R1 — foundations (reviewed: PASS WITH FIXES, no re-review; fixes done)
-- **step:** R1 review fixes 1–4 done (`6d29d8b`, `d43e3e1`, `32c3661`, `be29b5b`, and this file)
-- **status:** R1 closed; next, merge to local `main` and start R2
-- **branch:** `impact-build` (from `main` at `63d859e`). Pushes so far: `impact-build` only (see R1 audit §1).
-- **last_commit:** `be29b5b` R1 review fix 3 (this state commit is fix 4)
+- **stage:** R2 — keys, test calls and the model test set (done except real providers)
+- **step:** steps 1–2 done; step 3 waits on the writer's keys; audit written (`audits/R2_AUDIT.md`)
+- **status:** awaiting review of R2
+- **branch:** `impact-build`. Local `main` fast-forwarded to `6b825bb` (R1 with fixes) on 2026-12-18; `origin/main` still `63d859e`, never pushed.
+- **last_commit:** `e26e4ec` R2: audit (the correction commit follows)
 - **uncommitted_files:** none of mine (`reviews/R1_REVIEW.md` is committed with this file). Left untracked by the reviewer's answer (R0 review §5.3):
   `STAGE_A_AUDIT.md`, `STORYMAP_ASSISTANT_BUILD_PROMPT.md`, `STORYMAP_IMPACT_BUILD_PROMPT.md`,
   `STORYMAP_NEXT_BUILD_PROMPT.md`.
-- **tests (last run 2026-12-18):** `node scripts/run-all-tests.mjs` → TOTAL 467 passed, 0 failed (incl. r1_privacy_gate 60/60, test-synthetic-saga 75/75); deno check and tsc exit 0.
-- **next_action:** fast-forward local `main` to `impact-build` (not pushed; list it in the R2 audit), then R2 step 1: `audits/R2_WRITER_CHECKLIST.md`.
+- **tests (last run 2026-12-18):** `node scripts/run-all-tests.mjs` → TOTAL 496 passed, 0 failed (incl. r2_model_test_set 29/29, r1_privacy_gate 60/60); deno check and tsc exit 0.
+- **next_action:** wait for `reviews/R2_REVIEW.md` (`node scripts/wait-for-review.mjs R2 9`, up to ten times). When the writer reports keys are in: read the capability reports, test-set scores and run log, and add them to the R2 audit exactly as returned.
 - **decisions_taken:**
   - **R1 review: PASS WITH FIXES, no re-review.** Fix 1 (reading route gates its roster) first, then the stricter gate
     default (only a recorded "does not train" passes, on every tier; the writer may revert), then fixes 2–4 (notes).
@@ -37,4 +37,4 @@ step's own commit; the commit that updates this file follows it.
   - For R9 (R1 review fix 3): before any multi-user release, privacy terms and overrides move from `user_metadata` to a
     server-only table the client cannot write. Record it in R9's audit and handoff.
   - The web app has no table-level backup (only index.html's old in-memory Export); not widened in R1, reported in the R1 audit.
-- **blocked_on:** nothing.
+- **blocked_on:** review of R2; R2 step 3 on the writer's keys.

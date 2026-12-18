@@ -22,9 +22,9 @@ R1 review fixes (listed in R1's audit too) and the merge:
 |---|---|---|
 | `6d29d8b` | R1 fix 1: the reading route gates its roster, title and viewpoint name | +131 −5 |
 | `d43e3e1` | stricter gate default (only "does not train" passes) | +15 −16 |
-| `32c3661` | R1 fix 2: what deploy turns off until terms are recorded | docs |
-| `be29b5b` | R1 fix 3: privacy settings move server-side before multi-user (for R9) | docs |
-| `6b825bb` | R1 fix 4: state records the verdict; R1 review committed | state |
+| `32c3661` | R1 fix 2: what deploy turns off until terms are recorded | +34 −2 |
+| `be29b5b` | R1 fix 3: privacy settings move server-side before multi-user (for R9) | +5 −0 |
+| `6b825bb` | R1 fix 4: state records the verdict; R1 review committed | +82 −7 |
 | — | **local `main` fast-forwarded to `6b825bb`** (`git fetch . impact-build:main`, 21:39); not pushed | — |
 
 R2:
@@ -32,14 +32,14 @@ R2:
 | Commit | What | Lines |
 |---|---|---|
 | `d6e9fc2` | R2.2: `test-set.ts`, `test-set-data.ts` (generated), `scripts/build-model-test-set.mjs`, `icarusSystem(canon, work)` in `agents.ts`, route `model-test` in `index.ts`, `r2_model_test_set.ts`; phone `assistant.ts` / `assistantStore.ts` / `AssistantSettingsScreen.tsx`; `studio.html` | +441 −5 |
-| `2bc5d70` | R2.1: `audits/R2_WRITER_CHECKLIST.md`; `scripts/r2-test-set-size.ts`; `reviews/R1_FIXES_CHECK.md` committed | +~90 |
-| `9eb912a` | handoff §67 | +40 |
+| `2bc5d70` | R2.1: `audits/R2_WRITER_CHECKLIST.md`; `scripts/r2-test-set-size.ts`; `reviews/R1_FIXES_CHECK.md` committed | +75 −0 |
+| `9eb912a` | handoff §67 | +34 −0 |
 | (next) | this audit and the state | — |
 
 Step order: the test set (step 2) was committed before the checklist (step 1) because the checklist points at it.
 
 **Pushes**, all to `origin/impact-build`: `6d29d8b` 21:34, `d43e3e1` 21:37, `6b825bb` 21:38 (carrying `32c3661`,
-`be29b5b`), `d6e9fc2` 21:46, `2bc5d70` 21:47, then `9eb912a` and this audit's commit. `main` not pushed:
+`be29b5b`), `d6e9fc2` 21:46, `2bc5d70` 21:47, `e26e4ec` (this audit, with placeholder line counts) and its correction. `main` not pushed:
 `origin/main` is `63d859e`; local `main` is `6b825bb`.
 
 ## 2. Proof
