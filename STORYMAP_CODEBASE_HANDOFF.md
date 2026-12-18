@@ -6810,3 +6810,6 @@ override → the exact sentence asked, then sent; withdraw → refused; no conso
   questions fall back to exact words, saying why. Intended, not a breakage. The same holds for each model
   provider: reading and questions refuse manuscript text until its terms are recorded.
 - The web app (`index.html`) has no table-level backup; only the phone's backup carries the new tables.
+- **The privacy settings live in `user_metadata`**, which any client signed in as the writer can write (R1 review
+  fix 3). Fine for one writer. **Before any multi-user release, terms and overrides move to a server-only table
+  the client cannot write.** Carried to R9.
