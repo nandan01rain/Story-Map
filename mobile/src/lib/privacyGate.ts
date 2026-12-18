@@ -32,6 +32,14 @@ export function isSyntheticText(text: unknown): boolean {
   return typeof text === 'string' && text.trimStart().startsWith(SYNTHETIC_MARKER) && PLACEHOLDER.test(text);
 }
 
+/**
+ * True for a name that is only a placeholder token (`Character-017`). A roster, alias or viewpoint name
+ * that is anything else is the writer's, so a request carrying it is not synthetic (R1 review fix 1).
+ */
+export function isPlaceholderName(name: unknown): boolean {
+  return typeof name === 'string' && /^(?:Character|Place|Faction|Object|Event|Arc|Symbol)-\d{3}$/.test(name.trim());
+}
+
 /** The words the writer accepts when overriding for one provider. Stored verbatim with the date. */
 export function overrideRisk(label: string): string {
   return `${label} may keep my unpublished manuscript and may use it to train its models. StoryMap has not ` +

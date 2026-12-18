@@ -46,6 +46,9 @@ function rng(seed) {
   };
 }
 const tok = (kind, n) => `${kind}-${String(n).padStart(3, '0')}`;
+// Titles carry the marker and a token too, so a title sent with a passage still reads as synthetic to the
+// privacy gate (R1 review fix 1). The Event number cycles 001-999.
+const titled = (text, n) => `${SYNTHETIC_MARKER} ${text} · ${tok('Event', ((n - 1) % 999) + 1)}`;
 
 // ---------------------------------------------------------------- the vocabulary
 // Plain, generic sentences. {C} character, {D} a second character, {P} place, {F} faction, {O} object.
@@ -100,11 +103,11 @@ export function makeSaga({ words = CURRENT_WORDS, seed = 'synthetic-saga-1', boo
   let s = 0, time = 0;
   chapterSizes.forEach((n, ci) => {
     const book = Math.floor(ci / perBook) + 1;
-    const chapter = { id: uuid(), book, order: ci - (book - 1) * perBook + 1, title: `B${book} · Chapter ${String(ci + 1).padStart(3, '0')}` };
+    const chapter = { id: uuid(), book, order: ci - (book - 1) * perBook + 1, title: titled(`B${book} · Chapter ${String(ci + 1).padStart(3, '0')}`, ci + 1) };
     chapters.push(chapter);
     for (let k = 0; k < n; k++, s++) {
       time += int(1, 3);
-      scenes.push({ id: uuid(), chapter_id: chapter.id, book, position: s + 1, title: `B${book} · Scene ${String(s + 1).padStart(4, '0')}`, story_time: time, sentences: [], target: lengths[s], flashback: false });
+      scenes.push({ id: uuid(), chapter_id: chapter.id, book, position: s + 1, title: titled(`B${book} · Scene ${String(s + 1).padStart(4, '0')}`, s + 1), story_time: time, sentences: [], target: lengths[s], flashback: false });
     }
   });
 

@@ -368,11 +368,12 @@ async function handleGraph(req: Request, ctx: Ctx) {
     ms: 0, requests: 0, rate_limited: 0, input_tokens: 0, output_tokens: 0, outcome: 'ok',
   };
   try {
+    const config = ((ctx.meta?.assistant_config ?? {}) as PrivacyConfig);
     const res = await handleExtractGraph(req, ctx.supabase, ctx.userId, json, engine, (r) => {
       tally.requests += r.requests; tally.rate_limited += r.rateLimited;
       tally.input_tokens += r.inputTokens; tally.output_tokens += r.outputTokens;
       if (r.format === 'failed') tally.failed++;
-    });
+    }, (texts, exemptable) => manuscriptGate(config, engine.model.provider, engine.model.label, texts, exemptable));
     const { failed, ...counts } = tally;
     await logRun(ctx.supabase, ctx.userId, { ...base, ...counts, ms: Date.now() - t0, format: failed ? 'failed' : 'ok' });
     return res;

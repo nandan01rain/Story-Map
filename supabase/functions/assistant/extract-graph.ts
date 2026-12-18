@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 // No generated Database types in this project, so the client is typed loosely on purpose:
 // ReturnType<typeof createClient> resolved every row to `never`.
@@ -8,6 +8,7 @@ type Db = SupabaseClient<any, any, any>;
 import { chunkText, hashChunk } from './chunk.ts';
 import { callModel, type ModelReply } from './call-model.ts';
 import type { Engine } from './engine.ts';
+import { type GateResult, isPlaceholderName } from './privacy.ts';
 
 // Graph extraction. Reads changed prose, returns who was present, who interacted with whom
 // and how, and what anyone learned — then writes that into graph_nodes/graph_edges.
@@ -121,6 +122,12 @@ export async function handleExtractGraph(
   engine: Engine,
   /** Every reply, so the run log can count requests, waits and shape failures. */
   onReply: (r: ModelReply) => void = () => {},
+  /**
+   * The privacy gate, applied here because only here is the whole prompt known: the passage, its title,
+   * the viewpoint name and the project's character roster with aliases (R1 review fix 1). Required, so a
+   * caller cannot forget it.
+   */
+  gate: (texts: string[], exemptable: boolean) => GateResult,
 ): Promise<Response> {
   const { projectId, chapterId, sceneId, title, content, book, act, povCharacter, force } =
     await req.json();
@@ -164,6 +171,17 @@ export async function handleExtractGraph(
         return aliases.length > 0 ? `${c.label} (also: ${aliases.join(', ')})` : c.label;
       })
       .join('\n') || '(no characters recorded yet)';
+
+  // Everything of the writer's this prompt would carry. Names that are only placeholder tokens (a synthetic
+  // project's roster) keep the synthetic exemption; any other name defeats it, so the recorded terms decide.
+  const names = [
+    ...(roster ?? []).flatMap((c) => [c.label, ...((c.properties?.aliases ?? []) as string[])]),
+    ...(povCharacter ? [povCharacter] : []),
+  ].map(String);
+  const carried = [String(title ?? ''), String(content ?? '')].filter(Boolean);
+  if (names.length && !names.every(isPlaceholderName)) carried.push(names.join('\n'));
+  const gated = gate(carried, true);
+  if (!gated.ok) return json({ error: gated.error, gated: true }, 400);
 
   // One event node per chapter/scene, created before the edges that hang off it.
   const eventId = await upsertEvent(supabase, userId, projectId, {

@@ -129,6 +129,9 @@
   function isSyntheticText(text) {
     return typeof text === 'string' && text.trimStart().startsWith(SYNTHETIC_MARKER) && PLACEHOLDER.test(text);
   }
+  function isPlaceholderName(name) {
+    return typeof name === 'string' && /^(?:Character|Place|Faction|Object|Event|Arc|Symbol)-\d{3}$/.test(name.trim());
+  }
   function overrideRisk(label) {
     return `${label} may keep my unpublished manuscript and may use it to train its models. StoryMap has not ` +
       `confirmed ${label}'s terms. I accept that risk for ${label}.`;
@@ -157,5 +160,5 @@
 
   root.AssistantKit = { POLISH_LIMITS, checkPolish, CARD_LINE, findWords, insertedText,
     PRESETS, KEY_SLOTS, SLOT_LABEL, JOBS, JOB_LABEL, EMBEDDING_MODEL, EMBEDDING_DIMENSION, HINT_NOTE, HINTS, capabilityKey, dataNotice,
-    SYNTHETIC_MARKER, isSyntheticText, overrideRisk, termsRisk, manuscriptGate };
+    SYNTHETIC_MARKER, isSyntheticText, isPlaceholderName, overrideRisk, termsRisk, manuscriptGate };
 })(typeof window !== 'undefined' ? window : globalThis);

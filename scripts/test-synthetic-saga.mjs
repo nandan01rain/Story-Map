@@ -55,6 +55,7 @@ function sizeChecks(name, words, { saga, answers: ans }) {
   ok(median > 140 && median < 215, `scene lengths shaped like the sketches (median ${median}; measured 176)`);
   ok(lens.at(-1) <= 1195 + 40, `no scene far past the longest sketch (${lens.at(-1)})`);
   ok(checks.marked(saga), 'every scene starts with the marker and passes the privacy gate as synthetic');
+  ok([...saga.scenes, ...saga.chapters].every((x) => isSyntheticText(x.title)), 'every scene and chapter title passes as synthetic too');
   ok(checks.vocabulary(saga), 'every word is a placeholder token or from the fixed vocabulary: no free text, no names');
   ok(checks.entities(saga, ans), `who and what appears where: equal to a scan of the text (${Object.keys(ans.entity_scenes).length} tokens)`);
   ok(checks.quotes(saga, ans), `every beat, lesson and use quote is verbatim in its scene (${ans.arcs.reduce((a, x) => a + x.beats.length, 0)} beats)`);
