@@ -108,6 +108,9 @@ const picks = [2, 9, 17, 25, 33].map((i) => ({ type: 'treatment', id: scenes[i].
 let log = await drive({ scope: 'trial', picks });
 ok(sent.length === 5 && log.filter((x) => x.body.scene).length === 5 && log.at(-1).body.done, 'five picked scenes: five requests, one each', `${sent.length}`);
 ok(picks.every((p) => log.some((x) => x.body.scene?.id === p.id)), 'and they are the five that were picked');
+const notes = await q('select source_id, discarded, trial from public.scene_reads where trial is not null');
+ok(notes.length === 5 && notes.every((t) => t.trial.replies.length === 1 && JSON.parse(t.trial.replies[0]).characters.length > 0), 'each keeps the model\'s answer as it came, for the writer to judge');
+ok(notes.every((t) => t.trial.dropped.filter((d) => d.why !== 'a second one between the same two people').length === t.discarded && t.trial.dropped.some((d) => d.part === 'characters' && d.item.name === 'Character-999' && d.why === 'name not in the scene') && t.trial.dropped.some((d) => d.part === 'facts' && d.why === 'quote not in the scene')), 'and every item that was thrown away, with why');
 pl = await plan();
 ok(pl.counts.read === 5 && /waits for your go-ahead/.test(pl.blocked), 'the full read now waits for the go-ahead');
 ok(pl.estimates[0].basis === 'measured', 'the estimate now rests on what those five took');
@@ -147,6 +150,7 @@ ok(items.every((i) => i.status === 'candidate'), 'and every one is a candidate: 
 ok(await n(`select count(*) from public.graph_nodes where label in ('Character-999', 'A wedding is announced.', 'Something.')`) === 0, 'none of the planted faults was kept');
 const quality = (await plan(GO)).quality[0];
 // One synthetic scene has somebody meeting themselves; that is discarded too, and rightly.
+ok(await n('select count(*) from public.scene_reads where trial is not null') === 5 && await n("select count(*) from public.scene_reads where status = 'read'") === scenes.length, 'only the trial keeps any text: the full read kept counts');
 ok(quality.discarded === 3 * scenes.length + (quality.reasons['one person with themselves'] ?? 0) && quality.found === quality.kept + quality.discarded && quality.reasons['name not in the scene'] === scenes.length && quality.reasons['quote not in the scene'] === scenes.length && quality.reasons['quote too short to check'] === scenes.length,
   `the discards are counted, by reason, for the model: ${quality.discarded} of ${quality.found} (${(quality.rate * 100).toFixed(1)}%)`, JSON.stringify(quality));
 // Against the generator's own answers: who is in which scene.

@@ -75,7 +75,32 @@ await db.exec("update public.graph_nodes set needs_review = true where node_type
 s = await RK.loadScene(sb, P, { type: 'treatment', id: T[0] }); w = (await RK.loadWaiting(sb, P)).waiting;
 ok(item('The gate').gone && w[T[0]].gone === 1, 'a kept item whose line has gone is brought back to the writer');
 
-console.log('C. the loop');
+console.log('C. the trial: what was thrown away');
+ok(s.trial === null, 'a scene read without a trial has nothing to show');
+const hash0 = (await q(`select source_hash from public.reading_sources('${P}', '${T[0]}')`))[0].source_hash;
+await sb.rpc('claim_reading', { p_project_id: P, p_branch_id: null, p_source_type: 'treatment', p_source_id: T[0], p_hash: hash0, p_model: 'custom:m' });
+const dropped = [
+  { part: 'characters', item: { name: 'Character-104', known_as: '', quote: 'Character-104 stands there' }, why: 'quote not in the scene' },
+  { part: 'interactions', item: { from: 'Character-101', to: 'Character-102', what: 'A look.', quote: 'x' }, why: 'a second one between the same two people' },
+  { part: 'facts', item: { what: 'The gate is shut.', quote: 'the gate is shut' }, why: 'quote not in the scene' },
+  { part: 'facts', item: { what: '', quote: '' }, why: 'says nothing' },
+];
+await sb.from('scene_reads').update({ status: 'read', trial: { replies: ['{"as":"it came"}'], dropped } }).eq('source_id', T[0]);
+s = await RK.loadScene(sb, P, { type: 'treatment', id: T[0] });
+ok(s.trial.dropped.length === 4 && RK.droppedWords(s.trial.dropped[0]).text === 'Character-104' && RK.droppedWords(s.trial.dropped[1]).text === 'Character-101 and Character-102: A look.' && RK.droppedWords(s.trial.dropped[2]).quote === 'the gate is shut', 'a trial scene shows each, in words, with the quote it gave');
+const a1 = await RK.saveShouldHave(sb, s.trial, 2, true);
+const a2 = await RK.saveShouldHave(sb, a1.trial, 1, true);
+s = await RK.loadScene(sb, P, { type: 'treatment', id: T[0] });
+ok(!a1.error && !a2.error && s.trial.dropped.map((d) => !!d.shouldHave).join() === 'false,true,true,false' && s.trial.replies[0] === '{"as":"it came"}', 'the writer\'s "should have been kept" is saved, beside the answer as it came');
+ok(!s.groups.flatMap((g) => g.items).some((i) => i.text.includes('shut')), 'and puts nothing in the record');
+const file = await RK.trialFile(sb, P, 'custom:m'), got = JSON.parse(file.body);
+ok(file.name === 'trial-custom_m.json' && got.scenes.length === 1 && got.scenes[0].text === TEXT && got.scenes[0].replies.length === 1 && got.scenes[0].thrown_away.filter((d) => d.shouldHave).length === 2 && got.scenes[0].taken.some((i) => i.writer === 'refused') && got.scenes[0].taken.some((i) => i.writer === 'kept'), 'the private file has the scene, the answer, what was kept, refused and thrown away', JSON.stringify(got.counts));
+ok(got.counts.shouldHave === 2 && got.counts.lostToWording === 1 && Math.abs(got.counts.share - 1 / (got.counts.kept + 2)) < 1e-9 && !/Character|gate/.test(JSON.stringify(got.counts) + file.line), 'its counts separate what the word check lost, and hold no text at all', file.line);
+const kept1 = { groups: [{ items: [{ kept: true }, { kept: true }] }], trial: { dropped: [{ why: 'quote not in the scene', shouldHave: true }] } };
+ok(/More than a quarter/.test(RK.trialLine(RK.trialCounts([kept1]))) && !/More than a quarter/.test(RK.trialLine(RK.trialCounts([{ ...kept1, groups: [{ items: Array(9).fill({ kept: true }) }] }]))), 'over a quarter of the real items lost is said; under it is not');
+ok(/No trial scenes/.test((await RK.trialFile(sb, P, 'custom:other')).error), 'another model has no file');
+
+console.log('D. the loop');
 const run = async (replies, over = {}) => {
   const said = [], sent = []; let i = 0;
   const end = await RK.runReading({ body: {}, stopped: () => false, sleep: async () => {}, tick: (x) => said.push(x.line), ...over, next: async (b) => { sent.push(b); const r = replies[Math.min(i++, replies.length - 1)]; return r.error ? { data: null, error: r.error } : { data: r, error: null }; } });
@@ -95,7 +120,7 @@ ok(r.sent.length === 1 && /Paused/.test(r.end.line), 'pause is heard within a se
 r = await run([{ scene: sc, failed: 'no', left: 1 }, { done: true }], { body: { retry: true, picks: [sc] } });
 ok(r.sent[0].retry === true && r.sent[1].retry === false, '"try again" covers one call, never a loop');
 
-console.log('D. without the migration');
+console.log('E. without the migration');
 const bare = fakeSupabase(await freshDb());
 ok(/20261219_reading_record\.sql/.test((await RK.loadWaiting(bare, P)).error) && /20261219_reading_record\.sql/.test((await RK.loadScene(bare, P, { type: 'treatment', id: T[0] })).error), 'the screens say which file to paste');
 done();

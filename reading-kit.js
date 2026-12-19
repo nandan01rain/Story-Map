@@ -74,11 +74,11 @@ const GROUPS                       = [
 const INTERACTION_TYPES = ['confrontation', 'alliance', 'betrayal', 'mentorship', 'romantic', 'other'];
 const VALENCES = ['positive', 'negative', 'ambiguous'];
 
-function recordGroups(nodes        , edges        , sourceId        )                {
+function recordGroups(nodes        , edges        , sourceId        , refusedToo = false)                {
   const byId = new Map(nodes.map((n) => [n.id, n]));
-  const live = (x                    ) => x.status === 'candidate' || x.status === 'confirmed';
+  const live = (x                    ) => x.status === 'candidate' || x.status === 'confirmed' || (refusedToo && x.status === 'dismissed');
   const items               = [];
-  const base = (x             ) => ({ id: x.id, quote: x.quote ?? '', kept: x.status === 'confirmed', gone: x.status === 'confirmed' && x.needs_review, learners: []                           });
+  const base = (x             ) => ({ id: x.id, quote: x.quote ?? '', kept: x.status === 'confirmed', gone: x.status === 'confirmed' && x.needs_review, refused: x.status === 'dismissed', learners: []                           });
   for (const e of edges.filter(live)) {
     const from = byId.get(e.from_node_id), to = byId.get(e.to_node_id);
     if (!from || !to) continue;
@@ -140,15 +140,21 @@ function paragraphs(text        , quote        )                                
 
 const say = (m        ) => (/could not find the function|does not exist|schema cache/i.test(m) ? NEEDS : m);
 
-async function loadScene(sb    , projectId        , source           )                       {
-  const none = { title: '', text: '', groups: [], names: [] };
-  const [src, edges, facts, names] = await Promise.all([
+/** One thing the model said that was not kept, and whether the writer says it should have been. */
+
+/** A trial read: the model's answers as they came, and what was thrown away. Null for every other read. */
+
+async function loadScene(sb    , projectId        , source           , refusedToo = false)                       {
+  const none = { title: '', text: '', groups: [], names: [], trial: null };
+  const wanted = refusedToo ? ['candidate', 'confirmed', 'dismissed'] : ['candidate', 'confirmed'];
+  const [src, edges, facts, names, reads] = await Promise.all([
     sb.rpc('reading_sources', { p_project_id: projectId, p_source_id: source.id }),
-    sb.from('graph_edges').select('id, from_node_id, to_node_id, edge_type, status, source, quote, needs_review, properties, confidence').eq('project_id', projectId).eq('source_id', source.id).is('branch_id', null).in('status', ['candidate', 'confirmed']).order('created_at').limit(1000),
-    sb.from('graph_nodes').select('id').eq('project_id', projectId).eq('source_id', source.id).eq('node_type', 'fact').is('branch_id', null).in('status', ['candidate', 'confirmed']).limit(1000),
+    sb.from('graph_edges').select('id, from_node_id, to_node_id, edge_type, status, source, quote, needs_review, properties, confidence').eq('project_id', projectId).eq('source_id', source.id).is('branch_id', null).in('status', wanted).order('created_at').limit(1000),
+    sb.from('graph_nodes').select('id').eq('project_id', projectId).eq('source_id', source.id).eq('node_type', 'fact').is('branch_id', null).in('status', wanted).limit(1000),
     sb.rpc('reading_roster', { p_project_id: projectId, p_branch_id: null }),
+    sb.from('scene_reads').select('id, model, status, error, trial').eq('project_id', projectId).eq('source_id', source.id).is('branch_id', null).not('trial', 'is', null).order('started_at', { ascending: false }).limit(1),
   ]);
-  const failed = src.error ?? edges.error ?? facts.error ?? names.error;
+  const failed = src.error ?? edges.error ?? facts.error ?? names.error ?? reads.error;
   if (failed) return { ...none, error: say(failed.message) };
   const ids = [...new Set([...(edges.data          ).flatMap((e) => [e.from_node_id, e.to_node_id]), ...(facts.data                    ).map((n) => n.id)])];
   const nodes         = [];
@@ -158,8 +164,9 @@ async function loadScene(sb    , projectId        , source           )          
     if (error) return { ...none, error: say(error.message) };
     nodes.push(...data);
   }
-  const row = (src.data ?? [])[0];
-  return { title: row?.title ?? '', text: row?.body ?? '', groups: recordGroups(nodes, edges.data          , source.id), names: names.data ?? [], error: row ? null : 'This scene has no text to show: its versions are set aside, or it was removed.' };
+  const row = (src.data ?? [])[0], r = (reads.data ?? [])[0];
+  const trial               = r ? { readId: r.id, model: r.model, status: r.status, error: r.error, replies: r.trial.replies ?? [], dropped: r.trial.dropped ?? [] } : null;
+  return { title: row?.title ?? '', text: row?.body ?? '', groups: recordGroups(nodes, edges.data          , source.id, refusedToo), names: names.data ?? [], trial, error: row ? null : 'This scene has no text to show: its versions are set aside, or it was removed.' };
 }
 
 async function loadWaiting(sb    , projectId        )                                                      {
@@ -177,6 +184,64 @@ async function saveDecisions(sb    , projectId        , items                   
 async function foldName(sb    , projectId        , from        , into                                                    )                         {
   const { error } = await sb.rpc('merge_graph_entity', { p_project_id: projectId, p_from: from, p_into: into.node_id, p_into_cast: into.node_id ? null : into.cast_id });
   return error ? say(error.message) : null;
+}
+
+// ---------------------------------------------------------------- the trial: what was thrown away, and whether it should have been
+
+function droppedWords(d         )                                  {
+  const s = (k        ) => String(d.item[k] ?? '').trim();
+  const named = s('name') || s('known_as') || 'No name';
+  const text = d.part === 'interactions' ? `${s('from') || '?'} and ${s('to') || '?'}: ${s('what')}` : d.part === 'facts' ? s('what') || 'Says nothing' : named;
+  return { text, quote: s('quote') };
+}
+
+/** Say that a thrown-away item is true of the scene, or take that back. Saved at once. */
+async function saveShouldHave(sb    , trial       , index        , shouldHave         )                                                  {
+  const next = { ...trial, dropped: trial.dropped.map((d, i) => (i === index ? { ...d, shouldHave } : d)) };
+  const { error } = await sb.from('scene_reads').update({ trial: { replies: next.replies, dropped: next.dropped } }).eq('id', trial.readId);
+  return error ? { trial, error: say(error.message) } : { trial: next, error: null };
+}
+
+/** Not the word check's doing: these are left out for what they are. */
+const NOT_LOST_TO_WORDING = ['no name', 'says nothing', 'one person with themselves', 'a second one between the same two people'];
+
+/** Numbers only, safe to quote anywhere. Real items are those the writer kept and those they say should have been. */
+function trialCounts(scenes                                                  )              {
+  const items = scenes.flatMap((s) => s.groups.flatMap((g) => g.items)), dropped = scenes.flatMap((s) => s.trial?.dropped ?? []);
+  const missed = dropped.filter((d) => d.shouldHave), byReason                         = {};
+  for (const d of missed) byReason[d.why] = (byReason[d.why] ?? 0) + 1;
+  const kept = items.filter((i) => i.kept).length, lostToWording = missed.filter((d) => !NOT_LOST_TO_WORDING.includes(d.why)).length;
+  return { scenes: scenes.length, kept, refused: items.filter((i) => i.refused).length, waiting: items.filter((i) => !i.kept && !i.refused).length, thrownAway: dropped.length, shouldHave: missed.length, lostToWording, byReason, share: kept + missed.length ? lostToWording / (kept + missed.length) : 0 };
+}
+function trialLine(c             )         {
+  const real = c.kept + c.shouldHave;
+  return `${plural(c.scenes, 'trial scene')}: you kept ${num(c.kept)}, refused ${num(c.refused)}, and say ${num(c.shouldHave)} of the ${num(c.thrownAway)} thrown away should have been kept. Lost to the word check: ${num(c.lostToWording)} of ${plural(real, 'real item')} (${(c.share * 100).toFixed(0)}%).${c.waiting ? ` ${num(c.waiting)} still to decide, so these numbers are not final.` : ''}${c.share > 0.25 ? ' More than a quarter: this model loses too many good items.' : ''}`;
+}
+
+/** Everything about the trial, for the reviewer. Holds real scene text: it belongs in audits-private/ and nowhere else. */
+async function trialFile(sb    , projectId        , model        )                                                                              {
+  const none = { name: '', body: '', line: '' };
+  const { data, error } = await sb.from('scene_reads').select('source_type, source_id').eq('project_id', projectId).eq('model', model).is('branch_id', null).not('trial', 'is', null).limit(1000);
+  if (error) return { ...none, error: say(error.message) };
+  const ids = new Map                   ((data                                                           ).map((r) => [r.source_id, { type: r.source_type, id: r.source_id }]));
+  if (!ids.size) return { ...none, error: 'No trial scenes have been read on this model yet.' };
+  const scenes                                   = [];
+  for (const src of ids.values()) {
+    const got = await loadScene(sb, projectId, src, true);
+    if (got.error) return { ...none, error: got.error };
+    scenes.push({ ...got, id: src.id });
+  }
+  const counts = trialCounts(scenes);
+  const body = JSON.stringify({
+    note: 'PRIVATE: real scene text. Keep this file in audits-private/ (git-ignored). Only "counts" may be quoted in audits/.',
+    model, counts,
+    scenes: scenes.map((s) => ({
+      id: s.id, title: s.title, text: s.text, read: s.trial?.status, error: s.trial?.error,
+      taken: s.groups.flatMap((g) => g.items).map((i) => ({ kind: i.kind, text: i.text, type: i.type, valence: i.valence, description: i.description, learnt_by: i.learners.map((l) => l.name), quote: i.quote, writer: i.kept ? 'kept' : i.refused ? 'refused' : 'not decided' })),
+      thrown_away: (s.trial?.dropped ?? []).map((d) => ({ ...d, shouldHave: !!d.shouldHave })), replies: s.trial?.replies ?? [],
+    })),
+  }, null, 1);
+  return { name: `trial-${model.replace(/[^\w.-]+/g, '_')}.json`, body, line: trialLine(counts), error: null };
 }
 
 // ---------------------------------------------------------------- reading one after another
@@ -215,5 +280,5 @@ async function runReading(o
     }
   }
 }
-root.ReadingKit = { TRIAL_SCENES, plural, spanWords, estimateLines, limitWords, qualityLine, sceneStateWords, INTERACTION_TYPES, VALENCES, recordGroups, decisionsFor, paragraphs, loadScene, loadWaiting, saveDecisions, foldName, runReading };
+root.ReadingKit = { TRIAL_SCENES, plural, spanWords, estimateLines, limitWords, qualityLine, sceneStateWords, INTERACTION_TYPES, VALENCES, recordGroups, decisionsFor, paragraphs, loadScene, loadWaiting, saveDecisions, foldName, droppedWords, saveShouldHave, trialCounts, trialLine, trialFile, runReading };
 })(typeof window !== 'undefined' ? window : globalThis);

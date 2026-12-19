@@ -17,14 +17,20 @@ const faults = [
   ['a reading confirms what it finds', 'supabase/migrations/20261219_reading_record.sql', "'PRESENT_AT', v_event, jsonb_build_object('as', x ->> 'kind'), 'extracted', 'candidate'", "'PRESENT_AT', v_event, jsonb_build_object('as', x ->> 'kind'), 'extracted', 'confirmed'", 'r3_reading.mjs'],
   ['a rename forgets the old name', 'supabase/migrations/20261219_reading_record.sql', " || to_jsonb(label))", ')', 'r3_screens.mjs'],
   ['dropping keeps its edits', 'mobile/src/lib/readingRecord.ts', "m.decision === 'confirm' ? m.edit ?? {} : {}", 'm.edit ?? {}', 'r3_screens.mjs'],
+  ['the trial loses what it threw away', 'supabase/functions/assistant/extract.ts', 'out.dropped.push({ part, item, why });', '', 'r3_reading.mjs'],
+  ['the full read keeps scene text too', 'supabase/functions/assistant/reading.ts', 'const judging = trial && goAheadProblem(ctx, projectId, model, q) !== null;', 'const judging = true;', 'r3_reading.mjs'],
 ];
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'r3-faults-'));
 for (const d of ['supabase', 'scripts', 'impact-tests']) fs.cpSync(path.join(root, d), path.join(tmp, d), { recursive: true, filter: (p) => !p.includes('node_modules') });
 fs.mkdirSync(path.join(tmp, 'mobile/src/lib'), { recursive: true });
 for (const f of ['readingRecord.ts', 'restoreTables.ts']) fs.copyFileSync(path.join(root, 'mobile/src/lib', f), path.join(tmp, 'mobile/src/lib', f));
-fs.copyFileSync(path.join(root, 'reading-kit.js'), path.join(tmp, 'reading-kit.js'));
+fs.mkdirSync(path.join(tmp, 'mobile/src/screens'), { recursive: true });
+for (const f of ['reading-kit.js', 'studio.html', 'mobile/src/screens/SceneRecordScreen.tsx']) fs.copyFileSync(path.join(root, f), path.join(tmp, f));
 fs.symlinkSync(path.join(root, 'supabase/tests/node_modules'), path.join(tmp, 'supabase/tests/node_modules'), 'junction');
-const run = (t) => spawnSync(process.execPath, ['--experimental-transform-types', '--no-warnings', t], { cwd: path.join(tmp, 'supabase/tests'), encoding: 'utf8', timeout: 240_000 });
+const at = { cwd: path.join(tmp, 'supabase/tests'), encoding: 'utf8', timeout: 240_000 };
+const run = (t) => (t.endsWith('.ts')
+  ? spawnSync('npx', ['-y', 'deno@2.9.6', 'run', '--sloppy-imports', '--allow-read', '--allow-env', '--allow-net', '--node-modules-dir=none', t], { ...at, shell: process.platform === 'win32' })
+  : spawnSync(process.execPath, ['--experimental-transform-types', '--no-warnings', t], at));
 let missed = 0;
 for (const t of ['r3_reading.mjs', 'r3_screens.mjs']) { const r = run(t); console.log(`unchanged, ${t}: ${r.stdout.trim().split('\n').at(-1)}`); if (r.status !== 0) { console.log(`The unchanged copy does not pass, so nothing can be judged.\n${r.stdout.slice(-600)}\n${r.stderr.slice(-600)}`); process.exit(2); } }
 for (const [name, file, from, to, test] of faults) {

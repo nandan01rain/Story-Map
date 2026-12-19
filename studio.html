@@ -3441,7 +3441,7 @@ async function acceptProposal(p, chosen){
 // Reading runs while this page is open, one scene per request, and carries on from where it stopped.
 const RK = window.ReadingKit;
 const RD = { plan: null, error: '', waiting: {}, picks: new Set(), q: '', show: 'look', run: null, stop: false, limits: null,
-  scene: null, src: null, marks: {}, sel: null, editing: null, saveErr: '', saving: false };
+  scene: null, src: null, marks: {}, sel: null, editing: null, saveErr: '', saving: false, trialLine: '' };
 async function loadPlan(){
   const [p, w] = await Promise.all([callAssistant('reading-plan', { projectId }), RK.loadWaiting(sb, projectId)]);
   RD.error = w.error || p.error || ''; RD.plan = p.data; RD.waiting = w.waiting; RD.limits = null;
@@ -3489,11 +3489,13 @@ function drawReading(){
       <details ${RD.limOpen ? 'open' : ''}><summary class="status">My limits and price</summary><div class="rd-limits">${field('rpm', 'Requests a minute')}${field('tpm', 'Tokens a minute')}${field('rpd', 'Requests a day')}${field('tpd', 'Tokens a day')}${field('in', '$ per million in')}${field('out', '$ per million out')}</div><div class="rd-acts"><button class="btn" data-a="limits">Save these</button></div></details></div>` : ''}
     ${others.length ? `<details><summary class="status">What your other tested models would take</summary>${others.map((e) => `<div class="rd-card"><b>${esc(e.label)} · ${esc(e.model)}</b>${RK.estimateLines(e).map((l) => `<div>${esc(l)}</div>`).join('')}</div>`).join('')}</details>` : ''}
     ${step}
+    ${p.model && p.blocked && p.trial.read ? `<div class="rd-card"><b>When you have looked at the trial scenes,</b> save what the model said and what you decided. The file holds your real scene text: move it to <b>audits-private</b> in the project folder, which never goes to GitHub.
+      <div class="rd-acts"><button class="btn" data-a="file">Save the trial's private file</button></div>${RD.trialLine ? `<div>${esc(RD.trialLine)}</div>` : ''}</div>` : ''}
     ${RD.run ? `<div class="rd-card" id="rd-run"></div>` : ''}
     <h4>Scenes</h4><div class="status">${p.counts.read} read · ${p.counts.changed} edited since · ${p.counts.unread} not read${p.counts.failed ? ` · ${p.counts.failed} failed` : ''}</div>
     <div class="rd-find">${tabs.map(([k, l]) => `<button class="chip ${RD.show === k ? 'on' : ''}" data-show="${k}">${l}</button>`).join('')}<input id="rd-q" value="${esc(RD.q)}" placeholder="Find a scene"></div>
     ${inList.map(row).join('') || `<p class="status">${RD.show === 'look' ? 'Nothing is waiting for you.' : 'None.'}</p>`}
-    ${p.quality.length ? `<h4>How well each model kept to your words</h4><div class="status">Thrown away means the words it gave as proof are not in the scene, or the item did not hold together. You never see those.</div>${p.quality.map((x) => `<div class="rd-card">${esc(RK.qualityLine(x))}</div>`).join('')}` : ''}
+    ${p.quality.length ? `<h4>How well each model kept to your words</h4><div class="status">Thrown away means the words it gave as proof are not in the scene, or the item did not hold together. In the trial scenes you can look at them.</div>${p.quality.map((x) => `<div class="rd-card">${esc(RK.qualityLine(x))}</div>`).join('')}` : ''}
     ${p.leftOut.length ? `<details><summary><h4 style="display:inline">Not read: ${p.leftOut.length}</h4></summary>${p.leftOut.map((x) => `<div class="rd-row"><span><span>${esc(x.title || 'Untitled')}</span><span class="status">${esc(x.why || '')}</span></span></div>`).join('')}</details>` : ''}
     ${p.otherLive.length ? `<details><summary><h4 style="display:inline">Other live versions: ${p.otherLive.length}</h4></summary><div class="status">These scenes have more than one live version. Only the newest is read.</div>${p.otherLive.map((x) => `<div class="rd-row"><span><span>${esc(x.title || 'Untitled')}</span><span class="status">${RK.plural(x.versions, 'other version')} not read</span></span></div>`).join('')}</details>` : ''}</div>`;
   const box = $('.rd'); box.scrollTop = top; drawRun();
@@ -3509,6 +3511,12 @@ function drawReading(){
     if (a === 'settings') { AS.settings = true; return go('assistant'); }
     if (a === 'trial') return runScenes({ scope: 'trial', picks: [...RD.picks].map((k) => { const s = at(k); return { type: s.type, id: s.id }; }) });
     if (a === 'all') return runScenes({});
+    if (a === 'file') {
+      const f = await RK.trialFile(sb, projectId, p.model);
+      RD.trialLine = f.error || f.line;
+      if (!f.error) { const url = URL.createObjectURL(new Blob([f.body], { type: 'application/json' })), l = document.createElement('a'); l.href = url; l.download = f.name; l.click(); setTimeout(() => URL.revokeObjectURL(url), 10000); }
+      return drawReading();
+    }
     if (a === 'limits') {
       const n = (v) => { const x = Number(String(v ?? '').replace(/[,\s]/g, '')); return v !== '' && v != null && Number.isFinite(x) && x >= 0 ? x : undefined; };
       const one = { rpm: n(d.rpm), tpm: n(d.tpm), rpd: n(d.rpd), tpd: n(d.tpd) };
@@ -3541,7 +3549,7 @@ async function runScenes(body){
 async function openRecord(src){
   if (!src) return;
   RD.src = { type: src.type, id: src.id }; RD.marks = {}; RD.sel = null; RD.editing = null; RD.saveErr = '';
-  RD.scene = { title: src.title, text: '', groups: [], names: [], loading: true }; drawRecord();
+  RD.scene = { title: src.title, text: '', groups: [], names: [], trial: null, loading: true }; drawRecord();
   const got = await RK.loadScene(sb, projectId, RD.src);
   if (RD.src.id !== src.id || tab !== 'reading') return;
   RD.scene = { ...got, title: got.title || src.title }; drawRecord();
@@ -3555,6 +3563,7 @@ function drawRecord(){
   const items = s.groups.flatMap((g) => g.items), sel = items.find((i) => i.id === RD.sel), marked = Object.keys(RD.marks).length;
   const open = items.filter((i) => (!i.kept || i.gone) && !RD.marks[i.id]);
   const nextOne = RD.plan && RD.plan.scenes.find((x) => x.id !== RD.src.id && RD.waiting[x.id]);
+  const thrown = s.trial ? s.trial.dropped : [];
   const card = (i) => {
     const m = RD.marks[i.id], ed = RD.editing === i.id, e = (m && m.edit) || {};
     const pick = (f, list, v) => `<select data-e="${f}">${list.map((x) => `<option ${x === v ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
@@ -3577,12 +3586,13 @@ function drawRecord(){
   };
   view.innerHTML = `<div class="rs"><div class="rs-top"><button class="btn" id="rs-back">‹ All scenes</button><b>${esc(s.title || 'Untitled')}</b><span class="status">${s.loading ? 'Loading…' : s.error ? '' : open.length ? `${open.length} to decide` : 'Nothing left to decide'}</span><span style="flex:1"></span>${nextOne ? '<button class="btn" id="rs-next">Next scene to look at ›</button>' : ''}</div>
     <div class="rs-cols"><div class="rs-text">${RK.paragraphs(s.text, sel ? sel.quote : '').map((q) => `<p>${q.parts.map((x) => (x.on ? `<mark>${esc(x.text)}</mark>` : esc(x.text))).join('')}</p>`).join('')}</div>
-    <div class="rs-rec">${s.error ? `<p class="as-err">${esc(s.error)}</p>` : ''}${!s.loading && !s.error && !items.length ? '<p class="status">Nothing was taken from this scene.</p>' : ''}${s.groups.map((g) => `<h4>${g.title}</h4>${g.items.map(card).join('')}`).join('')}</div></div>
+    <div class="rs-rec">${s.error ? `<p class="as-err">${esc(s.error)}</p>` : ''}${!s.loading && !s.error && !items.length ? '<p class="status">Nothing was taken from this scene.</p>' : ''}${s.groups.map((g) => `<h4>${g.title}</h4>${g.items.map(card).join('')}`).join('')}${thrown.length ? `<h4>Thrown away: ${thrown.length}</h4><div class="status">These did not pass the checks, so they were not kept. Mark any that is true of this scene and should have been.</div>${thrown.map((d, k) => { const w = RK.droppedWords(d); return `<div class="ri kept"><div>${esc(w.text)}</div>${w.quote ? `<div class="ri-q">“${esc(w.quote)}”</div>` : ''}<div class="ri-acts"><span class="status">${esc(d.why)}</span><button class="chip ${d.shouldHave ? 'on' : ''}" data-should="${k}" aria-pressed="${!!d.shouldHave}">Should have been kept</button></div></div>`; }).join('')}` : ''}</div></div>
     <div class="rs-foot">${RD.saveErr ? `<span class="as-err">${esc(RD.saveErr)}</span>` : ''}<span style="flex:1"></span>${open.length ? `<button class="btn" id="rs-rest">Mark the other ${open.length} as kept</button>` : ''}<button class="btn solid" id="rs-save" ${marked && !RD.saving ? '' : 'disabled'}>${RD.saving ? 'Saving…' : marked ? `Save ${RK.plural(marked, 'decision')}` : 'Nothing marked'}</button></div></div>`;
   const text = $('.rs-text'), rec = $('.rs-rec'); text.scrollTop = tTop; rec.scrollTop = rTop;
   $('#rs-back').onclick = async () => { if (leaveRecord()) { await loadPlan(); drawReading(); } };
   const nx = $('#rs-next'); if (nx) nx.onclick = () => { if (leaveRecord()) openRecord(nextOne); };
   const rest = $('#rs-rest'); if (rest) rest.onclick = () => { for (const i of open) RD.marks[i.id] = { decision: 'confirm' }; drawRecord(); };
+  rec.querySelectorAll('[data-should]').forEach((b) => (b.onclick = async () => { const k = +b.dataset.should, was = s.trial; rec.querySelectorAll('[data-should]').forEach((x) => (x.disabled = true)); const r = await RK.saveShouldHave(sb, was, k, !was.dropped[k].shouldHave); RD.saveErr = r.error || ''; if (RD.scene === s) { s.trial = r.trial; drawRecord(); } }));
   // Saving clears the marks; a small change made on the way (a learner off, a name folded) keeps the rest.
   const reload = async (err, saved) => { RD.saving = false; RD.saveErr = err || ''; if (!err && saved) { RD.marks = {}; RD.editing = null; } const got = await RK.loadScene(sb, projectId, RD.src); if (RD.scene && !got.error) RD.scene = { ...got, title: got.title || s.title }; RD.waiting = (await RK.loadWaiting(sb, projectId)).waiting; if (RD.scene) drawRecord(); };
   $('#rs-save').onclick = async () => { RD.saving = true; drawRecord(); await reload(await RK.saveDecisions(sb, projectId, RK.decisionsFor(s.groups, RD.marks)), true); };

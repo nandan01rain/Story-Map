@@ -6,8 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import FoggedSheet from '../components/FoggedSheet';
 import {
-  type Edit, INTERACTION_TYPES, type Marks, type RecordItem, type SceneRecord, VALENCES, decisionsFor, foldName, loadScene,
-  paragraphs, plural, saveDecisions,
+  type Edit, INTERACTION_TYPES, type Marks, type RecordItem, type SceneRecord, VALENCES, decisionsFor, droppedWords, foldName,
+  loadScene, paragraphs, plural, saveDecisions, saveShouldHave,
 } from '../lib/readingRecord';
 import { supabase } from '../lib/supabase';
 import type { SignedInStackParamList } from '../navigation/types';
@@ -82,6 +82,16 @@ export default function SceneRecordScreen({ route, navigation }: Props) {
     setBusy(false);
   }
   const decide = (batch: Record<string, unknown>[], clears = false) => void act(saveDecisions(supabase, projectId, batch), clears);
+
+  async function shouldHave(index: number) {
+    const trial = scene?.trial;
+    if (!trial || busy) return;
+    setBusy(true);
+    const r = await saveShouldHave(supabase, trial, index, !trial.dropped[index].shouldHave);
+    setError(r.error ?? '');
+    setScene((s) => (s ? { ...s, trial: r.trial } : s));
+    setBusy(false);
+  }
 
   function fold(into: SceneRecord['names'][number]) {
     const from = folding?.newName;
@@ -163,6 +173,23 @@ export default function SceneRecordScreen({ route, navigation }: Props) {
       <ScrollView style={styles.record} contentContainerStyle={styles.recordInner} keyboardShouldPersistTaps="handled">
         {!scene.error && !items.length && <Text style={styles.small}>Nothing was taken from this scene.</Text>}
         {scene.groups.map((g) => <View key={g.kind}><Text style={styles.h}>{g.title}</Text>{g.items.map(card)}</View>)}
+        {!!scene.trial?.dropped.length && (
+          <View>
+            <Text style={styles.h}>Thrown away: {scene.trial.dropped.length}</Text>
+            <Text style={styles.small}>These did not pass the checks, so they were not kept. Mark any that is true of this scene and should have been.</Text>
+            {scene.trial.dropped.map((d, k) => {
+              const w = droppedWords(d);
+              return (
+                <View key={k} style={[styles.item, { backgroundColor: 'transparent' }]}>
+                  <Text style={styles.itemText}>{w.text}</Text>
+                  {!!w.quote && <Text style={styles.quote}>“{w.quote}”</Text>}
+                  <Text style={styles.small}>{d.why}</Text>
+                  <View style={styles.acts}><Chip label="Should have been kept" on={!!d.shouldHave} onPress={() => void shouldHave(k)} styles={styles} /></View>
+                </View>
+              );
+            })}
+          </View>
+        )}
       </ScrollView>
 
       <View style={[styles.foot, { paddingBottom: insets.bottom + 10 }]}>

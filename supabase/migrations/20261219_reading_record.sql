@@ -15,7 +15,8 @@
 --      item_key is always computed by a trigger from the row itself, never by the caller, so it is right after
 --      a rename and after a backup is restored under new ids.
 --   3. scene_reads: one row per scene text and model that was sent. This is what makes a run resumable and an
---      unchanged scene free.
+--      unchanged scene free. Numbers only, except for the trial (column trial), so the writer can see what was
+--      thrown away and say what should not have been.
 --   4. Functions: reading_queue (what there is to read), claim_reading, record_reading (one scene's items, all
 --      or none), decide_reading (the writer's confirm / edit / drop), merge_graph_entity.
 --   5. character_graph() and its pair view leave out what is dismissed, superseded, on a branch, or read from a
@@ -217,6 +218,9 @@ create table if not exists public.scene_reads (
   input_tokens   integer not null default 0,
   output_tokens  integer not null default 0,
   error          text check (error is null or length(error) <= 300),
+  -- Only for the five-scene trial, null for every other read: {replies: [what the model answered], dropped: [what was
+  -- thrown away, why, and whether the writer says it should have been kept]}. This one holds scene text.
+  trial          jsonb,
   started_at     timestamptz not null default now(),
   finished_at    timestamptz
 );

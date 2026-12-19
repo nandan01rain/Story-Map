@@ -157,6 +157,8 @@ export async function readingNext(body: Record<string, unknown>, ctx: ReadCtx, d
   if (isOut(q)) return q;
 
   const picked = (r: QueueRow) => picks.some((p) => p.id === r.source_id && p.type === r.source_type);
+  // Before the go-ahead, everything the model said is kept for the writer to judge it by. Afterwards, counts only.
+  const judging = trial && goAheadProblem(ctx, projectId, model, q) !== null;
   if (trial) {
     if (picks.length < 1 || picks.length > TRIAL_SCENES) return bad(`Choose one to ${TRIAL_SCENES} scenes to try.`);
   } else {
@@ -207,32 +209,33 @@ export async function readingNext(body: Record<string, unknown>, ctx: ReadCtx, d
   const { data: mine, error: claimError } = await ctx.supabase.rpc('claim_reading', claim);
   if (claimError) return bad(claimError.message);
   if (mine !== true) return { status: 200, body: { left, waitMs: 1000, busy: 1 } }; // another device has just taken it
-  const mark = async (status: 'failed' | 'waiting', error: string) => {
-    let u = ctx.supabase.from('scene_reads').update({ status, error: error.slice(0, 300), finished_at: new Date(now()).toISOString() })
+  const onRead = async (row: Record<string, unknown>): Promise<string | null> => {
+    let u = ctx.supabase.from('scene_reads').update(row)
       .eq('project_id', projectId).eq('source_type', next.source_type).eq('source_id', next.source_id).eq('source_hash', next.source_hash).eq('model', model);
     u = branchId ? u.eq('branch_id', branchId) : u.is('branch_id', null);
-    await u;
+    return (await u).error?.message ?? null;
   };
+  const mark = async (status: 'failed' | 'waiting', error: string) => { await onRead({ status, error: error.slice(0, 300), finished_at: new Date(now()).toISOString() }); };
   if (!when.go) {
     const why = `About ${biggest.toLocaleString('en-US')} tokens, over this model's limit of ${('limit' in when ? when.limit : 0).toLocaleString('en-US')} at once. Use a model with a larger limit for it.`;
     await mark('failed', why);
     return { status: 200, body: { left: left - 1, waitMs: 0, scene: name, failed: why } };
   }
 
-  return await readOne({ ctx, deps, engine, projectId, branchId, model, next, left, name, text, title, parts, known, sizes, limits, roster, mark, now });
+  return await readOne({ ctx, deps, engine, projectId, branchId, model, next, left, name, text, title, parts, known, sizes, limits, roster, mark, onRead, judging, now });
 }
 
 type One = {
   ctx: ReadCtx; deps: ReadDeps; engine: Engine; projectId: string; branchId: string | null; model: string; next: QueueRow; left: number; name: Pick & { title: string };
   text: string; title: string; parts: string[]; known: string; sizes: { input: number; room: number }[]; limits: Limits; roster: RosterName[];
-  mark: (status: 'failed' | 'waiting', error: string) => Promise<void>; now: () => number;
+  mark: (status: 'failed' | 'waiting', error: string) => Promise<void>; onRead: (row: Record<string, unknown>) => Promise<string | null>; judging: boolean; now: () => number;
 };
 
 async function readOne(o: One): Promise<Out> {
   const { ctx, engine, next } = o;
   const t0 = o.now();
   const run: RunRow = { project_id: o.projectId, job: 'reading', route: 'reading-next', provider: engine.model.provider, model: engine.model.id, ms: 0, requests: 0, rate_limited: 0, input_tokens: 0, output_tokens: 0, outcome: 'ok' };
-  const readings: Reading[] = [];
+  const readings: Reading[] = [], replies: string[] = [];
   const sent: PastCall[] = [];
   let shapeFailed = '', waited = 0;
   try {
@@ -261,6 +264,7 @@ async function readOne(o: One): Promise<Out> {
       });
       run.requests += reply.requests; run.rate_limited += reply.rateLimited; run.input_tokens += reply.inputTokens; run.output_tokens += reply.outputTokens;
       sent.push({ at: o.now(), requests: reply.requests, tokens: reply.inputTokens + reply.outputTokens });
+      if (o.judging) replies.push(reply.text);
       run.format = reply.format === 'failed' ? 'failed' : run.format === 'retried_ok' ? 'retried_ok' : reply.format;
       if (reply.format === 'failed') shapeFailed = reply.formatProblem ?? 'not the shape asked for';
       else readings.push(JSON.parse(reply.text) as Reading);
@@ -282,12 +286,18 @@ async function readOne(o: One): Promise<Out> {
   await logRun(ctx.supabase, ctx.userId, { ...run, ms: o.now() - t0 });
 
   if (shapeFailed) {
+    if (o.judging) await o.onRead({ trial: { replies, dropped: [] } });
     const why = `The answer did not come back in the shape asked for, even after one retry (${shapeFailed}).`;
     await o.mark('failed', why);
     return { status: 200, body: { left: o.left - 1, waitMs: 0, scene: o.name, failed: why } };
   }
 
   const record = buildRecord(o.text, mergeReadings(readings), o.roster);
+  // First, so a trial scene is never marked read without what the writer needs to judge it: it would not be sent again.
+  if (o.judging) {
+    const problem = await o.onRead({ trial: { replies, dropped: record.dropped } });
+    if (problem) { await o.mark('failed', `Read, but what was thrown away could not be saved: ${problem}`); return bad(`Read, but not saved: ${problem}`, { stop: true }, 500); }
+  }
 
   // What the writer already confirmed from this scene: is each line still in it?
   const gone: string[] = [];

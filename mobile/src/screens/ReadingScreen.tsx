@@ -192,7 +192,7 @@ export default function ReadingScreen({ route, navigation }: Props) {
       {plan.quality.length > 0 && (
         <>
           <Text style={styles.h}>How well each model kept to your words</Text>
-          <Text style={styles.small}>Thrown away means the words it gave as proof are not in the scene, or the item did not hold together. You never see those.</Text>
+          <Text style={styles.small}>Thrown away means the words it gave as proof are not in the scene, or the item did not hold together. In the trial scenes you can look at them.</Text>
           {plan.quality.map((x) => <View key={x.model} style={styles.card}><Text style={styles.line}>{qualityLine(x)}</Text></View>)}
         </>
       )}
