@@ -37,3 +37,7 @@ supabase/tests/package-lock.json
 
 # Synthetic saga output (impact build R1): regenerated from a seed by scripts/make-synthetic-saga.mjs
 synthetic-out/
+
+# Real manuscript text from a reading trial: raw model replies, discarded items, side-by-side checks (R3 review fix 1).
+# audits/ carries counts and ids only. Never commit this folder.
+audits-private/
