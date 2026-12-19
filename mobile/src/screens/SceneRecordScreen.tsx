@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import FoggedSheet from '../components/FoggedSheet';
 import {
-  type Edit, INTERACTION_TYPES, type Marks, type RecordItem, type SceneRecord, VALENCES, decisionsFor, droppedWords, foldName,
+  type Edit, INTERACTION_TYPES, type Marks, type RecordItem, type SceneRecord, VALENCES, bulkWords, decisionsFor, droppedWords, foldName,
   loadScene, paragraphs, plural, saveDecisions, saveShouldHave,
 } from '../lib/readingRecord';
 import { supabase } from '../lib/supabase';
@@ -91,6 +91,14 @@ export default function SceneRecordScreen({ route, navigation }: Props) {
     setError(r.error ?? '');
     setScene((s) => (s ? { ...s, trial: r.trial } : s));
     setBusy(false);
+  }
+  // The count first, and Cancel beside it: marking many at once skips the looking that this screen is for.
+  function keepRest() {
+    const w = bulkWords(open.length);
+    Alert.alert(w.ask, w.why, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: w.yes, onPress: () => setMarks((m) => ({ ...m, ...Object.fromEntries(open.map((i) => [i.id, { decision: 'confirm' as const }])) })) },
+    ]);
   }
 
   function fold(into: SceneRecord['names'][number]) {
@@ -203,8 +211,8 @@ export default function SceneRecordScreen({ route, navigation }: Props) {
           </Pressable>
         ) : null}
         {open.length > 0 && (
-          <Pressable style={styles.plain} disabled={busy} onPress={() => setMarks((m) => ({ ...m, ...Object.fromEntries(open.map((i) => [i.id, { decision: 'confirm' as const }])) }))}>
-            <Text style={styles.plainText}>Mark the other {open.length} as kept</Text>
+          <Pressable style={styles.plain} disabled={busy} onPress={keepRest}>
+            <Text style={styles.plainText}>Mark the other {open.length} as kept…</Text>
           </Pressable>
         )}
       </View>

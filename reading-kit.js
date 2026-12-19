@@ -244,6 +244,9 @@ async function trialFile(sb    , projectId        , model        )              
   return { name: `trial-${model.replace(/[^\w.-]+/g, '_')}.json`, body, line: trialLine(counts), error: null };
 }
 
+/** Asked before marking many at once: the count first, and that nobody has looked. */
+const bulkWords = (n        ) => ({ ask: `Mark ${plural(n, 'item')} as kept without looking at each?`, why: 'The word check proves the words are in the scene, not that they mean what the item says. Nothing is saved until you press Save.', yes: `Mark ${num(n)} as kept` });
+
 // ---------------------------------------------------------------- reading one after another
 
 /**
@@ -280,5 +283,5 @@ async function runReading(o
     }
   }
 }
-root.ReadingKit = { TRIAL_SCENES, plural, spanWords, estimateLines, limitWords, qualityLine, sceneStateWords, INTERACTION_TYPES, VALENCES, recordGroups, decisionsFor, paragraphs, loadScene, loadWaiting, saveDecisions, foldName, droppedWords, saveShouldHave, trialCounts, trialLine, trialFile, runReading };
+root.ReadingKit = { TRIAL_SCENES, plural, spanWords, estimateLines, limitWords, qualityLine, sceneStateWords, INTERACTION_TYPES, VALENCES, recordGroups, decisionsFor, paragraphs, loadScene, loadWaiting, saveDecisions, foldName, droppedWords, saveShouldHave, trialCounts, trialLine, trialFile, bulkWords, runReading };
 })(typeof window !== 'undefined' ? window : globalThis);

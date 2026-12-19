@@ -2,6 +2,7 @@
 // generated from it), run against the real migration in an in-memory Postgres. Synthetic names only.
 // Run: cd supabase/tests && node --experimental-transform-types --no-warnings r3_screens.mjs
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
 import * as RK from '../../mobile/src/lib/readingRecord.ts';
 import { actAs, fakeSupabase, freshDb, grantAll, P, R3, sqlFile, tally, U } from './r3_db.mjs';
 
@@ -99,6 +100,10 @@ ok(got.counts.shouldHave === 2 && got.counts.lostToWording === 1 && Math.abs(got
 const kept1 = { groups: [{ items: [{ kept: true }, { kept: true }] }], trial: { dropped: [{ why: 'quote not in the scene', shouldHave: true }] } };
 ok(/More than a quarter/.test(RK.trialLine(RK.trialCounts([kept1]))) && !/More than a quarter/.test(RK.trialLine(RK.trialCounts([{ ...kept1, groups: [{ items: Array(9).fill({ kept: true }) }] }]))), 'over a quarter of the real items lost is said; under it is not');
 ok(/No trial scenes/.test((await RK.trialFile(sb, P, 'custom:other')).error), 'another model has no file');
+const bw = RK.bulkWords(17);
+ok(/\b17 items\b/.test(bw.ask) && /\b17\b/.test(bw.yes) && /without looking/.test(bw.ask) && /Nothing is saved/.test(bw.why), 'marking many at once gives the count first, and says nobody has looked');
+const phone = fs.readFileSync('../../mobile/src/screens/SceneRecordScreen.tsx', 'utf8'), page = fs.readFileSync('../../studio.html', 'utf8');
+ok(/onPress=\{keepRest\}/.test(phone) && /text: 'Cancel', style: 'cancel' \},\s*\{ text: w\.yes/.test(phone) && /rest\.onclick = \(\) => \{ RD\.bulk = true; drawRecord\(\); \$\('#rs-no'\)\.focus\(\)/.test(page) && !/btn solid" id="rs-(rest|yes)/.test(page), 'both apps ask before doing it, with Cancel to hand, and it is never the main button');
 
 console.log('D. the loop');
 const run = async (replies, over = {}) => {

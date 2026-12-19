@@ -285,6 +285,9 @@ export async function trialFile(sb: Sb, projectId: string, model: string): Promi
   return { name: `trial-${model.replace(/[^\w.-]+/g, '_')}.json`, body, line: trialLine(counts), error: null };
 }
 
+/** Asked before marking many at once: the count first, and that nobody has looked. */
+export const bulkWords = (n: number) => ({ ask: `Mark ${plural(n, 'item')} as kept without looking at each?`, why: 'The word check proves the words are in the scene, not that they mean what the item says. Nothing is saved until you press Save.', yes: `Mark ${num(n)} as kept` });
+
 // ---------------------------------------------------------------- reading one after another
 
 type Step = {

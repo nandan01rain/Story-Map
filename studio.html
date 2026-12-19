@@ -573,7 +573,7 @@ textarea.wr-ta{field-sizing:content;width:100%;border:none;background:none;resiz
 button.rd-row:hover{background:var(--panel)} .rd-row .wait{color:var(--gold)}
 .rs{display:flex;flex-direction:column;height:100%}
 .rs-top,.rs-foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--border-dim)}
-.rs-foot{border-bottom:0;border-top:1px solid var(--border-dim)} .rs-top b{font-family:var(--heading);font-size:16px}
+.rs-ask{flex:1;min-width:240px;line-height:1.5} .rs-foot{border-bottom:0;border-top:1px solid var(--border-dim)} .rs-top b{font-family:var(--heading);font-size:16px}
 .rs-cols{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr}
 .rs-cols>div{overflow:auto;padding:14px 18px 40px} .rs-text{border-right:1px solid var(--border-dim);line-height:1.7;font-size:16px} .rs-text p{margin:0 0 .8em}
 .rs-text mark{background:color-mix(in srgb,var(--gold) 40%,transparent);color:inherit;border-radius:2px}
@@ -3441,7 +3441,7 @@ async function acceptProposal(p, chosen){
 // Reading runs while this page is open, one scene per request, and carries on from where it stopped.
 const RK = window.ReadingKit;
 const RD = { plan: null, error: '', waiting: {}, picks: new Set(), q: '', show: 'look', run: null, stop: false, limits: null,
-  scene: null, src: null, marks: {}, sel: null, editing: null, saveErr: '', saving: false, trialLine: '' };
+  scene: null, src: null, marks: {}, sel: null, editing: null, saveErr: '', saving: false, bulk: false, trialLine: '' };
 async function loadPlan(){
   const [p, w] = await Promise.all([callAssistant('reading-plan', { projectId }), RK.loadWaiting(sb, projectId)]);
   RD.error = w.error || p.error || ''; RD.plan = p.data; RD.waiting = w.waiting; RD.limits = null;
@@ -3548,7 +3548,7 @@ async function runScenes(body){
 // One scene: the text on the left, what was taken from it on the right. Marks are kept here and sent together.
 async function openRecord(src){
   if (!src) return;
-  RD.src = { type: src.type, id: src.id }; RD.marks = {}; RD.sel = null; RD.editing = null; RD.saveErr = '';
+  RD.src = { type: src.type, id: src.id }; RD.marks = {}; RD.sel = null; RD.editing = null; RD.saveErr = ''; RD.bulk = false;
   RD.scene = { title: src.title, text: '', groups: [], names: [], trial: null, loading: true }; drawRecord();
   const got = await RK.loadScene(sb, projectId, RD.src);
   if (RD.src.id !== src.id || tab !== 'reading') return;
@@ -3563,7 +3563,7 @@ function drawRecord(){
   const items = s.groups.flatMap((g) => g.items), sel = items.find((i) => i.id === RD.sel), marked = Object.keys(RD.marks).length;
   const open = items.filter((i) => (!i.kept || i.gone) && !RD.marks[i.id]);
   const nextOne = RD.plan && RD.plan.scenes.find((x) => x.id !== RD.src.id && RD.waiting[x.id]);
-  const thrown = s.trial ? s.trial.dropped : [];
+  const thrown = s.trial ? s.trial.dropped : [], bulk = RK.bulkWords(open.length);
   const card = (i) => {
     const m = RD.marks[i.id], ed = RD.editing === i.id, e = (m && m.edit) || {};
     const pick = (f, list, v) => `<select data-e="${f}">${list.map((x) => `<option ${x === v ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
@@ -3587,11 +3587,12 @@ function drawRecord(){
   view.innerHTML = `<div class="rs"><div class="rs-top"><button class="btn" id="rs-back">‹ All scenes</button><b>${esc(s.title || 'Untitled')}</b><span class="status">${s.loading ? 'Loading…' : s.error ? '' : open.length ? `${open.length} to decide` : 'Nothing left to decide'}</span><span style="flex:1"></span>${nextOne ? '<button class="btn" id="rs-next">Next scene to look at ›</button>' : ''}</div>
     <div class="rs-cols"><div class="rs-text">${RK.paragraphs(s.text, sel ? sel.quote : '').map((q) => `<p>${q.parts.map((x) => (x.on ? `<mark>${esc(x.text)}</mark>` : esc(x.text))).join('')}</p>`).join('')}</div>
     <div class="rs-rec">${s.error ? `<p class="as-err">${esc(s.error)}</p>` : ''}${!s.loading && !s.error && !items.length ? '<p class="status">Nothing was taken from this scene.</p>' : ''}${s.groups.map((g) => `<h4>${g.title}</h4>${g.items.map(card).join('')}`).join('')}${thrown.length ? `<h4>Thrown away: ${thrown.length}</h4><div class="status">These did not pass the checks, so they were not kept. Mark any that is true of this scene and should have been.</div>${thrown.map((d, k) => { const w = RK.droppedWords(d); return `<div class="ri kept"><div>${esc(w.text)}</div>${w.quote ? `<div class="ri-q">“${esc(w.quote)}”</div>` : ''}<div class="ri-acts"><span class="status">${esc(d.why)}</span><button class="chip ${d.shouldHave ? 'on' : ''}" data-should="${k}" aria-pressed="${!!d.shouldHave}">Should have been kept</button></div></div>`; }).join('')}` : ''}</div></div>
-    <div class="rs-foot">${RD.saveErr ? `<span class="as-err">${esc(RD.saveErr)}</span>` : ''}<span style="flex:1"></span>${open.length ? `<button class="btn" id="rs-rest">Mark the other ${open.length} as kept</button>` : ''}<button class="btn solid" id="rs-save" ${marked && !RD.saving ? '' : 'disabled'}>${RD.saving ? 'Saving…' : marked ? `Save ${RK.plural(marked, 'decision')}` : 'Nothing marked'}</button></div></div>`;
+    <div class="rs-foot">${RD.saveErr ? `<span class="as-err">${esc(RD.saveErr)}</span>` : ''}${RD.bulk && open.length ? `<span class="rs-ask"><b>${esc(bulk.ask)}</b> <span class="status">${esc(bulk.why)}</span></span><button class="btn" id="rs-no">Cancel</button><button class="btn" id="rs-yes">${esc(bulk.yes)}</button>` : `<span style="flex:1"></span>${open.length ? `<button class="btn" id="rs-rest">Mark the other ${open.length} as kept…</button>` : ''}`}<button class="btn solid" id="rs-save" ${marked && !RD.saving ? '' : 'disabled'}>${RD.saving ? 'Saving…' : marked ? `Save ${RK.plural(marked, 'decision')}` : 'Nothing marked'}</button></div></div>`;
   const text = $('.rs-text'), rec = $('.rs-rec'); text.scrollTop = tTop; rec.scrollTop = rTop;
   $('#rs-back').onclick = async () => { if (leaveRecord()) { await loadPlan(); drawReading(); } };
   const nx = $('#rs-next'); if (nx) nx.onclick = () => { if (leaveRecord()) openRecord(nextOne); };
-  const rest = $('#rs-rest'); if (rest) rest.onclick = () => { for (const i of open) RD.marks[i.id] = { decision: 'confirm' }; drawRecord(); };
+  const rest = $('#rs-rest'); if (rest) rest.onclick = () => { RD.bulk = true; drawRecord(); $('#rs-no').focus(); };
+  const no = $('#rs-no'); if (no) { no.onclick = () => { RD.bulk = false; drawRecord(); }; $('#rs-yes').onclick = () => { RD.bulk = false; for (const i of open) RD.marks[i.id] = { decision: 'confirm' }; drawRecord(); }; }
   rec.querySelectorAll('[data-should]').forEach((b) => (b.onclick = async () => { const k = +b.dataset.should, was = s.trial; rec.querySelectorAll('[data-should]').forEach((x) => (x.disabled = true)); const r = await RK.saveShouldHave(sb, was, k, !was.dropped[k].shouldHave); RD.saveErr = r.error || ''; if (RD.scene === s) { s.trial = r.trial; drawRecord(); } }));
   // Saving clears the marks; a small change made on the way (a learner off, a name folded) keeps the rest.
   const reload = async (err, saved) => { RD.saving = false; RD.saveErr = err || ''; if (!err && saved) { RD.marks = {}; RD.editing = null; } const got = await RK.loadScene(sb, projectId, RD.src); if (RD.scene && !got.error) RD.scene = { ...got, title: got.title || s.title }; RD.waiting = (await RK.loadWaiting(sb, projectId)).waiting; if (RD.scene) drawRecord(); };
