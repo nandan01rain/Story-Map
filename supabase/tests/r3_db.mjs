@@ -2,10 +2,11 @@
 // small stand-in for supabase-js over it. Touches no real database. Not a suite itself.
 import { PGlite } from '@electric-sql/pglite';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
-export const MIG = new URL('../migrations/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+export const MIG = fileURLToPath(new URL('../migrations/', import.meta.url));
 export const sqlFile = (f) => fs.readFileSync(MIG + f, 'utf8');
-const ROOT = new URL('../', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
 export const R3 = '20261219_reading_record.sql';
 export const reverseSql = () => fs.readFileSync(ROOT + 'reverse/20261219_reading_record_reverse.sql', 'utf8');
 export const precheckSql = () => fs.readFileSync(ROOT + 'checks/20261219_precheck.sql', 'utf8');

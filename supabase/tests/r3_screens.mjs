@@ -55,6 +55,8 @@ const marks = {
 };
 const batch = RK.decisionsFor(s.groups, marks);
 ok(batch.length === 4 && !JSON.stringify(batch).includes('ignored'), 'a rename is sent with the yes; what is dropped takes its edits with it', JSON.stringify(batch));
+const changed = item('Character-102 and').id;
+ok(JSON.stringify(RK.decisionsFor(s.groups, { [changed]: { decision: 'dismiss', edit: { valence: 'positive' } } })) === JSON.stringify([{ table: 'edge', id: changed, decision: 'dismiss' }]), 'changed and then dropped: only the drop is sent');
 ok(await RK.saveDecisions(sb, P, batch) === null, 'saved together');
 s = await RK.loadScene(sb, P, { type: 'treatment', id: T[0] });
 ok(item('Character-202').kept && item('Character-202 and').type === 'confrontation' && item('Character-202 and').kept && !item('Place-101'), 'the screen then shows what was decided');
