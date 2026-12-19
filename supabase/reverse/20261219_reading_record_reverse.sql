@@ -241,8 +241,10 @@ drop function if exists public.merge_graph_entity(uuid, uuid, uuid, uuid);
 drop function if exists public.decide_reading(uuid, jsonb);
 drop function if exists public.record_reading(jsonb);
 drop function if exists public.claim_reading(uuid, uuid, text, uuid, text, text);
-drop function if exists public.reading_queue(uuid, uuid, text);
-drop function if exists public.reading_sources(uuid);
+drop function if exists public.reading_totals(uuid, uuid);
+drop function if exists public.reading_queue(uuid, uuid, text, int);
+drop function if exists public.reading_roster(uuid, uuid);
+drop function if exists public.reading_sources(uuid, uuid);
 drop function if exists public.graph_on_braid(text, uuid, text);
 
 update public.graph_nodes set properties = properties || jsonb_build_object('r3', jsonb_strip_nulls(jsonb_build_object(

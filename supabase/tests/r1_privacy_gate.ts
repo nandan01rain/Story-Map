@@ -119,93 +119,18 @@ ok('error' in e, 'engineFor: a caller that names no texts is gated, not waved th
 
 const idx = await Deno.readTextFile(new URL('../functions/assistant/index.ts', import.meta.url));
 const fn = (name: string) => { const i = idx.indexOf(`async function ${name}(`); return idx.slice(i, idx.indexOf('\nasync function ', i + 10)); };
-const ask = fn('handleAsk'), index = fn('handleIndex'), graph = fn('handleGraph');
+const ask = fn('handleAsk'), index = fn('handleIndex');
 ok(/engineFor\([^)]*sent, false\)/.test(ask), 'ask: engineFor gets what is sent, not exemptable');
 ok(ask.indexOf('voyageGate(') > -1 && ask.indexOf('voyageGate(') < ask.indexOf('voyage(vKey'), 'ask: the Voyage gate comes before any query embedding');
 ok(/vGate\.ok \? await voyageKey/.test(ask), 'ask: a refused Voyage gate means no key, so exact-word search');
 ok(ask.indexOf('engineFor(') < ask.indexOf('retrieve('), 'ask: the model gate comes before retrieval');
 ok(index.indexOf('voyageGate(') > -1 && index.indexOf('voyageGate(') < index.indexOf('embed('), 'index: the Voyage gate comes before embedding');
-ok(/req\.clone\(\)\.json\(\)/.test(graph) && /engineFor\([^)]*sent, true\)/.test(graph), 'graph: reads the body and gates on its title and content');
-ok(graph.indexOf('engineFor(') < graph.indexOf('handleExtractGraph('), 'graph: the gate comes before extraction');
-ok(/manuscriptGate\(config, engine\.model\.provider/.test(graph), 'graph: hands the extraction its gate');
-const eg = await Deno.readTextFile(new URL('../functions/assistant/extract-graph.ts', import.meta.url));
-ok(eg.indexOf('gate(carried') > eg.indexOf('rosterText') && eg.indexOf('gate(carried') < eg.indexOf('upsertEvent(supabase'),
-  'extraction: gates after the roster is read and before anything is written or sent');
-
-// ---- review fix 1: the reading route gates everything its prompt carries ----------------------------------
-// The prompt holds the passage, the title, the viewpoint name AND the project's character roster with aliases.
-// A synthetic passage must not carry a real roster out under the synthetic exemption.
-console.log('\nThe reading route gates its roster (R1 review fix 1)');
-{
-  const { handleExtractGraph } = await import('../functions/assistant/extract-graph.ts');
-  const NOT_A_TOKEN = 'Fixture Person'; // stands for a real name: anything that is not a placeholder token
-  // A stand-in database: every chain resolves; the roster query returns the given characters.
-  const fakeDb = (roster: { id: string; label: string; properties: Record<string, unknown> }[]) => {
-    const chain = (table: string): any => {
-      const state = { select: '', single: false, filters: [] as string[] };
-      const p: any = new Proxy({}, {
-        get(_t, k) {
-          if (k === 'then') {
-            const data = table === 'graph_nodes' && state.filters.includes('node_type=character') ? roster
-              : state.single ? { id: '00000000-0000-4000-8000-0000000000e1' } : null;
-            return (res: (v: unknown) => void) => res({ data, error: null });
-          }
-          return (...args: unknown[]) => {
-            if (k === 'eq') state.filters.push(`${args[0]}=${args[1]}`);
-            if (k === 'single' || k === 'maybeSingle') state.single = k === 'single';
-            return p;
-          };
-        },
-      });
-      return p;
-    };
-    return { from: chain };
-  };
-  const sent: string[] = [];
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = (async (_url: string, init?: RequestInit) => {
-    sent.push(String(init?.body ?? ''));
-    const empty = JSON.stringify({ characters: [], interactions: [], facts: [] });
-    return new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content: empty }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1 } }), { status: 200, headers: { 'content-type': 'application/json' } });
-  }) as typeof fetch;
-  const engine = {
-    model: { provider: 'groq', label: LABEL, dialect: 'openai', baseUrl: 'https://stand-in.invalid/v1', id: 'stand-in-model', structured: 'json_object' },
-    apiKey: 'placeholder-key-not-real',
-    capability: { ok: true, tools: false, structured: 'json_object', extras: false },
-  };
-  const jsonRes = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-  const run = async (cfg: unknown, roster: { id: string; label: string; properties: Record<string, unknown> }[], body: Record<string, unknown>) => {
-    sent.length = 0;
-    const req = new Request('http://local/extract-graph', { method: 'POST', body: JSON.stringify({ projectId: 'p1', chapterId: 'c1', ...body }) });
-    const gate = (texts: string[], exemptable: boolean) => server.manuscriptGate(cfg as server.PrivacyConfig, 'groq', LABEL, texts, exemptable);
-    // deno-lint-ignore no-explicit-any
-    const res = await (handleExtractGraph as any)(req, fakeDb(roster), U, jsonRes, engine, () => {}, gate);
-    return { status: res.status, body: await res.json(), sent: [...sent] };
-  };
-  // Long enough to make a chunk (the chunker drops anything under 120 characters).
-  const LONG_SYN = `${SYN} ${'Character-017 waits by Place-004 while the light changes slowly. '.repeat(4)}`.trim();
-  const LONG_REAL = LONG_SYN.replace(server.SYNTHETIC_MARKER, '').trim();
-  const synthBody = { title: `${server.SYNTHETIC_MARKER} B1 · Scene 0001 · Event-001`, content: LONG_SYN };
-  try {
-    let r = await run({}, [{ id: 'n1', label: NOT_A_TOKEN, properties: { aliases: [] } }], synthBody);
-    ok(r.sent.length === 0 && r.status === 400 && /not sent to Groq/.test(r.body.error ?? ''),
-      'synthetic passage, a real-looking roster, nothing recorded: refused, nothing leaves', `status ${r.status}, ${r.sent.length} request(s)`);
-    r = await run({}, [{ id: 'n1', label: 'Character-017', properties: { aliases: [NOT_A_TOKEN] } }], synthBody);
-    ok(r.sent.length === 0 && r.status === 400, 'a real-looking alias on a placeholder character: refused');
-    r = await run({}, [{ id: 'n1', label: 'Character-017', properties: { aliases: [] } }], { ...synthBody, povCharacter: NOT_A_TOKEN });
-    ok(r.sent.length === 0 && r.status === 400, 'a real-looking viewpoint name: refused');
-    r = await run({}, [{ id: 'n1', label: 'Character-017', properties: { aliases: ['Character-018'] } }], { ...synthBody, povCharacter: 'Character-017' });
-    ok(r.status === 200 && r.sent.length > 0, 'synthetic passage, placeholder roster and viewpoint: allowed');
-    r = await run({}, [], synthBody);
-    ok(r.status === 200 && r.sent.length > 0, 'synthetic passage, empty roster: allowed');
-    r = await run({}, [], { ...synthBody, title: 'An ordinary title' });
-    ok(r.sent.length === 0 && r.status === 400, 'a title that is not synthetic: refused');
-    r = await run(terms('paid', 'not_allowed'), [{ id: 'n1', label: NOT_A_TOKEN, properties: { aliases: [] } }], { title: 'An ordinary title', content: LONG_REAL });
-    ok(r.status === 200 && r.sent.some((b) => b.includes(NOT_A_TOKEN)), 'recorded terms that allow it: the roster goes, as before');
-  } finally {
-    globalThis.fetch = realFetch;
-  }
-}
+// Reading scenes (R3's reading.ts replaced the old chapter extractor). What it does with each case, including
+// real-looking names and aliases beside synthetic text (R1 review fix 1), is run in r3_reading.mjs section E.
+const rd = await Deno.readTextFile(new URL('../functions/assistant/reading.ts', import.meta.url));
+ok(/const carried = \[title, text, /.test(rd) && /engineFor\([^)]*carried, true\)/.test(rd), 'reading: gates on the title, the scene and the known names it would send');
+ok(rd.indexOf('engineFor(ctx.meta') > rd.indexOf("rpc('reading_roster'") && rd.indexOf('engineFor(ctx.meta') < rd.indexOf("rpc('claim_reading'") && rd.indexOf('engineFor(ctx.meta') < rd.indexOf('o.deps.call('),
+  'reading: after the names are read, and before anything is claimed or sent');
 
 // ---- both apps show it ---------------------------------------------------------------------------------------
 console.log('\nBoth apps show it');

@@ -14,6 +14,7 @@ const suites = [
   ['supabase/tests', 'node', ['stageA_keys.mjs']],
   ['supabase/tests', 'node', ['r1_backup_tables.mjs']],
   ['supabase/tests', 'node', ['r3_record.mjs']],
+  ['supabase/tests', 'node', ['--experimental-transform-types', '--no-warnings', 'r3_reading.mjs']],
   ['supabase/tests', 'npx', [...DENO, 'stage1_guard.ts']],
   ['supabase/tests', 'npx', [...DENO, 'stage3_tool.ts']],
   ['supabase/tests', 'npx', [...DENO, 'stage7_authorship.ts']],
@@ -39,7 +40,7 @@ for (const [cwd, cmd, args] of suites) {
   if (m) { total += +m[1]; failed += +m[2]; }
   const line = m ? `${m[1]} passed, ${m[2]} failed` : `no result line (exit ${r.status})`;
   if (!m || +m[2] > 0 || r.status !== 0) bad = true;
-  console.log(`${name}: ${line}`);
+  console.log(`${name}: ${line}${r.status === 0 ? '' : ` (exit ${r.status}${r.error ? `, ${r.error.message}` : ''}: ${r.stderr.trim().split('\n').at(-1) ?? ''})`}`);
 }
 for (const [cwd, cmd, args] of checks) {
   const r = run(cwd, cmd, args);

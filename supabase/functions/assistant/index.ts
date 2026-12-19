@@ -9,7 +9,9 @@
 //   POST /assistant/test           -- the test call: what a model can do (probe.ts)
 //   POST /assistant/index          -- chunk and embed a chapter or document (needs a Voyage key)
 //   POST /assistant/ask            -- retrieve, then ask Icarus or Daedalus
-//   POST /assistant/extract-graph  -- read prose into the character knowledge graph
+//   POST /assistant/reading-plan   -- what there is to read into the record, and what it would cost
+//   POST /assistant/reading-next   -- read one scene into the record (extract-graph: the older apps' name for it)
+//   POST /assistant/model-test     -- the synthetic test set, for a saved model
 //
 // WHO MAY CALL IT: a signed-in account (the gateway checks the JWT, and so does this), AND only an
 // account named in ASSISTANT_ALLOWED_USER_IDS. Unset, it answers nobody.
@@ -34,7 +36,7 @@ import { capabilityKey, engineFor, logRun, type RunRow } from './engine.ts';
 import { adminStore, allowed, getKey, type KeyStore, scrub, setKey } from './keys.ts';
 import { resolveConfig, SLOT_LABEL } from './models.ts';
 import { probeModel } from './probe.ts';
-import { handleExtractGraph } from './extract-graph.ts';
+import { readingNext, readingPlan } from './reading.ts';
 import { isRetiredDoc, type ToolContext } from './library.ts';
 import { retrieve, voyage } from './retrieval.ts';
 import { manuscriptGate, type PrivacyConfig } from './privacy.ts';
@@ -100,7 +102,7 @@ Deno.serve(async (req) => {
     if (route === 'test') return await handleTest(req, ctx);
     if (route === 'index') return await handleIndex(req, ctx);
     if (route === 'ask') return await handleAsk(req, ctx);
-    if (route === 'extract-graph') return await handleGraph(req, ctx);
+    if (route === 'reading-plan' || route === 'reading-next' || route === 'extract-graph') return await handleReading(req, ctx, route);
     if (route === 'model-test') return await handleModelTest(req, ctx);
     return json({ error: `Unknown route: ${route}` }, 404);
   } catch (e) {
@@ -384,36 +386,16 @@ async function handleModelTest(req: Request, ctx: Ctx) {
   }
 }
 
-// ---------------------------------------------------------------- the knowledge graph
+// ---------------------------------------------------------------- reading scenes into the record (reading.ts)
 
-async function handleGraph(req: Request, ctx: Ctx) {
-  // Read a copy of the body for the gate; handleExtractGraph reads the original.
-  let body: Record<string, unknown> = {};
-  try { body = await req.clone().json(); } catch { /* handleExtractGraph reports a bad body */ }
-  const sent = [String(body.title ?? ''), String(body.content ?? '')].filter(Boolean);
-  const engine = await engineFor(ctx.meta, 'reading', ctx.store, ctx.secret, ctx.userId, sent, true);
-  if ('error' in engine) return json({ error: engine.error }, 400);
-  const t0 = Date.now();
-  const tally = { requests: 0, rate_limited: 0, input_tokens: 0, output_tokens: 0, failed: 0 };
-  const base: RunRow = {
-    job: 'reading', route: 'extract-graph', provider: engine.model.provider, model: engine.model.id,
-    ms: 0, requests: 0, rate_limited: 0, input_tokens: 0, output_tokens: 0, outcome: 'ok',
-  };
-  try {
-    const config = ((ctx.meta?.assistant_config ?? {}) as PrivacyConfig);
-    const res = await handleExtractGraph(req, ctx.supabase, ctx.userId, json, engine, (r) => {
-      tally.requests += r.requests; tally.rate_limited += r.rateLimited;
-      tally.input_tokens += r.inputTokens; tally.output_tokens += r.outputTokens;
-      if (r.format === 'failed') tally.failed++;
-    }, (texts, exemptable) => manuscriptGate(config, engine.model.provider, engine.model.label, texts, exemptable));
-    const { failed, ...counts } = tally;
-    await logRun(ctx.supabase, ctx.userId, { ...base, ...counts, ms: Date.now() - t0, format: failed ? 'failed' : 'ok' });
-    return res;
-  } catch (e) {
-    const message = scrub(e instanceof Error ? e.message : 'Reading failed.', [engine.apiKey]);
-    await logRun(ctx.supabase, ctx.userId, { ...base, ms: Date.now() - t0, outcome: e instanceof RateLimited ? 'rate_limited' : 'error', error: message });
-    return json({ error: message, slowed: e instanceof RateLimited }, 502);
-  }
+async function handleReading(req: Request, ctx: Ctx, route: string) {
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  if (route === 'reading-plan') { const r = await readingPlan(body, ctx); return json(r.body, r.status); }
+  if (route === 'reading-next') { const r = await readingNext(body, ctx, { call: callModel }); return json(r.body, r.status); }
+  // extract-graph: what an app from before R3 calls on leaving a chapter. The same reader now, for that one
+  // chapter, from the saved text; it sends nothing without the writer's go-ahead.
+  const r = await readingNext({ projectId: body.projectId, picks: [{ type: 'chapter', id: body.chapterId }] }, ctx, { call: callModel });
+  return json(r.body.needsGoAhead ? { extracted: 0, flagged: 0, unchanged: true } : { extracted: r.body.kept ?? 0, flagged: 0, ...r.body }, r.body.needsGoAhead ? 200 : r.status);
 }
 
 // Daedalus reasons about the shape of the saga, and top-N passage retrieval cannot show

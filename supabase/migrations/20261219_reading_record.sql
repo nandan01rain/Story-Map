@@ -231,7 +231,7 @@ grant select, insert, update, delete on table public.scene_reads to authenticate
 -- ---------------------------------------------------------------- 4. the functions
 -- Every source there is, one row each: the newest LIVE version of a scene sketch, and every chapter with
 -- prose. A sketch that became a chapter with prose is not read twice. `why_not` names what is left out.
-create or replace function public.reading_sources(p_project_id uuid)
+create or replace function public.reading_sources(p_project_id uuid, p_source_id uuid default null)
 returns table (source_type text, source_id uuid, title text, body text, source_hash text, place int, seq numeric, other_live int, why_not text)
 language sql stable set search_path = public as $$
   with live as (
@@ -257,10 +257,12 @@ language sql stable set search_path = public as $$
   )
   select s.source_type, s.source_id, s.title, s.body, md5(s.body), s.place, s.seq, s.other_live, s.why_not
     from (select * from sketches union all select * from prose) s
+   where p_source_id is null or s.source_id = p_source_id
 $$;
 
--- The queue, without the text. state: unread | changed | read | failed | reading | not_read.
-create or replace function public.reading_queue(p_project_id uuid, p_branch_id uuid, p_model text)
+-- The queue, without the text, 1,000 rows at a time (the API stops a list there without saying so).
+-- state: unread | changed | read | failed | reading | not_read.
+create or replace function public.reading_queue(p_project_id uuid, p_branch_id uuid, p_model text, p_offset int default 0)
 returns table (source_type text, source_id uuid, title text, chars int, source_hash text, place int, seq numeric, other_live int, why_not text,
                state text, attempts int, error text, found int, kept int, discarded int)
 language sql stable set search_path = public as $$
@@ -277,6 +279,36 @@ language sql stable set search_path = public as $$
     left join scene_reads r on r.project_id = p_project_id and r.branch_id is not distinct from p_branch_id
      and r.source_type = s.source_type and r.source_id = s.source_id and r.source_hash = s.source_hash and r.model = p_model
    order by s.place, s.seq, s.source_id
+   limit 1000 offset greatest(p_offset, 0)
+$$;
+
+-- What each model has done here: scenes read, what they took, what was kept and what failed the quote check.
+create or replace function public.reading_totals(p_project_id uuid, p_branch_id uuid)
+returns table (model text, scenes int, chars bigint, input_tokens bigint, output_tokens bigint, found bigint, kept bigint, discarded bigint, reasons jsonb)
+language sql stable set search_path = public as $$
+  with mine as (select * from scene_reads r where r.project_id = p_project_id and r.branch_id is not distinct from p_branch_id and r.status = 'read')
+  select m.model, count(*)::int, sum(m.chars), sum(m.input_tokens), sum(m.output_tokens), sum(m.found), sum(m.kept), sum(m.discarded),
+         (select coalesce(jsonb_object_agg(w.why, w.n), '{}'::jsonb)
+            from (select e.key as why, sum(e.value::int) as n from mine x cross join lateral jsonb_each_text(x.reasons) e where x.model = m.model group by e.key) w)
+    from mine m group by m.model order by m.model
+$$;
+
+-- Every name already known, in one value (a list would stop at the API's 1,000 rows): the writer's Characters
+-- first, then names read and not dismissed. A name tied to the Characters list appears once, with its aliases.
+create or replace function public.reading_roster(p_project_id uuid, p_branch_id uuid)
+returns jsonb language sql stable set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('node_id', r.node_id, 'cast_id', r.cast_id, 'kind', r.kind, 'name', r.name, 'aliases', r.aliases) order by r.cast_id is null, r.name), '[]'::jsonb)
+    from (
+      select n.id as node_id, c.id as cast_id, 'character'::text as kind, btrim(c.name) as name, coalesce(n.properties -> 'aliases', '[]'::jsonb) as aliases
+        from storyboard_cast c left join graph_nodes n on n.cast_id = c.id and n.project_id = p_project_id and n.branch_id is not distinct from p_branch_id and n.status <> 'dismissed'
+       where c.project_id = p_project_id and btrim(c.name) <> '' and (to_jsonb(c) ->> 'set_aside_at') is null
+      union all
+      select n.id, null, n.node_type, n.label, coalesce(n.properties -> 'aliases', '[]'::jsonb)
+        from graph_nodes n
+       where n.project_id = p_project_id and n.branch_id is not distinct from p_branch_id and n.node_type in ('character', 'location', 'faction')
+         and n.status in ('candidate', 'confirmed') and n.cast_id is null
+         and not (n.node_type = 'character' and exists (select 1 from storyboard_cast c where c.project_id = p_project_id and lower(btrim(c.name)) = lower(n.label) and (to_jsonb(c) ->> 'set_aside_at') is null))
+    ) r
 $$;
 
 -- Take one scene to read it. False when it is already read, or another device has it.
@@ -328,7 +360,7 @@ begin
     raise exception 'That project is not this account''s.';
   end if;
   -- The scene must still say what was read.
-  select s.source_hash into v_now from reading_sources(v_project) s where s.source_type = v_type and s.source_id = v_source;
+  select s.source_hash into v_now from reading_sources(v_project, v_source) s where s.source_type = v_type;
   if v_now is distinct from v_hash then
     update scene_reads set status = 'failed', error = 'The scene changed while it was being read. Nothing was kept; the new text will be read.', finished_at = now()
      where project_id = v_project and branch_id is not distinct from v_branch and source_type = v_type and source_id = v_source and source_hash = v_hash and model = v_model;
@@ -573,7 +605,7 @@ end $$;
 do $$
 declare fn text;
 begin
-  foreach fn in array array['reading_sources(uuid)', 'reading_queue(uuid, uuid, text)', 'claim_reading(uuid, uuid, text, uuid, text, text)',
+  foreach fn in array array['reading_sources(uuid, uuid)', 'reading_roster(uuid, uuid)', 'reading_queue(uuid, uuid, text, int)', 'reading_totals(uuid, uuid)', 'claim_reading(uuid, uuid, text, uuid, text, text)',
                             'record_reading(jsonb)', 'decide_reading(uuid, jsonb)', 'merge_graph_entity(uuid, uuid, uuid, uuid)'] loop
     execute format('revoke all on function public.%s from public', fn);
     if exists (select 1 from pg_roles where rolname = 'anon') then execute format('revoke all on function public.%s from anon', fn); end if;
