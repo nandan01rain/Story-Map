@@ -49,7 +49,8 @@ a{color:var(--gold)}
 .tab.on{color:var(--gold);border-color:var(--gold)}
 #bar .spacer{flex:1}
 .x{background:none;border:1px solid var(--border);color:var(--text);border-radius:8px;width:34px;height:34px;font-size:18px}
-#view{height:calc(100% - 52px);overflow:hidden}
+/* Whatever the bar takes: when the tabs overflow, its scrollbar makes it taller. */
+body{display:flex;flex-direction:column} #bar{flex:none} #view{flex:1;min-height:0;overflow:hidden}
 .note-msg{padding:40px;text-align:center;color:var(--dim);max-width:640px;margin:auto;line-height:1.6}
 
 .btn{background:none;border:1px solid var(--border);color:var(--text);border-radius:8px;padding:4px 12px 4px 10px;font-family:var(--hand);font-size:19px}
