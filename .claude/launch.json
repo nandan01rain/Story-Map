@@ -4,8 +4,24 @@
     {
       "name": "storymap",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "4175", "--directory", "."],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4175",
+        "--directory",
+        "."
+      ],
       "port": 4175
+    },
+    {
+      "name": "reading-harness",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "--experimental-transform-types",
+        "--no-warnings",
+        "scripts/reading-harness.mjs"
+      ],
+      "port": 4180
     }
   ]
 }

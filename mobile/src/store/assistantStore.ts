@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 
 import { type CapabilityReport, type SourceType, type TestSetReport, clearKey, indexSource, indexStatus, keyStatus, saveKey } from '../lib/assistant';
-import { type Job, type PresetId, capabilityKey } from '../lib/assistantModels';
-import { extractGraphForChapter } from '../lib/characterGraph';
+import type { Job, PresetId } from '../lib/assistantModels';
+import type { GoAhead, Limits, Price } from '../lib/readingRecord';
 import { supabase } from '../lib/supabase';
 import type { Override, Terms } from '../lib/privacyGate';
 
@@ -32,6 +32,9 @@ export type AssistantConfig = {
   manuscript_override?: Partial<Record<string, Override>>;
   // The model test set's last result per tested model (impact build R2), keyed like capabilities.
   test_scores?: Record<string, TestSetReport>;
+  // Reading (impact build R3): the writer's go-ahead per project, and their own limits and price per model.
+  reading_go?: Record<string, GoAhead>;
+  reading_limits?: Record<string, Limits & { price?: Price }>;
 };
 const EMPTY_CONFIG: AssistantConfig = { jobs: {}, providers_confirmed: {}, capabilities: {} };
 
@@ -53,14 +56,6 @@ type AssistantState = {
   removeKey: (slot: string) => Promise<string | null>;
   indexProject: (projectId: string) => Promise<void>;
   indexChapter: (projectId: string, chapterId: string, title: string, content: string) => Promise<void>;
-  extractGraph: (params: {
-    projectId: string;
-    chapterId: string;
-    title: string;
-    content: string;
-    book: number;
-    act: number;
-  }) => Promise<void>;
 };
 
 export const useAssistantStore = create<AssistantState>((set, get) => ({
@@ -192,20 +187,6 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
       title,
       content,
     });
-    if (error) set({ lastError: error });
-  },
-
-  // DEVIATION (spec §3.1): extraction is NOT hooked to the debounced autosave. Autosave
-  // fires 1.2s after a keystroke, so a paragraph mid-typing changes hash on almost every
-  // save and would be re-extracted continuously -- content hashing prevents wasted
-  // embedding, not wasted model calls. This runs when the writer leaves the editor
-  // instead, which is the first moment a paragraph is plausibly finished. Gated on the
-  // assistant toggle for the same reason indexing is: it is a paid call.
-  extractGraph: async (params) => {
-    // Runs on the model chosen for reading; with none chosen, nothing is sent.
-    const reading = get().config.jobs.reading;
-    if (!get().enabled || !reading?.model || !get().config.capabilities[capabilityKey(reading.provider ?? '', reading.model)]?.ok) return;
-    const { error } = await extractGraphForChapter(params);
     if (error) set({ lastError: error });
   },
 }));

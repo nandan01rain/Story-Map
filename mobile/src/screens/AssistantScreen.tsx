@@ -113,9 +113,14 @@ export default function AssistantScreen({ route, navigation }: Props) {
     navigation.setOptions({
       title: 'Assistant',
       headerRight: () => (
-        <Pressable onPress={() => navigation.navigate('Proposals', { projectId })} hitSlop={10}>
-          <Text style={styles.headerLink}>Proposals</Text>
-        </Pressable>
+        <View style={{ flexDirection: 'row', gap: 18 }}>
+          <Pressable onPress={() => navigation.navigate('Reading', { projectId })} hitSlop={10}>
+            <Text style={styles.headerLink}>Reading</Text>
+          </Pressable>
+          <Pressable onPress={() => navigation.navigate('Proposals', { projectId })} hitSlop={10}>
+            <Text style={styles.headerLink}>Proposals</Text>
+          </Pressable>
+        </View>
       ),
     });
   }, [navigation, projectId, styles]);

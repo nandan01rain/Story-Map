@@ -260,7 +260,7 @@ export default function BraidScreen({ route, navigation }: Props) {
           {review.nodes + review.links > 0 && (
             <Pressable
               style={[styles.corner, styles.cornerFlag, { top: insets.top + 6, right: insets.right + 46 }]}
-              onPress={() => navigation.navigate('GraphReview', { projectId })}
+              onPress={() => navigation.navigate('Reading', { projectId })}
               hitSlop={12}
             >
               <Icon name="flag" size={15} color={colors.gold} />
@@ -270,8 +270,8 @@ export default function BraidScreen({ route, navigation }: Props) {
           {graph.nodes.length === 0 && !enabled && (
             <View style={styles.offNote}>
               <Text style={styles.offText}>
-                The web builds itself from your prose as you write, but extraction runs through the
-                assistant — turn it on in Settings first.
+                People and events come here when your scenes are read, which uses the assistant. Turn it
+                on on the project page, then open Reading from it.
               </Text>
             </View>
           )}

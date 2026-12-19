@@ -14,7 +14,6 @@ import ProposalsScreen from '../screens/ProposalsScreen';
 import AssistantSettingsScreen from '../screens/AssistantSettingsScreen';
 import BraidScreen from '../screens/BraidScreen';
 import TrashScreen from '../screens/TrashScreen';
-import GraphReviewScreen from '../screens/GraphReviewScreen';
 import DocumentsScreen from '../screens/DocumentsScreen';
 import CharactersScreen from '../screens/CharactersScreen';
 import PatchImportScreen from '../screens/PatchImportScreen';
@@ -32,6 +31,8 @@ import TreatmentScreen from '../screens/TreatmentScreen';
 import TreatmentsScreen from '../screens/TreatmentsScreen';
 import StoryboardScreen from '../screens/StoryboardScreen';
 import JournalScreen from '../screens/JournalScreen';
+import ReadingScreen from '../screens/ReadingScreen';
+import SceneRecordScreen from '../screens/SceneRecordScreen';
 import RulingsScreen from '../screens/RulingsScreen';
 import RulingNewScreen from '../screens/RulingNewScreen';
 import RulingImpactScreen from '../screens/RulingImpactScreen';
@@ -111,7 +112,8 @@ export default function RootNavigator() {
           <Stack.Screen name="AssistantSettings" component={AssistantSettingsScreen} options={{ title: 'Assistant settings' }} />
           <Stack.Screen name="Braid" component={BraidScreen} />
           <Stack.Screen name="Trash" component={TrashScreen} />
-          <Stack.Screen name="GraphReview" component={GraphReviewScreen} />
+          <Stack.Screen name="Reading" component={ReadingScreen} options={{ title: 'Reading' }} />
+          <Stack.Screen name="SceneRecord" component={SceneRecordScreen} options={{ title: 'What was taken' }} />
           <Stack.Screen name="Pages" component={PagesScreen} options={{ title: 'Pages' }} />
           <Stack.Screen name="Page" component={PageScreen} options={{ headerShown: false }} />
           <Stack.Screen name="Treatments" component={TreatmentsScreen} options={{ title: 'Scenes' }} />

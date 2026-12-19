@@ -293,6 +293,20 @@ language sql stable set search_path = public as $$
     from mine m group by m.model order by m.model
 $$;
 
+-- Per scene, what waits for the writer and what has lost its line: {"<scene id>": {"waiting": n, "gone": n}}.
+-- Counted as the screens show it: who is there, what passes between people, and each fact once.
+create or replace function public.reading_waiting(p_project_id uuid, p_branch_id uuid)
+returns jsonb language sql stable set search_path = public as $$
+  select coalesce(jsonb_object_agg(s.source_id, jsonb_build_object('waiting', s.waiting, 'gone', s.gone)), '{}'::jsonb) from (
+    select i.source_id, count(*) filter (where i.status = 'candidate') as waiting, count(*) filter (where i.status = 'confirmed' and i.needs_review) as gone from (
+      select e.source_id, e.status, e.needs_review from graph_edges e
+       where e.project_id = p_project_id and e.branch_id is not distinct from p_branch_id and e.source_id is not null and e.edge_type in ('PRESENT_AT', 'INTERACTS_WITH')
+      union all
+      select n.source_id, n.status, n.needs_review from graph_nodes n
+       where n.project_id = p_project_id and n.branch_id is not distinct from p_branch_id and n.source_id is not null and n.node_type = 'fact'
+    ) i group by i.source_id) s where s.waiting > 0 or s.gone > 0
+$$;
+
 -- Every name already known, in one value (a list would stop at the API's 1,000 rows): the writer's Characters
 -- first, then names read and not dismissed. A name tied to the Characters list appears once, with its aliases.
 create or replace function public.reading_roster(p_project_id uuid, p_branch_id uuid)
@@ -534,7 +548,13 @@ begin
              source = case when v_edit is null or source = 'manual' then source else 'manual_override' end,
              label = case when nullif(btrim(v_edit ->> 'label'), '') is not null then btrim(v_edit ->> 'label')
                           when nullif(btrim(v_edit ->> 'description'), '') is not null then left(btrim(v_edit ->> 'description'), 120) else label end,
-             properties = case when nullif(btrim(v_edit ->> 'description'), '') is not null then properties || jsonb_build_object('description', btrim(v_edit ->> 'description')) else properties end
+             properties = case
+               when nullif(btrim(v_edit ->> 'description'), '') is not null then properties || jsonb_build_object('description', btrim(v_edit ->> 'description'))
+               -- A name put right keeps what the scenes call it, or the next reading would offer the old one as somebody new.
+               when node_type in ('character', 'location', 'faction') and nullif(btrim(v_edit ->> 'label'), '') is not null and lower(btrim(v_edit ->> 'label')) <> lower(label)
+                    and not coalesce(properties -> 'aliases', '[]'::jsonb) ? label
+                 then properties || jsonb_build_object('aliases', coalesce(properties -> 'aliases', '[]'::jsonb) || to_jsonb(label))
+               else properties end
        where id = v_id and project_id = p_project_id;
       get diagnostics n = row_count;
       if v_to = 'dismissed' then
@@ -605,7 +625,7 @@ end $$;
 do $$
 declare fn text;
 begin
-  foreach fn in array array['reading_sources(uuid, uuid)', 'reading_roster(uuid, uuid)', 'reading_queue(uuid, uuid, text, int)', 'reading_totals(uuid, uuid)', 'claim_reading(uuid, uuid, text, uuid, text, text)',
+  foreach fn in array array['reading_sources(uuid, uuid)', 'reading_roster(uuid, uuid)', 'reading_waiting(uuid, uuid)', 'reading_queue(uuid, uuid, text, int)', 'reading_totals(uuid, uuid)', 'claim_reading(uuid, uuid, text, uuid, text, text)',
                             'record_reading(jsonb)', 'decide_reading(uuid, jsonb)', 'merge_graph_entity(uuid, uuid, uuid, uuid)'] loop
     execute format('revoke all on function public.%s from public', fn);
     if exists (select 1 from pg_roles where rolname = 'anon') then execute format('revoke all on function public.%s from anon', fn); end if;

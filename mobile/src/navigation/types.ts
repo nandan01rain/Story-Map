@@ -68,6 +68,10 @@ export type SignedInStackParamList = {
   DriveImport: { projectId: string };
   Assistant: { projectId: string; chapterId?: string };
   Proposals: { projectId: string };
+  /** Reading scenes into the record: the plan, the trial, the run, and what waits for the writer (R3). */
+  Reading: { projectId: string };
+  /** One scene's text with what was taken from it, to keep, change or drop. */
+  SceneRecord: { projectId: string; source: { type: 'treatment' | 'chapter'; id: string }; title: string };
   AssistantSettings: undefined;
   /**
    * `focusNodeId` opens the web on one thing rather than on the saga.
@@ -78,5 +82,4 @@ export type SignedInStackParamList = {
    */
   Braid: { projectId: string; focusNodeId?: string };
   Trash: { projectId: string };
-  GraphReview: { projectId: string };
 };

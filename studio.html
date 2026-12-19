@@ -559,6 +559,30 @@ textarea.wr-ta{field-sizing:content;width:100%;border:none;background:none;resiz
 .pr-src mark{background:color-mix(in srgb,var(--gold) 28%,transparent);color:inherit}
 .pr-acts{display:flex;justify-content:flex-end;gap:12px;margin-top:10px}
 .pr-acts .btn[disabled]{opacity:.45;cursor:default}
+/* Reading (impact build R3): the plan and the scenes, then one scene beside what was taken from it. */
+.rd{max-width:980px;margin:0 auto;padding:16px 18px 60px;height:100%;overflow:auto}
+.rd h3{font-family:var(--heading);margin:0 0 4px} .rd h4{font-family:var(--serif);color:var(--gold);margin:22px 0 4px}
+.rd-card{border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-top:12px;background:var(--panel);line-height:1.55;font-size:14.5px}
+.rd-card.ask{border-color:var(--gold)}
+.rd-limits{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px} .rd-limits label{display:grid;gap:2px;width:128px}
+.rd-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.rd .btn[disabled],.rs .btn[disabled]{opacity:.45;cursor:default}
+.rd-find{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0} .rd-find input{flex:1;min-width:180px}
+.rd-row{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;border:0;border-bottom:1px solid var(--border-dim);background:none;color:var(--text);padding:9px 4px}
+.rd-row input{margin-top:5px;accent-color:var(--gold)} .rd-row>span{flex:1;display:grid;gap:2px}
+button.rd-row:hover{background:var(--panel)} .rd-row .wait{color:var(--gold)}
+.rs{display:flex;flex-direction:column;height:100%}
+.rs-top,.rs-foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--border-dim)}
+.rs-foot{border-bottom:0;border-top:1px solid var(--border-dim)} .rs-top b{font-family:var(--heading);font-size:16px}
+.rs-cols{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr}
+.rs-cols>div{overflow:auto;padding:14px 18px 40px} .rs-text{border-right:1px solid var(--border-dim);line-height:1.7;font-size:16px} .rs-text p{margin:0 0 .8em}
+.rs-text mark{background:color-mix(in srgb,var(--gold) 40%,transparent);color:inherit;border-radius:2px}
+@media(max-width:800px){.rs-cols{grid-template-columns:1fr;grid-template-rows:1fr 1.3fr}.rs-text{border-right:0;border-bottom:1px solid var(--border)}}
+.rs h4{font-family:var(--serif);color:var(--gold);margin:18px 0 4px} .rs h4:first-child{margin-top:0}
+.ri{border:1px solid var(--border-dim);border-radius:8px;padding:8px 11px;margin-top:8px;background:var(--panel)}
+.ri.sel{border-color:var(--gold)} .ri.dropped>.ri-t{opacity:.5;text-decoration:line-through} .ri.kept{background:none}
+.ri-t{cursor:pointer;line-height:1.45} .ri-q{font-style:italic;color:var(--dim);font-size:13.5px;border-left:2px solid var(--border);padding-left:8px;margin-top:4px;cursor:pointer}
+.ri-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center} .ri-edit{display:grid;gap:6px;margin-top:8px}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
@@ -570,6 +594,8 @@ textarea.wr-ta{field-sizing:content;width:100%;border:none;background:none;resiz
 <script src="provenance-kit.js"></script>
 <!-- The assistant's rules (fix-never-add, word for word) and its engines: copies of the server's. -->
 <script src="assistant-kit.js"></script>
+<!-- Reading scenes into the record: generated from the phone's lib/readingRecord.ts. -->
+<script src="reading-kit.js"></script>
 </head>
 <body>
 <div id="bar">
@@ -584,6 +610,7 @@ textarea.wr-ta{field-sizing:content;width:100%;border:none;background:none;resiz
   <button class="tab" data-tab="decisions">Decisions</button>
   <!-- Only while the assistant is on (handoff §64). -->
   <button class="tab" data-tab="assistant" hidden>✦ Assistant</button>
+  <button class="tab" data-tab="reading" hidden>Reading</button>
   <button class="tab" data-tab="proposals" hidden>Proposals</button>
   <span class="spacer"></span>
   <button class="x" id="close" title="Close">&times;</button>
@@ -2836,7 +2863,7 @@ const NOT_DEPLOYED = 'The assistant is not set up on the server yet: the Edge Fu
 const asConfig = () => ({ jobs: {}, providers_confirmed: {}, capabilities: {}, ...(acct.assistant_config || {}) });
 
 function syncAssistantTabs(){
-  document.querySelectorAll('[data-tab="assistant"],[data-tab="proposals"]').forEach((b) => { b.hidden = journalOnly || acct.assistant_enabled !== true; });
+  document.querySelectorAll('[data-tab="assistant"],[data-tab="reading"],[data-tab="proposals"]').forEach((b) => { b.hidden = journalOnly || acct.assistant_enabled !== true; });
 }
 async function setAssistantOn(on){
   const { data, error } = await sb.auth.updateUser({ data: { assistant_enabled: on } });
@@ -3408,11 +3435,186 @@ async function acceptProposal(p, chosen){
   return stale('This kind of proposal is not known to this version of the app.');
 }
 
+/* ====================================================================== reading scenes into the record */
+// Impact build R3. Everything about WHAT is asked, grouped, sent and said is reading-kit.js, generated from the
+// phone's lib/readingRecord.ts; this is only the drawing. The phone's ReadingScreen and SceneRecordScreen match it.
+// Reading runs while this page is open, one scene per request, and carries on from where it stopped.
+const RK = window.ReadingKit;
+const RD = { plan: null, error: '', waiting: {}, picks: new Set(), q: '', show: 'look', run: null, stop: false, limits: null,
+  scene: null, src: null, marks: {}, sel: null, editing: null, saveErr: '', saving: false };
+async function loadPlan(){
+  const [p, w] = await Promise.all([callAssistant('reading-plan', { projectId }), RK.loadWaiting(sb, projectId)]);
+  RD.error = w.error || p.error || ''; RD.plan = p.data; RD.waiting = w.waiting; RD.limits = null;
+}
+async function renderReading(){
+  if (acct.assistant_enabled !== true) { view.innerHTML = '<div class="note-msg">Reading uses the assistant, which is off. Switch it on in the ✦ Assistant tab or in the web app\'s menu.</div>'; return; }
+  RD.scene = null;
+  await loadPlan();
+  if (RD.plan && !Object.keys(RD.waiting).length && RD.show === 'look') RD.show = 'all';
+  drawReading();
+}
+const rdKey = (s) => s.type + ':' + s.id;
+function drawReading(){
+  if (tab !== 'reading' || RD.scene) return;
+  const p = RD.plan, old = $('.rd'), top = old ? old.scrollTop : 0;
+  if (!p) { view.innerHTML = `<div class="note-msg">${esc(RD.error || 'The plan could not be loaded.')}</div>`; return; }
+  const cur = p.estimates.find((e) => e.current), others = p.estimates.filter((e) => !e.current), running = RD.run && RD.run.running;
+  const trial = p.trial.read < p.trial.need, left = Math.min(RK.TRIAL_SCENES, p.trial.need - p.trial.read);
+  const own = (cfg) => ((asConfig().reading_limits || {})[cfg.key] || {});
+  const d = cur ? RD.limits || (RD.limits = { rpm: cur.limits.rpm, tpm: cur.limits.tpm, rpd: cur.limits.rpd, tpd: cur.limits.tpd, in: own(cur).price && own(cur).price.in, out: own(cur).price && own(cur).price.out }) : null;
+  const field = (k, l) => `<label class="status">${l}<input class="as-in" data-lim="${k}" inputmode="decimal" value="${d[k] ?? ''}" placeholder="none"></label>`;
+  const step = !p.model ? `<div class="rd-card ask">${esc(p.modelProblem || p.blocked)}<div class="rd-acts"><button class="btn solid" data-a="settings">Assistant settings</button></div></div>`
+    : trial ? `<div class="rd-card ask"><b>First, a trial.</b> Choose up to ${left} scene${left === 1 ? '' : 's'} in the list below; only those are read. Then look at each one beside what was taken from it, and decide whether this model is good enough for the rest. ${p.trial.read} of ${p.trial.need} read so far.
+        <div class="rd-acts"><button class="btn solid" data-a="trial" ${RD.picks.size && !running ? '' : 'disabled'}>Read ${RD.picks.size ? `these ${RD.picks.size}` : 'the ones I choose'}</button><span class="status">${RD.picks.size} of ${left} chosen</span></div></div>`
+    : p.blocked ? `<div class="rd-card ask"><b>Next, the full read.</b> ${esc(p.blocked)} Look at the trial scenes first, then at the figures above.
+        <div class="rd-acts"><button class="btn solid" data-a="go" ${running ? 'disabled' : ''}>Go ahead with ${RK.plural(p.counts.due, 'scene')}…</button></div></div>`
+    : `<div class="rd-card">${p.counts.due ? `${RK.plural(p.counts.due, 'scene')} to read${p.counts.changed ? ` (${p.counts.changed} edited since)` : ''}.` : 'Every scene is read as it stands. An edited scene shows here to be read again.'}
+        ${p.counts.due ? `<div class="rd-acts"><button class="btn solid" data-a="all" ${running ? 'disabled' : ''}>Read ${p.counts.due === p.counts.changed ? 'what changed' : 'them'}</button></div>` : ''}</div>`;
+  const inList = p.scenes.filter((s) => {
+    const w = RD.waiting[s.id];
+    if (RD.q && !s.title.toLowerCase().includes(RD.q.toLowerCase())) return false;
+    return RD.show === 'look' ? !!w : RD.show === 'unread' ? s.state !== 'read' : true;
+  });
+  const row = (s) => {
+    const w = RD.waiting[s.id], words = esc(RK.sceneStateWords(s, w)), can = trial && !running && (s.state === 'unread' || s.state === 'changed' || s.state === 'failed');
+    const title = `<span><span>${esc(s.title || 'Untitled')}</span><span class="status ${w ? 'wait' : ''}">${words}</span></span>`;
+    const again = s.state === 'failed' && !running ? `<button class="btn" data-again="${esc(rdKey(s))}">Try again</button>` : '';
+    if (s.state === 'read' || s.state === 'changed' || w) return `<div class="rd-row">${can ? `<input type="checkbox" data-pick="${esc(rdKey(s))}" ${RD.picks.has(rdKey(s)) ? 'checked' : ''} aria-label="Choose">` : ''}${title}<button class="btn" data-open="${esc(rdKey(s))}">Look at it</button></div>`;
+    return `<label class="rd-row">${can ? `<input type="checkbox" data-pick="${esc(rdKey(s))}" ${RD.picks.has(rdKey(s)) ? 'checked' : ''}>` : ''}${title}${again}</label>`;
+  };
+  const tabs = [['look', 'To look at'], ['unread', 'Not read'], ['all', 'All']];
+  view.innerHTML = `<div class="rd"><h3>Reading</h3><span class="status">The model reads your scenes and lists who is there, where, what passes between people, what happens and what somebody learns, each with your own words as proof. Nothing counts until you keep it.</span>
+    ${RD.error ? `<div class="as-err">${esc(RD.error)}</div>` : ''}
+    ${cur ? `<div class="rd-card"><b>${esc(cur.label)} · ${esc(cur.model)}</b>${RK.estimateLines(cur).map((l) => `<div>${esc(l)}</div>`).join('')}
+      <details ${RD.limOpen ? 'open' : ''}><summary class="status">My limits and price</summary><div class="rd-limits">${field('rpm', 'Requests a minute')}${field('tpm', 'Tokens a minute')}${field('rpd', 'Requests a day')}${field('tpd', 'Tokens a day')}${field('in', '$ per million in')}${field('out', '$ per million out')}</div><div class="rd-acts"><button class="btn" data-a="limits">Save these</button></div></details></div>` : ''}
+    ${others.length ? `<details><summary class="status">What your other tested models would take</summary>${others.map((e) => `<div class="rd-card"><b>${esc(e.label)} · ${esc(e.model)}</b>${RK.estimateLines(e).map((l) => `<div>${esc(l)}</div>`).join('')}</div>`).join('')}</details>` : ''}
+    ${step}
+    ${RD.run ? `<div class="rd-card" id="rd-run"></div>` : ''}
+    <h4>Scenes</h4><div class="status">${p.counts.read} read · ${p.counts.changed} edited since · ${p.counts.unread} not read${p.counts.failed ? ` · ${p.counts.failed} failed` : ''}</div>
+    <div class="rd-find">${tabs.map(([k, l]) => `<button class="chip ${RD.show === k ? 'on' : ''}" data-show="${k}">${l}</button>`).join('')}<input id="rd-q" value="${esc(RD.q)}" placeholder="Find a scene"></div>
+    ${inList.map(row).join('') || `<p class="status">${RD.show === 'look' ? 'Nothing is waiting for you.' : 'None.'}</p>`}
+    ${p.quality.length ? `<h4>How well each model kept to your words</h4><div class="status">Thrown away means the words it gave as proof are not in the scene, or the item did not hold together. You never see those.</div>${p.quality.map((x) => `<div class="rd-card">${esc(RK.qualityLine(x))}</div>`).join('')}` : ''}
+    ${p.leftOut.length ? `<details><summary><h4 style="display:inline">Not read: ${p.leftOut.length}</h4></summary>${p.leftOut.map((x) => `<div class="rd-row"><span><span>${esc(x.title || 'Untitled')}</span><span class="status">${esc(x.why || '')}</span></span></div>`).join('')}</details>` : ''}
+    ${p.otherLive.length ? `<details><summary><h4 style="display:inline">Other live versions: ${p.otherLive.length}</h4></summary><div class="status">These scenes have more than one live version. Only the newest is read.</div>${p.otherLive.map((x) => `<div class="rd-row"><span><span>${esc(x.title || 'Untitled')}</span><span class="status">${RK.plural(x.versions, 'other version')} not read</span></span></div>`).join('')}</details>` : ''}</div>`;
+  const box = $('.rd'); box.scrollTop = top; drawRun();
+  const at = (k) => p.scenes.find((s) => rdKey(s) === k);
+  box.querySelectorAll('[data-pick]').forEach((i) => (i.onchange = () => { if (i.checked && RD.picks.size >= left) { i.checked = false; return; } RD.picks[i.checked ? 'add' : 'delete'](i.dataset.pick); drawReading(); }));
+  box.querySelectorAll('[data-open]').forEach((b) => (b.onclick = () => openRecord(at(b.dataset.open))));
+  box.querySelectorAll('[data-again]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); const s = at(b.dataset.again); runScenes({ scope: 'trial', picks: [{ type: s.type, id: s.id }], retry: true }); }));
+  box.querySelectorAll('[data-show]').forEach((b) => (b.onclick = () => { RD.show = b.dataset.show; drawReading(); }));
+  $('#rd-q').oninput = (e) => { RD.q = e.target.value; const c = e.target.selectionStart; drawReading(); const i = $('#rd-q'); i.focus(); i.setSelectionRange(c, c); };
+  box.querySelectorAll('[data-lim]').forEach((i) => (i.oninput = () => { RD.limits[i.dataset.lim] = i.value; }));
+  box.querySelectorAll('[data-a]').forEach((b) => (b.onclick = async () => {
+    const a = b.dataset.a, cfg = asConfig();
+    if (a === 'settings') { AS.settings = true; return go('assistant'); }
+    if (a === 'trial') return runScenes({ scope: 'trial', picks: [...RD.picks].map((k) => { const s = at(k); return { type: s.type, id: s.id }; }) });
+    if (a === 'all') return runScenes({});
+    if (a === 'limits') {
+      const n = (v) => { const x = Number(String(v ?? '').replace(/[,\s]/g, '')); return v !== '' && v != null && Number.isFinite(x) && x >= 0 ? x : undefined; };
+      const one = { rpm: n(d.rpm), tpm: n(d.tpm), rpd: n(d.rpd), tpd: n(d.tpd) };
+      if (n(d.in) !== undefined && n(d.out) !== undefined) one.price = { in: n(d.in), out: n(d.out) };
+      RD.limOpen = true;
+      const err = await saveConfig({ ...cfg, reading_limits: { ...(cfg.reading_limits || {}), [cur.key]: one } });
+      await loadPlan(); if (err) RD.error = err; return drawReading();
+    }
+    if (a === 'go') {
+      if (!confirm(`Read ${RK.plural(p.counts.due, 'scene')} with ${cur.label} · ${cur.model}?\n\n${RK.estimateLines(cur).join('\n')}\n\nYou can pause at any time. If many more scenes become due, you are asked again.`)) return;
+      const err = await saveConfig({ ...cfg, reading_go: { ...(cfg.reading_go || {}), [projectId]: { model: p.model, at: new Date().toISOString(), scenes: p.counts.due, tokens: cur.input + cur.output } } });
+      if (err) { RD.error = err; return drawReading(); }
+      return runScenes({});
+    }
+  }));
+}
+function drawRun(){
+  const box = $('#rd-run'); if (!box || !RD.run) return;
+  box.innerHTML = `${esc(RD.run.line)}${RD.run.running ? `<div class="rd-acts"><button class="btn" id="rd-pause">Pause</button><span class="status">${RD.run.read} read${RD.run.left !== null ? ` · ${RD.run.left} left` : ''} · keep this page open</span></div>` : ''}`;
+  const b = $('#rd-pause'); if (b) b.onclick = () => { RD.stop = true; b.disabled = true; b.textContent = 'Pausing…'; };
+}
+async function runScenes(body){
+  if (RD.run && RD.run.running) return;
+  RD.stop = false; RD.run = { running: true, read: 0, failed: 0, left: null, line: 'Starting…' }; drawReading();
+  await RK.runReading({ next: (b) => callAssistant('reading-next', { projectId, ...b }), body, stopped: () => RD.stop, tick: (s) => { RD.run = s; drawRun(); } });
+  RD.picks.clear(); RD.show = 'look'; await loadPlan(); drawReading();
+}
+
+// One scene: the text on the left, what was taken from it on the right. Marks are kept here and sent together.
+async function openRecord(src){
+  if (!src) return;
+  RD.src = { type: src.type, id: src.id }; RD.marks = {}; RD.sel = null; RD.editing = null; RD.saveErr = '';
+  RD.scene = { title: src.title, text: '', groups: [], names: [], loading: true }; drawRecord();
+  const got = await RK.loadScene(sb, projectId, RD.src);
+  if (RD.src.id !== src.id || tab !== 'reading') return;
+  RD.scene = { ...got, title: got.title || src.title }; drawRecord();
+}
+function leaveRecord(){
+  if (Object.keys(RD.marks).length && !confirm('You have marks here that are not saved. Leave them?')) return false;
+  RD.scene = null; return true;
+}
+function drawRecord(){
+  const s = RD.scene, tEl = $('.rs-text'), rEl = $('.rs-rec'), tTop = tEl ? tEl.scrollTop : 0, rTop = rEl ? rEl.scrollTop : 0;
+  const items = s.groups.flatMap((g) => g.items), sel = items.find((i) => i.id === RD.sel), marked = Object.keys(RD.marks).length;
+  const open = items.filter((i) => (!i.kept || i.gone) && !RD.marks[i.id]);
+  const nextOne = RD.plan && RD.plan.scenes.find((x) => x.id !== RD.src.id && RD.waiting[x.id]);
+  const card = (i) => {
+    const m = RD.marks[i.id], ed = RD.editing === i.id, e = (m && m.edit) || {};
+    const pick = (f, list, v) => `<select data-e="${f}">${list.map((x) => `<option ${x === v ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
+    const kinds = i.kind === 'interaction' ? `<div class="status">${esc(e.interaction_type || i.type)} · ${esc(e.valence || i.valence)}</div>` : '';
+    const same = i.newName ? s.names.filter((n) => n.kind === i.kind && n.node_id !== i.newName.id) : [];
+    return `<div class="ri ${RD.sel === i.id ? 'sel' : ''} ${m && m.decision === 'dismiss' ? 'dropped' : ''} ${i.kept && !i.gone ? 'kept' : ''}" data-i="${i.id}">
+      <div class="ri-t" data-sel="1">${esc((i.newName && e.label) || i.text)}${i.kind === 'interaction' ? `: ${esc(e.description ?? i.description)}` : ''}${i.newName ? ' <span class="status">new name</span>' : ''}${i.kept && !i.gone ? ' <span class="status">kept</span>' : ''}</div>${kinds}
+      ${i.gone ? '<div class="as-warn">You kept this, but its line is no longer in the scene. Keep it or drop it.</div>' : ''}
+      ${i.quote ? `<div class="ri-q" data-sel="1">“${esc(i.quote)}”</div>` : ''}
+      ${i.learners.length ? `<div class="ri-acts"><span class="status">Learnt by</span>${i.learners.map((l) => `<span class="chip">${esc(l.name)} <a href="#" data-off="${l.id}" title="Not ${esc(l.name)}">×</a></span>`).join('')}</div>` : ''}
+      ${ed ? `<div class="ri-edit">${i.newName ? `<label class="status">Name<input class="as-in" data-e="label" value="${esc(e.label ?? i.newName.name)}"></label>` : ''}
+        ${i.kind === 'interaction' ? `${pick('interaction_type', RK.INTERACTION_TYPES, e.interaction_type || i.type)}${pick('valence', RK.VALENCES, e.valence || i.valence)}` : ''}
+        ${i.description !== undefined ? `<label class="status">In your words<textarea class="as-in" data-e="description" rows="2">${esc(e.description ?? i.description)}</textarea></label>` : ''}</div>` : ''}
+      <div class="ri-acts">${i.kept && !i.gone ? '<button class="chip" data-d="undo">Put back to decide</button>' : `
+        <button class="chip ${m && m.decision === 'confirm' ? 'on' : ''}" data-d="confirm">Keep</button>
+        <button class="chip ${m && m.decision === 'dismiss' && !m.notAName ? 'on' : ''}" data-d="dismiss">${i.kind === 'character' || i.kind === 'location' || i.kind === 'faction' ? 'Not here' : 'Drop'}</button>
+        ${i.newName ? `<button class="chip ${m && m.notAName ? 'on' : ''}" data-d="notname">Not a name</button>` : ''}
+        ${i.newName || i.description !== undefined ? `<button class="chip ${ed ? 'on' : ''}" data-d="edit">${ed ? 'Close' : 'Change'}</button>` : ''}
+        ${same.length ? `<select data-same="1" aria-label="Same as"><option value="">Same as…</option>${same.map((n, k) => `<option value="${k}">${esc(n.name)}</option>`).join('')}</select>` : ''}`}</div></div>`;
+  };
+  view.innerHTML = `<div class="rs"><div class="rs-top"><button class="btn" id="rs-back">‹ All scenes</button><b>${esc(s.title || 'Untitled')}</b><span class="status">${s.loading ? 'Loading…' : s.error ? '' : open.length ? `${open.length} to decide` : 'Nothing left to decide'}</span><span style="flex:1"></span>${nextOne ? '<button class="btn" id="rs-next">Next scene to look at ›</button>' : ''}</div>
+    <div class="rs-cols"><div class="rs-text">${RK.paragraphs(s.text, sel ? sel.quote : '').map((q) => `<p>${q.parts.map((x) => (x.on ? `<mark>${esc(x.text)}</mark>` : esc(x.text))).join('')}</p>`).join('')}</div>
+    <div class="rs-rec">${s.error ? `<p class="as-err">${esc(s.error)}</p>` : ''}${!s.loading && !s.error && !items.length ? '<p class="status">Nothing was taken from this scene.</p>' : ''}${s.groups.map((g) => `<h4>${g.title}</h4>${g.items.map(card).join('')}`).join('')}</div></div>
+    <div class="rs-foot">${RD.saveErr ? `<span class="as-err">${esc(RD.saveErr)}</span>` : ''}<span style="flex:1"></span>${open.length ? `<button class="btn" id="rs-rest">Mark the other ${open.length} as kept</button>` : ''}<button class="btn solid" id="rs-save" ${marked && !RD.saving ? '' : 'disabled'}>${RD.saving ? 'Saving…' : marked ? `Save ${RK.plural(marked, 'decision')}` : 'Nothing marked'}</button></div></div>`;
+  const text = $('.rs-text'), rec = $('.rs-rec'); text.scrollTop = tTop; rec.scrollTop = rTop;
+  $('#rs-back').onclick = async () => { if (leaveRecord()) { await loadPlan(); drawReading(); } };
+  const nx = $('#rs-next'); if (nx) nx.onclick = () => { if (leaveRecord()) openRecord(nextOne); };
+  const rest = $('#rs-rest'); if (rest) rest.onclick = () => { for (const i of open) RD.marks[i.id] = { decision: 'confirm' }; drawRecord(); };
+  // Saving clears the marks; a small change made on the way (a learner off, a name folded) keeps the rest.
+  const reload = async (err, saved) => { RD.saving = false; RD.saveErr = err || ''; if (!err && saved) { RD.marks = {}; RD.editing = null; } const got = await RK.loadScene(sb, projectId, RD.src); if (RD.scene && !got.error) RD.scene = { ...got, title: got.title || s.title }; RD.waiting = (await RK.loadWaiting(sb, projectId)).waiting; if (RD.scene) drawRecord(); };
+  $('#rs-save').onclick = async () => { RD.saving = true; drawRecord(); await reload(await RK.saveDecisions(sb, projectId, RK.decisionsFor(s.groups, RD.marks)), true); };
+  rec.querySelectorAll('[data-i]').forEach((el) => {
+    const i = items.find((x) => x.id === el.dataset.i), mark = (m) => { if (m) RD.marks[i.id] = { ...m, edit: (RD.marks[i.id] || {}).edit }; else delete RD.marks[i.id]; };
+    el.querySelectorAll('[data-sel]').forEach((x) => (x.onclick = () => { RD.sel = i.id; drawRecord(); const mk = $('.rs-text mark'); if (mk) mk.scrollIntoView({ block: 'center' }); }));
+    el.querySelectorAll('[data-d]').forEach((b) => (b.onclick = async () => {
+      const a = b.dataset.d, m = RD.marks[i.id];
+      if (a === 'undo') return reload(await RK.saveDecisions(sb, projectId, [{ table: i.table, id: i.id, decision: 'candidate' }]));
+      if (a === 'edit') RD.editing = RD.editing === i.id ? null : i.id;
+      else if (a === 'notname') mark(m && m.notAName ? null : { decision: 'dismiss', notAName: true });
+      else mark(m && m.decision === a && !m.notAName ? null : { decision: a });
+      drawRecord();
+    }));
+    // A change is also a yes: what the writer has put right, they mean to keep.
+    el.querySelectorAll('[data-e]').forEach((f) => (f.onchange = () => { RD.marks[i.id] = { decision: 'confirm', edit: { ...((RD.marks[i.id] || {}).edit || {}), [f.dataset.e]: f.value } }; drawRecord(); }));
+    el.querySelectorAll('[data-off]').forEach((x) => (x.onclick = async (ev) => { ev.preventDefault(); reload(await RK.saveDecisions(sb, projectId, [{ table: 'edge', id: x.dataset.off, decision: 'dismiss' }])); }));
+    const same = el.querySelector('[data-same]');
+    if (same) same.onchange = async () => {
+      const to = s.names.filter((n) => n.kind === i.kind && n.node_id !== i.newName.id)[+same.value];
+      if (!to || !confirm(`Treat “${i.newName.name}” as another name for “${to.name}”? Everything read about “${i.newName.name}” moves across, in every scene.`)) return drawRecord();
+      reload(await RK.foldName(sb, projectId, i.newName.id, to));
+    };
+  });
+}
+
 syncAssistantTabs();
 
 /* ====================================================================== routing */
 async function go(next, opts = {}){
   if (tab === 'write' && next !== 'write' && !(await flushWrite()) && !confirm('A chapter could not be saved — it was changed somewhere else. Leave the Writer anyway?')) return;
+  if (tab === 'reading' && RD.scene && !leaveRecord()) return;
   tab = next;
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   history.replaceState(null, '', journalOnly ? '?tab=journal' : `?project=${projectId}&tab=${tab}`);
@@ -3426,6 +3628,7 @@ async function go(next, opts = {}){
     else if (tab === 'rulings') await renderRulings(opts);
     else if (tab === 'decisions') await renderDecisions(opts);
     else if (tab === 'assistant') await renderAssistant(opts);
+    else if (tab === 'reading') await renderReading();
     else if (tab === 'proposals') await renderProposals(opts);
     else await renderDocuments(opts);
   } catch (e) {

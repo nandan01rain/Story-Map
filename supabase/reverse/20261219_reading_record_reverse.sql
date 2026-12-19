@@ -243,6 +243,7 @@ drop function if exists public.record_reading(jsonb);
 drop function if exists public.claim_reading(uuid, uuid, text, uuid, text, text);
 drop function if exists public.reading_totals(uuid, uuid);
 drop function if exists public.reading_queue(uuid, uuid, text, int);
+drop function if exists public.reading_waiting(uuid, uuid);
 drop function if exists public.reading_roster(uuid, uuid);
 drop function if exists public.reading_sources(uuid, uuid);
 drop function if exists public.graph_on_braid(text, uuid, text);

@@ -15,6 +15,7 @@ const suites = [
   ['supabase/tests', 'node', ['r1_backup_tables.mjs']],
   ['supabase/tests', 'node', ['r3_record.mjs']],
   ['supabase/tests', 'node', ['--experimental-transform-types', '--no-warnings', 'r3_reading.mjs']],
+  ['supabase/tests', 'node', ['--experimental-transform-types', '--no-warnings', 'r3_screens.mjs']],
   ['supabase/tests', 'npx', [...DENO, 'stage1_guard.ts']],
   ['supabase/tests', 'npx', [...DENO, 'stage3_tool.ts']],
   ['supabase/tests', 'npx', [...DENO, 'stage7_authorship.ts']],

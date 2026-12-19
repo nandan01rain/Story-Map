@@ -1,3 +1,4 @@
+import type { Plan } from './readingRecord';
 import { supabase } from './supabase';
 
 // Client for the assistant Edge Function (supabase/functions/assistant). Nothing here
@@ -170,4 +171,16 @@ export type RunRow = {
 export async function recentRuns(limit = 200): Promise<RunRow[]> {
   const { data } = await supabase.from('assistant_runs').select('*').order('started_at', { ascending: false }).limit(limit);
   return (data ?? []) as RunRow[];
+}
+
+// ---------------------------------------------------------------- reading scenes into the record (impact build R3)
+
+/** What there is to read and what it would cost. Calls no model. */
+export async function readingPlan(projectId: string) {
+  return callFunction<Plan>('reading-plan', { projectId });
+}
+
+/** Read one scene, or hear how long to wait. lib/readingRecord.ts runReading calls it in turn. */
+export async function readingNext(body: Record<string, unknown>) {
+  return callFunction<unknown>('reading-next', body);
 }
