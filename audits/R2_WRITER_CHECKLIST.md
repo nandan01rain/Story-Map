@@ -1,5 +1,8 @@
 # R2 — your checklist (keys, test calls, the test set)
 
+> **The order has changed.** Follow `R3_WRITER_CHECKLIST.md`; it points back here for the details of keys and terms
+> (sections 2 and 3). The database check and paste come before the deploy in section 1.
+
 Everything here is yours to do; I cannot do any of it and will not try. About half an hour. Do it on the
 **web** (open StoryMap, then the menu's Studio → **✦ Assistant → Settings**): the phone gets these screens only
 after an over-the-air update, which I publish only when you say so.
