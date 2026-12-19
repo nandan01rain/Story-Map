@@ -20,6 +20,9 @@ then `migrations/20261012_assistant_library.sql` (lets the index hold scenes, pa
 notes and characters, and creates the proposal queue the assistants write their suggestions to).
 Then `migrations/20261213_assistant_keys.sql` (Stage A: the sealed-key table no client can read,
 the key-status function, and the numbers-only run log).
+Then, for Reading (impact build R3): run `checks/20261219_precheck.sql`, which only reads; if every `ok` is true, paste
+`migrations/20261219_reading_record.sql`, and deploy the function (section 3) in the same sitting. To undo it:
+`reverse/20261219_reading_record_reverse.sql`.
 
 You need DDL rights, which the app's anon key does not have and never should. Two ways to
 get them, both using access you already own as the project's owner:
@@ -145,6 +148,17 @@ read. The service role is used only for the sealed keys.
 ```
 
 Chunks on paragraph boundaries, embeds only what changed, returns `{ indexed, total, unchanged }`.
+
+### `POST /assistant/reading-plan`
+
+`{ projectId }`. What there is to read, what each tested model would take (tokens, time, money), the trial, the go-ahead
+and discard rates. Calls no model.
+
+### `POST /assistant/reading-next`
+
+`{ projectId, scope?: 'trial', picks?: [{ type, id }], retry? }`. Reads one scene into the record, or answers
+`{ waitMs }`. `trial` needs one to five picked scenes. Without it, the server wants a finished trial and the writer's
+go-ahead. `extract-graph` is the older apps' name for reading one chapter.
 
 ### `POST /assistant/ask`
 

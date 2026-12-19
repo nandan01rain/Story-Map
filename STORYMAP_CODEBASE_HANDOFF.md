@@ -6847,3 +6847,54 @@ out-of-shape 0/18). All suites 496. Real providers: not run — the writer's ste
 control was seen to appear after a passing capability test in the harness; its rendering of a result and the
 phone's panel were not run. A weak model can still soften wording the checks do not list; the verdict list is
 a list, not understanding.
+
+---
+
+## 68. IMPACT BUILD R3: READING SCENES INTO THE RECORD (2026-12-19, both apps and the assistant)
+
+**Built and proven on stand-ins only. No real scene has been read.** The five-scene trial and the full read wait on the
+writer's keys, deploy and judgement. `audits/R3_AUDIT.md` has the design note (section 5) and what is unproven.
+
+### 68.1 The record
+
+`graph_nodes` / `graph_edges` carry it (R0's overlap table): `20261219_reading_record.sql`, **unrun**, adds `status`
+(candidate, confirmed, dismissed, superseded), `quote`, `source_type` + `source_id`, `source_hash`, `model`,
+`story_time`, `branch_id`, and `item_key`, set by a trigger and unique per (project, branch, key) with nulls not
+distinct. That one key replaces the four old partial indexes. A fact's key is its scene, kind and quoted words, so a
+second reading that words it differently is the same fact. `scene_reads` holds one row per scene text and model, numbers
+only. Pre-check: `supabase/checks/`. Undo: `supabase/reverse/`.
+
+The database holds the rules, whoever calls: `record_reading` touches candidates only; confirmed, dismissed and
+hand-made rows are never changed, and a kept item whose line has left the scene gets `needs_review`. **`needs_review` now
+means only that.** `decide_reading` is the one way anything becomes confirmed. `merge_graph_entity` folds a name into
+another and deletes nothing.
+
+### 68.2 The pass (`supabase/functions/assistant/`)
+
+- `extract.ts`: what is asked, and `buildRecord`, which holds each item to the scene. No quote, a quote under three words,
+  a quote not in the scene word for word, or a new name that is not in the scene: discarded and counted by reason.
+- `pace.ts`: limits, waits and estimates. Arithmetic only. It waits BEFORE sending, from the run log.
+- `reading.ts`: `reading-plan` (no model) and `reading-next` (one scene, or how long to wait). The app loops, so closing it
+  stops the run and opening it carries on. The server refuses a full read without a trial of five on this model and
+  `assistant_config.reading_go[projectId]` for this model and at least this many scenes.
+- The gate sees the title, the text and every known name sent. `extract-graph.ts` is gone; its route now means
+  `reading-next` for one chapter, for apps not yet updated.
+
+### 68.3 The screens
+
+**One source:** `mobile/src/lib/readingRecord.ts` holds the queries, grouping, batches, wording and the loop.
+`reading-kit.js` (the web) is GENERATED from it: `node scripts/build-reading-kit.mjs` after any change, and
+`r3_screens.mjs` fails if it is stale. Phone: `ReadingScreen`, `SceneRecordScreen` (Assistant, then Reading). Web: the
+Reading tab, shown while the assistant is on. `node --experimental-transform-types --no-warnings
+scripts/reading-harness.mjs` (launch entry `reading-harness`) runs the committed page on the real migration in memory,
+with synthetic scenes.
+
+Reading never starts by itself: the call on leaving the phone's editor is gone, and so is `GraphReviewScreen`.
+
+### 68.4 Traps
+
+- The API stops any list at 1,000 rows and does not say so. The queue pages, the roster and counts come back as one
+  value, and the phone's backup now pages (it was silently short).
+- A renamed name must keep its old one as an alias, or the next reading offers it as somebody new.
+- `r3-planted-faults.mjs` proves the suites notice a missing rule. A fault script must first see the unchanged copy
+  pass; its first version called a copy that could not start "caught".

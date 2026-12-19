@@ -3,17 +3,18 @@
 Impact build (STORYMAP_IMPACT_BUILD_PROMPT.md). Updated after every numbered step. `last_commit` names the
 step's own commit; the commit that updates this file follows it.
 
-- **stage:** R2 reviewed PASS WITH FIXES, **re-review yes** (waits on real capability reports); R3's provider-free parts started per R2 review fix 2
-- **step:** R2 review fixes 3 and 4 done (`9d28003`, `37d3197`); R3 design and migration next
-- **status:** R2 open until the writer's keys (then `audits/R2_AUDIT_2.md` and `node scripts/wait-for-review.mjs R2 9 REVIEW_2`); working on R3 on stand-ins meanwhile
+- **stage:** R3 (built on stand-ins, per R2 review fix 2). R2 reviewed PASS WITH FIXES, **re-review yes**, still open: it waits on real capability reports
+- **step:** R3 steps 1-5 and 7 built; step 6 (five-scene trial) and step 8 (full run) need a real model and the writer
+- **status:** awaiting review (R3). R2's re-review needs the writer's keys first (then `audits/R2_AUDIT_2.md` and `node scripts/wait-for-review.mjs R2 9 REVIEW_2`)
 - **branch:** `impact-build`. Local `main` fast-forwarded to `6b825bb` (R1 with fixes) on 2026-12-18; `origin/main` still `63d859e`, never pushed.
-- **last_commit:** `37d3197` R2 review fix 4 (this state commit follows)
+- **last_commit:** `002b809` R3 estimate and planted faults; the R3 audit and this state follow it
 - **uncommitted_files:** none of mine (`reviews/R1_REVIEW.md` is committed with this file). Left untracked by the reviewer's answer (R0 review §5.3):
   `STAGE_A_AUDIT.md`, `STORYMAP_ASSISTANT_BUILD_PROMPT.md`, `STORYMAP_IMPACT_BUILD_PROMPT.md`,
   `STORYMAP_NEXT_BUILD_PROMPT.md`.
-- **tests (last run 2026-12-18):** `node scripts/run-all-tests.mjs` → TOTAL 496 passed, 0 failed (incl. r2_model_test_set 29/29, r1_privacy_gate 60/60); deno check and tsc exit 0.
-- **next_action:** R3 step 1 (design note for the audit's section 5) and step 2 (migration draft, pre-check, reverse script; PGlite only, not applied). When the writer says keys are in: write R2_AUDIT_2 with the capability reports, test-set scores and run log exactly as returned, plus, per model, three raw replies that scored pass (one per question type), unedited; then wait with `REVIEW_2`.
+- **tests (last run 2026-12-19):** `node scripts/run-all-tests.mjs` → TOTAL 656 passed, 0 failed, three runs in a row (r3_record 61, r3_reading 75, r3_screens 28); deno check and tsc exit 0. `node scripts/r3-planted-faults.mjs` → all 10 caught.
+- **next_action:** wait for `reviews/R3_REVIEW.md` (`node scripts/wait-for-review.mjs R3 9`, up to ten times) and follow it. When the writer says keys are in: write R2_AUDIT_2 (capability reports, test-set scores, run log exactly as returned, and per model three raw passing replies, unedited), wait with `REVIEW_2`; then the writer's five-scene trial, reported in the R3 audit.
 - **decisions_taken:**
+  - **R3:** reading never starts by itself (the phone's call on leaving a chapter is gone); the go-ahead is per project, model and number of scenes, and the server enforces it; one shared source for both apps' screens, `mobile/src/lib/readingRecord.ts` → `reading-kit.js`.
   - **R2 review: PASS WITH FIXES, re-review yes.** Fix 1: R2_AUDIT_2 shows, per saved model, three raw replies that
     scored pass (one per question type), unedited, beside the scores; any wording the lists missed becomes a list entry
     with a new test. Fix 2: R3's provider-free parts may proceed on stand-ins; nothing needing a real model is marked
@@ -42,4 +43,4 @@ step's own commit; the commit that updates this file follows it.
   - For R9 (R1 review fix 3): before any multi-user release, privacy terms and overrides move from `user_metadata` to a
     server-only table the client cannot write. Record it in R9's audit and handoff.
   - The web app has no table-level backup (only index.html's old in-memory Export); not widened in R1, reported in the R1 audit.
-- **blocked_on:** R2 re-review on the writer's keys. R3's five-scene trial and first real read wait on real capability reports and the writer.
+- **blocked_on:** R2 re-review on the writer's keys. R3's trial and full read: the writer pastes `20261219_reading_record.sql` (after its pre-check), deploys, enters keys, picks five scenes.

@@ -20,10 +20,21 @@ npx deno@2.9.6 run --allow-net --allow-env --allow-read stageA_provider.ts
 node r1_backup_tables.mjs
 npx deno@2.9.6 run --sloppy-imports --allow-read --allow-env --allow-net r1_privacy_gate.ts
 npx deno@2.9.6 run --sloppy-imports --allow-read --allow-env --allow-net r2_model_test_set.ts
+node r3_record.mjs
+node --experimental-transform-types --no-warnings r3_reading.mjs
+node --experimental-transform-types --no-warnings r3_screens.mjs
 ```
 
 Or all of them, with both typechecks, from the repo root: `node scripts/run-all-tests.mjs`.
 
+- `r3_record.mjs` (impact build R3): `20261219_reading_record.sql` run twice over the real chain: existing rows kept, one
+  key per item on main and on a branch, what a reading may and may not touch, the writer's decisions, accounts and
+  projects apart, and the reverse script.
+- `r3_reading.mjs`: the reading pass end to end on the synthetic saga and a stand-in model (`r3_standin.mjs`): nothing
+  sent before a trial and a go-ahead, every kept quote in its scene, resuming, editing one scene, the privacy gate on
+  everything carried, misbehaving providers, pacing and estimates.
+- `r3_screens.mjs`: what both confirmation screens share, and that `reading-kit.js` is built from the phone's file.
+- `node scripts/r3-planted-faults.mjs` (repo root) takes out ten rules one at a time and checks the suites notice.
 - `r1_backup_tables.mjs` (impact build R1): every table a migration creates is backed up or listed as
   deliberately not, with a reason; backup.ts reads every table restore writes; each new table's restore
   rule, run as PostgREST's upsert against the real migrations (twice is once; an older backup never
@@ -37,7 +48,7 @@ Or all of them, with both typechecks, from the repo root: `node scripts/run-all-
   has not recorded, whose terms allow training, or whose training is unknown on a free or unknown tier,
   unless overridden for that provider in the named words; synthetic generator text is exempt only where
   the route can send nothing else; the function, phone and web copies agree on 90 cases; engineFor and
-  the ask, index and graph routes gate before anything leaves (Voyage included); both apps show it.
+  the ask, index and reading routes gate before anything leaves (Voyage included); both apps show it.
   Calls no provider.
 
 - `stageA_keys.mjs` (Stage A, handoff §65) runs `20261213_assistant_keys.sql` twice and checks that
