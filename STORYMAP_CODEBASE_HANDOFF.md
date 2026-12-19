@@ -6862,7 +6862,8 @@ writer's keys, deploy and judgement. `audits/R3_AUDIT.md` has the design note (s
 `story_time`, `branch_id`, and `item_key`, set by a trigger and unique per (project, branch, key) with nulls not
 distinct. That one key replaces the four old partial indexes. A fact's key is its scene, kind and quoted words, so a
 second reading that words it differently is the same fact. `scene_reads` holds one row per scene text and model, numbers
-only. Pre-check: `supabase/checks/`. Undo: `supabase/reverse/`.
+only, except `trial`: for scenes read before the go-ahead it keeps the model's raw answers and everything thrown away,
+so the writer can mark what should have been kept. Pre-check: `supabase/checks/`. Undo: `supabase/reverse/`.
 
 The database holds the rules, whoever calls: `record_reading` touches candidates only; confirmed, dismissed and
 hand-made rows are never changed, and a kept item whose line has left the scene gets `needs_review`. **`needs_review` now
@@ -6890,6 +6891,11 @@ scripts/reading-harness.mjs` (launch entry `reading-harness`) runs the committed
 with synthetic scenes.
 
 Reading never starts by itself: the call on leaving the phone's editor is gone, and so is `GraphReviewScreen`.
+
+**The trial's real output never enters the repo.** The GitHub repository is public. *Save the trial's private file*
+(web) writes one file with the scene text, the answers, the writer's decisions and the thrown-away items; it goes in
+`audits-private/`, git-ignored. Only its `counts` may be quoted in `audits/`. The writer's order of work, from the
+pre-check to the trial: `audits/R3_WRITER_CHECKLIST.md`.
 
 ### 68.4 Traps
 

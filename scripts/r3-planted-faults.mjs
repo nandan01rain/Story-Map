@@ -30,7 +30,7 @@ for (const f of ['reading-kit.js', 'studio.html', 'mobile/src/screens/SceneRecor
 fs.symlinkSync(path.join(root, 'supabase/tests/node_modules'), path.join(tmp, 'supabase/tests/node_modules'), 'junction');
 const at = { cwd: path.join(tmp, 'supabase/tests'), encoding: 'utf8', timeout: 240_000 };
 const run = (t) => (t.endsWith('.ts')
-  ? spawnSync('npx', ['-y', 'deno@2.9.6', 'run', '--sloppy-imports', '--allow-read', '--allow-env', '--allow-net', '--node-modules-dir=none', t], { ...at, shell: process.platform === 'win32' })
+  ? spawnSync('npx', ['-y', 'deno@2.9.6', 'run', '--sloppy-imports', '--allow-read', '--allow-env', '--allow-net', '--no-lock', '--node-modules-dir=none', t], { ...at, shell: process.platform === 'win32' })
   : spawnSync(process.execPath, ['--experimental-transform-types', '--no-warnings', t], at));
 let missed = 0;
 for (const t of ['r3_reading.mjs', 'r3_screens.mjs', 'r3_old_app.ts']) { const r = run(t); console.log(`unchanged, ${t}: ${r.stdout.trim().split('\n').at(-1)}`); if (r.status !== 0) { console.log(`The unchanged copy does not pass, so nothing can be judged.\n${r.stdout.slice(-600)}\n${r.stderr.slice(-600)}`); process.exit(2); } }

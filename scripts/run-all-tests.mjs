@@ -12,34 +12,39 @@ import fs from 'node:fs';
 const arg = (name) => { const i = process.argv.indexOf(name); return i < 0 ? null : process.argv[i + 1]; };
 const repeat = Number(arg('--repeat') ?? 1), only = arg('--only');
 
-const DENO = ['-y', 'deno@2.9.6', 'run', '--sloppy-imports', '--allow-read', '--allow-env', '--allow-net'];
+const run = (cwd, cmd, args, shell = false) => spawnSync(cmd, args, { cwd, encoding: 'utf8', shell, maxBuffer: 64 << 20 });
+// npx finds (or fetches) this Deno once; after that it is started directly. Through npx, every Deno suite's ending was
+// also npx's ending, and one bad ending could not be told from the other (R3 review fix 2).
+const found = run('.', 'npx', ['-y', 'deno@2.9.6', 'eval', '"console.log(Deno.execPath())"'], true);
+const deno = found.stdout.trim().split('\n').at(-1)?.trim();
+if (!deno || !fs.existsSync(deno)) { console.error(`Deno could not be found through npx (exit ${found.status}).\n${found.stderr}`); process.exit(2); }
+const DENO = ['run', '--sloppy-imports', '--allow-read', '--allow-env', '--allow-net'];
 const suites = [
-  ['supabase/tests', 'node', ['stage1_retired_versions.mjs']],
-  ['supabase/tests', 'node', ['stage2_rulings.mjs']],
-  ['supabase/tests', 'node', ['stage3_decisions.mjs']],
-  ['supabase/tests', 'node', ['set_aside_characters.mjs']],
-  ['supabase/tests', 'node', ['stage7_provenance.mjs']],
-  ['supabase/tests', 'node', ['stageA_keys.mjs']],
-  ['supabase/tests', 'node', ['r1_backup_tables.mjs']],
-  ['supabase/tests', 'node', ['r3_record.mjs']],
-  ['supabase/tests', 'node', ['--experimental-transform-types', '--no-warnings', 'r3_reading.mjs']],
-  ['supabase/tests', 'node', ['--experimental-transform-types', '--no-warnings', 'r3_screens.mjs']],
-  ['supabase/tests', 'npx', [...DENO, 'stage1_guard.ts']],
-  ['supabase/tests', 'npx', [...DENO, 'stage3_tool.ts']],
-  ['supabase/tests', 'npx', [...DENO, 'stage7_authorship.ts']],
-  ['supabase/tests', 'npx', [...DENO, 'web_assistant.ts']],
-  ['supabase/tests', 'npx', [...DENO, 'stageA_provider.ts']],
-  ['supabase/tests', 'npx', [...DENO, 'r1_privacy_gate.ts']],
-  ['supabase/tests', 'npx', [...DENO, 'r2_model_test_set.ts']],
-  ['supabase/tests', 'npx', [...DENO, '--node-modules-dir=none', 'r3_old_app.ts']],
-  ['.', 'node', ['impact-tests/selftest.mjs']],
-  ['.', 'node', ['scripts/test-synthetic-saga.mjs']],
+  ['supabase/tests', process.execPath, ['stage1_retired_versions.mjs']],
+  ['supabase/tests', process.execPath, ['stage2_rulings.mjs']],
+  ['supabase/tests', process.execPath, ['stage3_decisions.mjs']],
+  ['supabase/tests', process.execPath, ['set_aside_characters.mjs']],
+  ['supabase/tests', process.execPath, ['stage7_provenance.mjs']],
+  ['supabase/tests', process.execPath, ['stageA_keys.mjs']],
+  ['supabase/tests', process.execPath, ['r1_backup_tables.mjs']],
+  ['supabase/tests', process.execPath, ['r3_record.mjs']],
+  ['supabase/tests', process.execPath, ['--experimental-transform-types', '--no-warnings', 'r3_reading.mjs']],
+  ['supabase/tests', process.execPath, ['--experimental-transform-types', '--no-warnings', 'r3_screens.mjs']],
+  ['supabase/tests', deno, [...DENO, 'stage1_guard.ts']],
+  ['supabase/tests', deno, [...DENO, 'stage3_tool.ts']],
+  ['supabase/tests', deno, [...DENO, 'stage7_authorship.ts']],
+  ['supabase/tests', deno, [...DENO, 'web_assistant.ts']],
+  ['supabase/tests', deno, [...DENO, 'stageA_provider.ts']],
+  ['supabase/tests', deno, [...DENO, 'r1_privacy_gate.ts']],
+  ['supabase/tests', deno, [...DENO, 'r2_model_test_set.ts']],
+  ['supabase/tests', deno, [...DENO, '--no-lock', '--node-modules-dir=none', 'r3_old_app.ts']],
+  ['.', process.execPath, ['impact-tests/selftest.mjs']],
+  ['.', process.execPath, ['scripts/test-synthetic-saga.mjs']],
 ];
 const checks = [
-  ['supabase/functions/assistant', 'npx', ['-y', 'deno@2.9.6', 'check', 'index.ts']],
-  ['mobile', 'npx', ['tsc', '--noEmit']],
+  ['supabase/functions/assistant', deno, ['check', 'index.ts']],
+  ['mobile', process.execPath, ['node_modules/typescript/bin/tsc', '--noEmit']],
 ];
-const run = (cwd, cmd, args) => spawnSync(cmd, args, { cwd, encoding: 'utf8', shell: process.platform === 'win32', maxBuffer: 64 << 20 });
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 // Windows gives a crash as a large number; its usual spelling is easier to look up.
 const ending = (r) => `exit ${r.status}${r.status > 255 ? ` = 0x${r.status.toString(16).toUpperCase()}` : ''}${r.signal ? `, ${r.signal}` : ''}${r.error ? `, ${r.error.message}` : ''}`;

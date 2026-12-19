@@ -2,7 +2,7 @@
 // writer leaves a chapter. Through the REAL request handler (index.ts), with every outgoing request caught: without the
 // writer's go-ahead that call must send nothing to any model and change nothing. The last case gives the go-ahead and
 // does reach the (pretend) provider, which is what shows the others would have been noticed.
-// Run: cd supabase/tests; npx -y deno@2.9.6 run --sloppy-imports --allow-read --allow-env --allow-net --node-modules-dir=none r3_old_app.ts
+// Run: cd supabase/tests; npx -y deno@2.9.6 run --sloppy-imports --allow-read --allow-env --allow-net --no-lock --node-modules-dir=none r3_old_app.ts
 import { setKey, type Sealed } from '../functions/assistant/keys.ts';
 
 let pass = 0, fail = 0;

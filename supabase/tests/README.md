@@ -23,9 +23,12 @@ npx deno@2.9.6 run --sloppy-imports --allow-read --allow-env --allow-net r2_mode
 node r3_record.mjs
 node --experimental-transform-types --no-warnings r3_reading.mjs
 node --experimental-transform-types --no-warnings r3_screens.mjs
+npx deno@2.9.6 run --sloppy-imports --allow-read --allow-env --allow-net --no-lock --node-modules-dir=none r3_old_app.ts
 ```
 
-Or all of them, with both typechecks, from the repo root: `node scripts/run-all-tests.mjs`.
+Or all of them, with both typechecks, from the repo root: `node scripts/run-all-tests.mjs`
+(`--repeat 20`, `--only r3_`). What a bad suite printed is kept in `test-output/`. `scripts/stress-suites.mjs` runs each
+suite many times at once, looking for one that passes and then ends badly.
 
 - `r3_record.mjs` (impact build R3): `20261219_reading_record.sql` run twice over the real chain: existing rows kept, one
   key per item on main and on a branch, what a reading may and may not touch, the writer's decisions, accounts and
@@ -34,7 +37,9 @@ Or all of them, with both typechecks, from the repo root: `node scripts/run-all-
   sent before a trial and a go-ahead, every kept quote in its scene, resuming, editing one scene, the privacy gate on
   everything carried, misbehaving providers, pacing and estimates.
 - `r3_screens.mjs`: what both confirmation screens share, and that `reading-kit.js` is built from the phone's file.
-- `node scripts/r3-planted-faults.mjs` (repo root) takes out ten rules one at a time and checks the suites notice.
+- `r3_old_app.ts`: an app from before R3 calls the old route; through the real request handler, nothing is sent without
+  the writer's go-ahead, and with it the same call is seen to leave.
+- `node scripts/r3-planted-faults.mjs` (repo root) takes out thirteen rules one at a time and checks the suites notice.
 - `r1_backup_tables.mjs` (impact build R1): every table a migration creates is backed up or listed as
   deliberately not, with a reason; backup.ts reads every table restore writes; each new table's restore
   rule, run as PostgREST's upsert against the real migrations (twice is once; an older backup never
