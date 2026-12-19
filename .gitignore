@@ -41,3 +41,6 @@ synthetic-out/
 # Real manuscript text from a reading trial: raw model replies, discarded items, side-by-side checks (R3 review fix 1).
 # audits/ carries counts and ids only. Never commit this folder.
 audits-private/
+
+# What a failing test run printed (scripts/run-all-tests.mjs)
+test-output/

@@ -2,7 +2,15 @@
 // Every proof suite in the repo, one line each, plus both typechecks. In-memory and stand-in only:
 // nothing here touches the live project or calls a real model provider.
 // Run from the repo root: node scripts/run-all-tests.mjs   (exit 1 if anything fails)
+//   --repeat 20    the whole thing that many times, then how many were clean
+//   --only r3_     only the suites whose name contains this
+// Whatever a bad suite printed, and how it ended, is kept in test-output/ (git-ignored), so a failure that does not
+// come back can still be read (R3 review fix 2).
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+
+const arg = (name) => { const i = process.argv.indexOf(name); return i < 0 ? null : process.argv[i + 1]; };
+const repeat = Number(arg('--repeat') ?? 1), only = arg('--only');
 
 const DENO = ['-y', 'deno@2.9.6', 'run', '--sloppy-imports', '--allow-read', '--allow-env', '--allow-net'];
 const suites = [
@@ -30,23 +38,40 @@ const checks = [
   ['supabase/functions/assistant', 'npx', ['-y', 'deno@2.9.6', 'check', 'index.ts']],
   ['mobile', 'npx', ['tsc', '--noEmit']],
 ];
-let total = 0, failed = 0, bad = false;
 const run = (cwd, cmd, args) => spawnSync(cmd, args, { cwd, encoding: 'utf8', shell: process.platform === 'win32', maxBuffer: 64 << 20 });
-for (const [cwd, cmd, args] of suites) {
-  const name = args.at(-1);
-  if (!(await import('node:fs')).existsSync(`${cwd}/${name}`)) { console.log(`${name}: (not present yet)`); continue; }
-  const r = run(cwd, cmd, args);
-  const out = `${r.stdout}\n${r.stderr}`;
-  const m = [...out.matchAll(/(\d+) passed, (\d+) failed/g)].at(-1);
-  if (m) { total += +m[1]; failed += +m[2]; }
-  const line = m ? `${m[1]} passed, ${m[2]} failed` : `no result line (exit ${r.status})`;
-  if (!m || +m[2] > 0 || r.status !== 0) bad = true;
-  console.log(`${name}: ${line}${r.status === 0 ? '' : ` (exit ${r.status}${r.error ? `, ${r.error.message}` : ''}: ${r.stderr.trim().split('\n').at(-1) ?? ''})`}`);
+const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+// Windows gives a crash as a large number; its usual spelling is easier to look up.
+const ending = (r) => `exit ${r.status}${r.status > 255 ? ` = 0x${r.status.toString(16).toUpperCase()}` : ''}${r.signal ? `, ${r.signal}` : ''}${r.error ? `, ${r.error.message}` : ''}`;
+function keep(n, name, r) {
+  fs.mkdirSync('test-output', { recursive: true });
+  const file = `test-output/${stamp}-run${n}-${name.replace(/\W+/g, '_')}.txt`;
+  fs.writeFileSync(file, `${name}: ${ending(r)}\n\n--- stdout\n${r.stdout}\n--- stderr\n${r.stderr}\n`);
+  return file;
 }
-for (const [cwd, cmd, args] of checks) {
-  const r = run(cwd, cmd, args);
-  if (r.status !== 0) bad = true;
-  console.log(`${cwd} ${args.slice(-2).join(' ')}: exit ${r.status}`);
+
+function once(n) {
+  let total = 0, failed = 0, bad = false;
+  for (const [cwd, cmd, args] of suites) {
+    const name = args.at(-1);
+    if (only && !name.includes(only)) continue;
+    if (!fs.existsSync(`${cwd}/${name}`)) { console.log(`${name}: (not present yet)`); continue; }
+    const r = run(cwd, cmd, args);
+    const m = [...`${r.stdout}\n${r.stderr}`.matchAll(/(\d+) passed, (\d+) failed/g)].at(-1);
+    if (m) { total += +m[1]; failed += +m[2]; }
+    const wrong = !m || +m[2] > 0 || r.status !== 0;
+    if (wrong) bad = true;
+    const line = m ? `${m[1]} passed, ${m[2]} failed` : 'no result line';
+    if (wrong || repeat === 1) console.log(`${name}: ${line}${r.status === 0 ? '' : ` -- but ended badly (${ending(r)})`}${wrong ? ` -- see ${keep(n, name, r)}` : ''}`);
+  }
+  for (const [cwd, cmd, args] of only ? [] : checks) {
+    const r = run(cwd, cmd, args), name = `${cwd} ${args.slice(-2).join(' ')}`;
+    if (r.status !== 0) bad = true;
+    if (r.status !== 0 || repeat === 1) console.log(`${name}: ${ending(r)}${r.status === 0 ? '' : ` -- see ${keep(n, name, r)}`}`);
+  }
+  console.log(`${repeat === 1 ? '\n' : `run ${n}: `}TOTAL ${total} passed, ${failed} failed${bad ? ' -- SOMETHING FAILED' : ''}`);
+  return !bad;
 }
-console.log(`\nTOTAL ${total} passed, ${failed} failed${bad ? ' -- SOMETHING FAILED' : ''}`);
-process.exit(bad ? 1 : 0);
+let clean = 0;
+for (let n = 1; n <= repeat; n++) if (once(n)) clean++;
+if (repeat > 1) console.log(`\n${clean} of ${repeat} runs clean`);
+process.exit(clean === repeat ? 0 : 1);
