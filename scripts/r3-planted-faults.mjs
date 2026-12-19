@@ -19,6 +19,7 @@ const faults = [
   ['dropping keeps its edits', 'mobile/src/lib/readingRecord.ts', "m.decision === 'confirm' ? m.edit ?? {} : {}", 'm.edit ?? {}', 'r3_screens.mjs'],
   ['the trial loses what it threw away', 'supabase/functions/assistant/extract.ts', 'out.dropped.push({ part, item, why });', '', 'r3_reading.mjs'],
   ['the full read keeps scene text too', 'supabase/functions/assistant/reading.ts', 'const judging = trial && goAheadProblem(ctx, projectId, model, q) !== null;', 'const judging = true;', 'r3_reading.mjs'],
+  ['an older phone app can start a reading', 'supabase/functions/assistant/index.ts', 'await readingNext({ projectId: body.projectId, picks:', "await readingNext({ projectId: body.projectId, scope: 'trial', picks:", 'r3_old_app.ts'],
 ];
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'r3-faults-'));
 for (const d of ['supabase', 'scripts', 'impact-tests']) fs.cpSync(path.join(root, d), path.join(tmp, d), { recursive: true, filter: (p) => !p.includes('node_modules') });
@@ -32,7 +33,7 @@ const run = (t) => (t.endsWith('.ts')
   ? spawnSync('npx', ['-y', 'deno@2.9.6', 'run', '--sloppy-imports', '--allow-read', '--allow-env', '--allow-net', '--node-modules-dir=none', t], { ...at, shell: process.platform === 'win32' })
   : spawnSync(process.execPath, ['--experimental-transform-types', '--no-warnings', t], at));
 let missed = 0;
-for (const t of ['r3_reading.mjs', 'r3_screens.mjs']) { const r = run(t); console.log(`unchanged, ${t}: ${r.stdout.trim().split('\n').at(-1)}`); if (r.status !== 0) { console.log(`The unchanged copy does not pass, so nothing can be judged.\n${r.stdout.slice(-600)}\n${r.stderr.slice(-600)}`); process.exit(2); } }
+for (const t of ['r3_reading.mjs', 'r3_screens.mjs', 'r3_old_app.ts']) { const r = run(t); console.log(`unchanged, ${t}: ${r.stdout.trim().split('\n').at(-1)}`); if (r.status !== 0) { console.log(`The unchanged copy does not pass, so nothing can be judged.\n${r.stdout.slice(-600)}\n${r.stderr.slice(-600)}`); process.exit(2); } }
 for (const [name, file, from, to, test] of faults) {
   const p = path.join(tmp, file), was = fs.readFileSync(p, 'utf8');
   if (was.split(from).length !== 2) { console.log(`NOT PLANTED: ${name}`); missed++; continue; }

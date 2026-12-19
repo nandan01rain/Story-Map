@@ -31,6 +31,7 @@ const suites = [
   ['supabase/tests', 'npx', [...DENO, 'stageA_provider.ts']],
   ['supabase/tests', 'npx', [...DENO, 'r1_privacy_gate.ts']],
   ['supabase/tests', 'npx', [...DENO, 'r2_model_test_set.ts']],
+  ['supabase/tests', 'npx', [...DENO, '--node-modules-dir=none', 'r3_old_app.ts']],
   ['.', 'node', ['impact-tests/selftest.mjs']],
   ['.', 'node', ['scripts/test-synthetic-saga.mjs']],
 ];
