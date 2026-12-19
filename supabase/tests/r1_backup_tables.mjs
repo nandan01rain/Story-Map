@@ -11,7 +11,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import { vector } from '@electric-sql/pglite/vector';
 import fs from 'node:fs';
-import { CONFLICT, KEEP_EXISTING, NOT_BACKED_UP, TABLES, upsertOptions } from '../../mobile/src/lib/restoreTables.ts';
+import { allRows, CONFLICT, keyOf, KEEP_EXISTING, NOT_BACKED_UP, TABLES, upsertOptions } from '../../mobile/src/lib/restoreTables.ts';
 import { dropChunksPast, storedChunks } from '../functions/assistant/chunk-store.ts';
 
 const ROOT = new URL('../../', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
@@ -30,7 +30,7 @@ const missing = [...created].filter((t) => !restored.has(t) && !NOT_BACKED_UP[t]
 ok(created.size >= 22, `migrations create ${created.size} tables`);
 ok(missing.length === 0, 'none is forgotten', missing.join(', '));
 ok(Object.keys(NOT_BACKED_UP).every((t) => !restored.has(t) && NOT_BACKED_UP[t].length > 10), 'each exclusion has a reason and is not also restored');
-for (const t of ['project_settings', 'health_marks', 'text_provenance', 'assistant_output_hashes', 'assistant_proposals']) ok(restored.has(t), `${t} is restored`);
+for (const t of ['project_settings', 'health_marks', 'text_provenance', 'assistant_output_hashes', 'assistant_proposals', 'scene_reads']) ok(restored.has(t), `${t} is restored`);
 
 // ---------------------------------------------------------------- B. backup.ts agrees with restore
 console.log('B. backup.ts reads what restore writes');
@@ -43,9 +43,19 @@ ok(notFetched.length === 0, 'every restored table is read by the backup', notFet
 const ret = backupSrc.slice(backupSrc.indexOf('snapshotVersion: SNAPSHOT_VERSION'));
 const notReturned = TABLES.map(([, k]) => k).filter((k) => !new RegExp(`\\b${k},`).test(ret));
 ok(notReturned.length === 0, 'every snapshot key is in the returned snapshot', notReturned.join(', '));
-ok(/SNAPSHOT_VERSION = 7;/.test(backupSrc), 'snapshot version is 7');
+ok(/SNAPSHOT_VERSION = 8;/.test(backupSrc), 'snapshot version is 8');
 const restoreSrc = fs.readFileSync(ROOT + 'mobile/src/lib/restore.ts', 'utf8');
 ok(/from '\.\/restoreTables'/.test(restoreSrc) && !/onConflict: 'id'/.test(restoreSrc), 'restore.ts uses the shared rules, no inline onConflict left');
+
+// The server's cap (R3): 2,350 rows behind a server that never gives more than 1,000, and one that gives 400.
+const many = Array.from({ length: 2350 }, (_, i) => i);
+for (const cap of [1000, 400]) {
+  const got = await allRows(async (from, to) => ({ data: many.slice(from, Math.min(to + 1, from + cap)), count: many.length, error: null }));
+  ok(got.rows.length === 2350 && new Set(got.rows).size === 2350 && !got.error, `all 2,350 rows come back past a cap of ${cap}`);
+}
+const short = await allRows(async (from, to) => ({ data: from === 0 ? many.slice(0, 1000) : [], count: 2350, error: null }));
+ok(!!short.error && short.rows.length === 0, 'planted failure: rows that stop coming are an error, not a short backup');
+ok(/allRows\(/.test(backupSrc) && keyOf('health_marks').length === 3 && keyOf('graph_edges')[0] === 'id', 'backup.ts pages every table, in the order of its own key');
 
 // ---------------------------------------------------------------- C. the rules, against the real tables
 console.log('C. restore rules against the real migrations');

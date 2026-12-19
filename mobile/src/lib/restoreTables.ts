@@ -8,7 +8,7 @@ export type SnapshotKey =
   | 'chapters' | 'decisions' | 'rulings' | 'documents' | 'scenes' | 'pages' | 'treatments' | 'treatmentVersions'
   | 'characterFields' | 'storyboardCast' | 'storyboardEvents' | 'storyboardThreads' | 'storyboardLinks'
   | 'graphNodes' | 'graphEdges' | 'documentProgressions' | 'retiredTerms' | 'sweepDismissals' | 'trash'
-  | 'projectSettings' | 'healthMarks' | 'textProvenance' | 'assistantOutputHashes' | 'assistantProposals';
+  | 'projectSettings' | 'healthMarks' | 'textProvenance' | 'assistantOutputHashes' | 'assistantProposals' | 'sceneReads';
 
 /** Every table a snapshot carries, parents before children (the foreign keys are real). */
 export const TABLES: readonly (readonly [table: string, key: SnapshotKey])[] = [
@@ -46,6 +46,9 @@ export const TABLES: readonly (readonly [table: string, key: SnapshotKey])[] = [
   ['text_provenance', 'textProvenance'],
   ['assistant_output_hashes', 'assistantOutputHashes'],
   ['assistant_proposals', 'assistantProposals'],
+  // Since snapshot version 8 (impact build R3). No foreign key to another backed-up table. The items read
+  // are in graph_nodes / graph_edges above; this says which scene texts they were read from.
+  ['scene_reads', 'sceneReads'],
 ];
 
 /**
@@ -69,10 +72,34 @@ export const CONFLICT: Readonly<Record<string, string>> = {
  * Tables where a row already there is LEFT ALONE rather than overwritten with the backup's copy
  * (ON CONFLICT DO NOTHING). A decision is never rewritten (the database refuses it); a typed/pasted
  * count must never go down to an older backup's figure; an assistant fingerprint is add-only; and a
- * proposal the writer decided after the backup must not go back to "pending". Only matters when a
+ * proposal the writer decided after the backup must not go back to "pending"; a scene read since the backup
+ * must not go back to unread (it would be paid for twice). Only matters when a
  * project is restored into itself -- anywhere else every row has a fresh id and nothing conflicts.
  */
-export const KEEP_EXISTING: ReadonlySet<string> = new Set(['decisions', 'text_provenance', 'assistant_output_hashes', 'assistant_proposals']);
+export const KEEP_EXISTING: ReadonlySet<string> = new Set(['decisions', 'text_provenance', 'assistant_output_hashes', 'assistant_proposals', 'scene_reads']);
+
+/** The columns that identify a row, for reading a table in a steady order. */
+export function keyOf(table: string): string[] {
+  return (CONFLICT[table] ?? 'id').split(',');
+}
+
+type Page<T> = { data: T[] | null; count?: number | null; error: unknown };
+
+/**
+ * Every row, a page at a time. The server may return fewer than asked (its own cap), so this goes by the total
+ * it reports, never by a short page. An error, or rows that stop coming before the total, is an error: a
+ * backup must never be short without saying so.
+ */
+export async function allRows<T>(page: (from: number, to: number) => PromiseLike<Page<T>>, size = 1000): Promise<{ rows: T[]; error: unknown }> {
+  const rows: T[] = [];
+  for (;;) {
+    const { data, count, error } = await page(rows.length, rows.length + size - 1);
+    if (error) return { rows: [], error };
+    rows.push(...(data ?? []));
+    if (rows.length >= (count ?? rows.length)) return { rows, error: null };
+    if (!data?.length) return { rows: [], error: new Error(`only ${rows.length} of ${count} rows came back`) };
+  }
+}
 
 /** The upsert options for one table. */
 export function upsertOptions(table: string): { onConflict: string; ignoreDuplicates: boolean } {

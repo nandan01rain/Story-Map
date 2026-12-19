@@ -13,6 +13,7 @@ const suites = [
   ['supabase/tests', 'node', ['stage7_provenance.mjs']],
   ['supabase/tests', 'node', ['stageA_keys.mjs']],
   ['supabase/tests', 'node', ['r1_backup_tables.mjs']],
+  ['supabase/tests', 'node', ['r3_record.mjs']],
   ['supabase/tests', 'npx', [...DENO, 'stage1_guard.ts']],
   ['supabase/tests', 'npx', [...DENO, 'stage3_tool.ts']],
   ['supabase/tests', 'npx', [...DENO, 'stage7_authorship.ts']],

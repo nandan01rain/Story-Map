@@ -6,6 +6,7 @@ import { Platform } from 'react-native';
 import { create } from 'zustand';
 
 import { bookName, byBookOrder, chapterNumberInBook } from './storyData';
+import { allRows, keyOf } from './restoreTables';
 import { supabase } from './supabase';
 import { type Chapter, useChapterStore } from '../store/chapterStore';
 import { usePageStore } from '../store/pageStore';
@@ -51,7 +52,7 @@ const DOCS_MIRRORED_KEY = 'backup-docs-mirrored:';
 const PICTURES_MIRRORED_KEY = 'backup-pictures-mirrored:';
 const DEBOUNCE_MS = 20_000;
 /** Bumped when the snapshot's shape changes, so a restore can tell what it is reading. */
-export const SNAPSHOT_VERSION = 7;
+export const SNAPSHOT_VERSION = 8;
 
 export type Snapshot = {
   snapshotVersion: number;
@@ -101,6 +102,8 @@ export type Snapshot = {
   textProvenance?: unknown[];
   assistantOutputHashes?: unknown[];
   assistantProposals?: unknown[];
+  /** Since version 8 (impact build R3): which scene texts have been read, so a restore does not pay to read them again. */
+  sceneReads?: unknown[];
   graphNodes: unknown[];
   graphEdges: unknown[];
   trash: unknown[];
@@ -179,12 +182,17 @@ export function withoutGenerated<T>(row: T): T {
 
 /** One table, or [] plus a note in `incomplete` when it cannot be read. */
 async function table(name: string, projectId: string, incomplete: string[]): Promise<unknown[]> {
-  const { data, error } = await supabase.from(name).select('*').eq('project_id', projectId);
+  // Page by page: the API stops at 1,000 rows without saying so, and a saga's reading record passes that.
+  const { rows, error } = await allRows(async (from, to) => {
+    let q = supabase.from(name).select('*', { count: 'exact' }).eq('project_id', projectId);
+    for (const key of keyOf(name)) q = q.order(key);
+    return await q.range(from, to);
+  });
   if (error) {
     incomplete.push(name);
     return [];
   }
-  return (data ?? []).map(withoutGenerated);
+  return rows.map((r) => withoutGenerated(r));
 }
 
 type DocRow = { id: string; title: string; type: string; content: string; created_at: string; updated_at: string };
@@ -299,6 +307,7 @@ export async function collectSnapshot(projectId: string, opts: { pictures?: bool
     textProvenance,
     assistantOutputHashes,
     assistantProposals,
+    sceneReads,
   ] =
     await Promise.all([
       documentsIncremental(projectId, incomplete),
@@ -323,6 +332,7 @@ export async function collectSnapshot(projectId: string, opts: { pictures?: bool
       table('text_provenance', projectId, incomplete),
       table('assistant_output_hashes', projectId, incomplete),
       table('assistant_proposals', projectId, incomplete),
+      table('scene_reads', projectId, incomplete),
     ]);
 
   let characterImages: CharacterImage[] | undefined;
@@ -372,6 +382,7 @@ export async function collectSnapshot(projectId: string, opts: { pictures?: bool
     textProvenance,
     assistantOutputHashes,
     assistantProposals,
+    sceneReads,
     graphNodes,
     graphEdges,
     trash,
