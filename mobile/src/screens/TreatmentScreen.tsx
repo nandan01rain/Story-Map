@@ -232,7 +232,7 @@ function TreatmentSheet({
   onOpenStoryboard: (book: number) => void;
   onOpenPage: (pageId: string) => void;
 }) {
-  const { treatments, versionsOf, setVersionStatus, addVersion, setTitle, markBecame } = useTreatmentStore();
+  const { treatments, versionsOf, setVersionStatus, addVersion, setTitle, setStoryTime, storyTimeSupported, markBecame } = useTreatmentStore();
   const user = useAuthStore((s) => s.user);
   const board = useStoryboardStore();
   const [pinning, setPinning] = useState(false);
@@ -245,6 +245,7 @@ function TreatmentSheet({
   const [book, setBook] = useState(0);
   const [busy, setBusy] = useState(false);
   const [title, setTitleDraft] = useState('');
+  const [when, setWhen] = useState('');
   // The page this scene was turned from, if any: the pipeline's link back a stage.
   const pages = usePageStore((s) => s.pages);
   const sourcePage = pages.find((p) => p.became_type === 'treatment' && p.became_id === treatmentId);
@@ -253,6 +254,7 @@ function TreatmentSheet({
     if (visible && !pages.some((p) => p.project_id === projectId)) void usePageStore.getState().fetchPages(projectId);
     if (visible && chapters.length === 0) fetchChapters(projectId);
     if (visible && treatment) setTitleDraft(treatment.title ?? '');
+    if (visible && treatment) setWhen(treatment.story_time == null ? '' : String(treatment.story_time));
     // The storyboard, to know whether this sketch is already pinned up.
     if (visible && board.projectId !== projectId) void board.fetch(projectId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -270,7 +272,7 @@ function TreatmentSheet({
     const { chapter } = await createChapter(projectId, book, act, name.slice(0, 120));
     if (chapter) {
       // The chapter gets a COPY. The treatment is untouched and stays in the list.
-      await updateChapter(chapter.id, { content: liveText });
+      await updateChapter(chapter.id, { content: liveText, ...(treatment!.story_time == null ? {} : { story_time: Number(treatment!.story_time) }) });
       await markBecame(treatment!.id, 'chapter', chapter.id);
       // Its note on the storyboard follows it into the manuscript. The chapter row must reach
       // the server before anything can point at it.
@@ -327,6 +329,25 @@ function TreatmentSheet({
               placeholder="Optional — the first line stands in"
               placeholderTextColor={colors.textFaint}
             />
+            {storyTimeSupported ? (
+              <>
+                <Text style={styles.sheetLabel}>When it happens</Text>
+                <TextInput
+                  style={styles.titleInput}
+                  value={when}
+                  onChangeText={setWhen}
+                  // A number in the writer's own units, as Chronology uses for chapters. Anything else is put back.
+                  onEndEditing={() => {
+                    const n = when.trim() === '' ? null : Number(when);
+                    if (n !== null && !Number.isFinite(n)) setWhen(treatment.story_time == null ? '' : String(treatment.story_time));
+                    else void setStoryTime(treatmentId, n);
+                  }}
+                  keyboardType="numbers-and-punctuation"
+                  placeholder="Story time — blank follows the scene before"
+                  placeholderTextColor={colors.textFaint}
+                />
+              </>
+            ) : null}
             {sourcePage ? (
               <Pressable style={styles.sheetAction} onPress={() => onOpenPage(sourcePage.id)}>
                 <Text style={styles.sheetActionText}>Turned from a page — open it</Text>

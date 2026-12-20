@@ -47,6 +47,8 @@ export type Treatment = {
   project_id: string;
   title: string | null;
   position: number;
+  /** When it happens on the story's own clock, as a chapter's. Null: wherever the last marked scene put us. */
+  story_time?: number | null;
   became_type: string | null;
   became_id: string | null;
   became_at: string | null;
@@ -86,6 +88,8 @@ type TreatmentState = {
   error: string | null;
   /** True when 20260830b/c have not been run. The surface says so once, and does not throw. */
   missingSchema: boolean;
+  /** False when 20261220 has not been run, so a scene cannot say when it happens yet. */
+  storyTimeSupported: boolean;
   fetchTreatments: (projectId: string) => Promise<void>;
   createTreatment: (
     userId: string,
@@ -99,6 +103,7 @@ type TreatmentState = {
     content?: string,
   ) => Promise<{ version: TreatmentVersion | null; error: string | null }>;
   setTitle: (treatmentId: string, title: string) => Promise<{ error: string | null }>;
+  setStoryTime: (treatmentId: string, time: number | null) => Promise<{ error: string | null }>;
   reorder: (treatmentId: string, position: number) => Promise<{ error: string | null }>;
   markBecame: (treatmentId: string, becameType: string, becameId: string) => Promise<{ error: string | null }>;
   versionsOf: (treatmentId: string) => TreatmentVersion[];
@@ -111,6 +116,7 @@ export const useTreatmentStore = create<TreatmentState>((set, get) => ({
   loading: false,
   error: null,
   missingSchema: false,
+  storyTimeSupported: true,
 
   fetchTreatments: async (projectId) => {
     set({ loading: true, error: null });
@@ -120,11 +126,13 @@ export const useTreatmentStore = create<TreatmentState>((set, get) => ({
       );
       if (cached) set({ treatments: cached.treatments, versions: cached.versions, loading: false });
     }
-    const t = await supabase
-      .from('treatments')
-      .select(TREATMENT_COLUMNS)
-      .eq('project_id', projectId)
-      .order('position', { ascending: true });
+    const read = (columns: string) =>
+      supabase.from('treatments').select(columns).eq('project_id', projectId).order('position', { ascending: true });
+    let t = await read(TREATMENT_COLUMNS + ', story_time');
+    // The database predates it (20261220 not run): everything else still works.
+    const older = t.error?.code === UNDEFINED_COLUMN;
+    if (older) t = await read(TREATMENT_COLUMNS);
+    if (!t.error) set({ storyTimeSupported: !older });
 
     // The degraded path is live code, not a formality: this repo has a standing habit of
     // migrations written and not run, and a screen that throws is worse than one that
@@ -151,7 +159,7 @@ export const useTreatmentStore = create<TreatmentState>((set, get) => ({
       return;
     }
 
-    const treatments = (t.data ?? []) as Treatment[];
+    const treatments = (t.data ?? []) as unknown as Treatment[];
     const versions = ((v.data ?? []) as TreatmentVersion[]).map((row) => ({
       ...row,
       history: row.history ?? [],
@@ -251,6 +259,17 @@ export const useTreatmentStore = create<TreatmentState>((set, get) => ({
     const t = treatments.find((x) => x.id === treatmentId);
     if (t) writeCache('treatments:' + t.project_id, { treatments, versions: get().versions });
     await enqueue({ table: 'treatments', kind: 'update', row: { id: treatmentId, title } });
+    void flush();
+    return { error: null };
+  },
+
+  setStoryTime: async (treatmentId, time) => {
+    if (!get().storyTimeSupported) return { error: 'Run 20261220_query_layer.sql first.' };
+    const treatments = get().treatments.map((t) => (t.id === treatmentId ? { ...t, story_time: time } : t));
+    set({ treatments });
+    const t = treatments.find((x) => x.id === treatmentId);
+    if (t) writeCache('treatments:' + t.project_id, { treatments, versions: get().versions });
+    await enqueue({ table: 'treatments', kind: 'update', row: { id: treatmentId, story_time: time } });
     void flush();
     return { error: null };
   },

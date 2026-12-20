@@ -1371,6 +1371,7 @@ async function renderSketches(opts = {}){
   $('#sk-new').onclick = async () => {
     const last = S.treatments[S.treatments.length - 1];
     const t = { id: uuid(), user_id: userId, project_id: projectId, title: null, position: positionBetween(last ? Number(last.position) : null, null) };
+    if (last && last.story_time !== undefined) t.story_time = null;
     const v = { id: uuid(), treatment_id: t.id, user_id: userId, project_id: projectId, content: sceneTemplate(), status: 'live' };
     const { error } = await sb.from('treatments').insert(t); if (error) return alert(error.message);
     await sb.from('treatment_versions').insert(v);
@@ -1431,6 +1432,7 @@ function drawSketch(){
     <div class="toolbar">
       <button class="btn gold" id="sk-mode">${SK.editing ? 'Read' : '✎ Edit'}</button>
       <button class="btn" id="sk-rename">Rename</button>
+      ${t.story_time !== undefined ? `<button class="btn" id="sk-when" title="Story time, in your own units. A scene without one follows the scene before it.">${t.story_time === null ? 'When it happens…' : 'Happens at ' + esc(String(t.story_time))}</button>` : ''}
       ${wall.ok ? (pinned ? `<button class="btn" id="sk-wall">On the storyboard, ${bookName(pinned.book)} — open</button>` : '<button class="btn" id="sk-pin">Pin to the storyboard</button>') : ''}
       ${t.became_type === 'chapter' && t.became_id ? '<button class="btn" id="sk-became">Became a chapter — open it</button>' : '<button class="btn" id="sk-chapter">Make this a chapter</button>'}
       <span class="status" id="sk-status"></span>
@@ -1443,6 +1445,15 @@ function drawSketch(){
   $('#sk-rename').onclick = async () => {
     const name = prompt('Scene title', t.title || ''); if (name == null) return;
     t.title = name.trim() || null; await sb.from('treatments').update({ title: t.title }).eq('id', t.id); drawSketchList(); drawSketch();
+  };
+  // Story time: a number in the writer's own units, as Chronology uses for chapters. No column yet, no button.
+  const whenBtn = $('#sk-when'); if (whenBtn) whenBtn.onclick = async () => {
+    const said = prompt('When does this scene happen? A number, in your own units. Leave it blank to follow the scene before it.', t.story_time ?? ''); if (said == null) return;
+    const n = said.trim() === '' ? null : Number(said);
+    if (n !== null && !Number.isFinite(n)) return alert('That is not a number, so nothing was changed.');
+    const { error } = await sb.from('treatments').update({ story_time: n }).eq('id', t.id);
+    if (error) return alert('Not saved: ' + error.message);
+    t.story_time = n; drawSketch();
   };
   const wallBtn = $('#sk-wall'); if (wallBtn) wallBtn.onclick = () => { SB.book = pinned.book; go('storyboard'); };
   const pinBtn = $('#sk-pin'); if (pinBtn) pinBtn.onclick = () => pinSketch(t);
@@ -2167,7 +2178,7 @@ function makeChapter(t){
     const now = new Date().toISOString();
     const row = { id: uuid(), user_id: userId, project_id: projectId, book, act, order: orders.length ? Math.max(...orders) + 1 : 0,
       title: el.querySelector('[data-k="title"]').value.trim() || 'Untitled chapter', status: 'idea', content: v ? v.content : '', notes: '',
-      annotations: [], versions: [], updated_at: now };
+      annotations: [], versions: [], updated_at: now, ...(t.story_time == null ? {} : { story_time: t.story_time }) };
     const { error } = await sb.from('chapters').insert(row);
     if (error) { ev.target.disabled = false; return alert(error.message); }
     const mark = { became_type: 'chapter', became_id: row.id, became_at: now };
