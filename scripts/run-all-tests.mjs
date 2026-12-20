@@ -12,6 +12,8 @@ import fs from 'node:fs';
 const arg = (name) => { const i = process.argv.indexOf(name); return i < 0 ? null : process.argv[i + 1]; };
 const repeat = Number(arg('--repeat') ?? 1), only = arg('--only');
 
+// r4_queries.mjs at 2x and 10x takes another seven minutes: run it on its own for those (its header says how).
+process.env.R4_SIZES ??= 'current';
 const run = (cwd, cmd, args, shell = false) => spawnSync(cmd, args, { cwd, encoding: 'utf8', shell, maxBuffer: 64 << 20 });
 // npx finds (or fetches) this Deno once; after that it is started directly. Through npx, every Deno suite's ending was
 // also npx's ending, and one bad ending could not be told from the other (R3 review fix 2).
@@ -30,6 +32,7 @@ const suites = [
   ['supabase/tests', process.execPath, ['r3_record.mjs']],
   ['supabase/tests', process.execPath, ['--experimental-transform-types', '--no-warnings', 'r3_reading.mjs']],
   ['supabase/tests', process.execPath, ['--experimental-transform-types', '--no-warnings', 'r3_screens.mjs']],
+  ['supabase/tests', process.execPath, ['r4_queries.mjs']],
   ['supabase/tests', deno, [...DENO, 'stage1_guard.ts']],
   ['supabase/tests', deno, [...DENO, 'stage3_tool.ts']],
   ['supabase/tests', deno, [...DENO, 'stage7_authorship.ts']],

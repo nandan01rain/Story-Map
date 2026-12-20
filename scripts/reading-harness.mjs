@@ -1,4 +1,4 @@
-// The web studio's Reading tab, for real, with nothing real behind it (impact build R3): the page as committed,
+// The web studio's Reading tab, for real, with nothing real behind it (impact build R3, R4): the page as committed,
 // the real migrations in an in-memory Postgres, the real reading code, synthetic scenes, and a stand-in model.
 // Nothing here can reach the live project or a provider.
 //   node --experimental-transform-types --no-warnings scripts/reading-harness.mjs     (from the repo root)
@@ -18,6 +18,8 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const PORT = Number(process.env.PORT) || 4180;
 const db = await freshDb();
 await db.exec(sqlFile(R3));
+await db.exec(sqlFile('20261210b_rulings.sql').match(/create or replace function public\.retired_term_pattern[\s\S]*?\$fn\$;/)[0]);
+await db.exec(sqlFile('20261220_query_layer.sql'));
 const { saga } = makeSaga({ words: 5200, seed: 'r3-harness', books: 2 });
 for (const [i, s] of saga.scenes.entries()) {
   await db.query('insert into public.treatments (id, user_id, project_id, title, position) values ($1, $2, $3, $4, $5)', [s.id, U, P, s.title, (i + 1) * 1000]);
