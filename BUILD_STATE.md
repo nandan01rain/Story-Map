@@ -3,17 +3,18 @@
 Impact build (STORYMAP_IMPACT_BUILD_PROMPT.md). Updated after every numbered step. `last_commit` names the
 step's own commit; the commit that updates this file follows it.
 
-- **stage:** R3 (built on stand-ins, per R2 review fix 2). R2 reviewed PASS WITH FIXES, **re-review yes**, still open: it waits on real capability reports
-- **step:** R3 steps 1-5 and 7 built; step 6 (five-scene trial) and step 8 (full run) need a real model and the writer
-- **status:** awaiting review (R3). R2's re-review needs the writer's keys first (then `audits/R2_AUDIT_2.md` and `node scripts/wait-for-review.mjs R2 9 REVIEW_2`)
+- **stage:** R3 reviewed PASS WITH FIXES, **re-review yes** (after the five-scene trial). R2 also open, re-review yes (after real capability reports)
+- **step:** R3 review fixes 1-6 done; steps 6 (trial) and 8 (full run) need a real model and the writer
+- **status:** waiting on the writer: `audits/R3_WRITER_CHECKLIST.md`, step 1
 - **branch:** `impact-build`. Local `main` fast-forwarded to `6b825bb` (R1 with fixes) on 2026-12-18; `origin/main` still `63d859e`, never pushed.
-- **last_commit:** `002b809` R3 estimate and planted faults; the R3 audit and this state follow it
+- **last_commit:** `16c225f` R3 review fix 2; the audit's "Fixes after review" and this state follow it
 - **uncommitted_files:** none of mine (`reviews/R1_REVIEW.md` is committed with this file). Left untracked by the reviewer's answer (R0 review §5.3):
   `STAGE_A_AUDIT.md`, `STORYMAP_ASSISTANT_BUILD_PROMPT.md`, `STORYMAP_IMPACT_BUILD_PROMPT.md`,
   `STORYMAP_NEXT_BUILD_PROMPT.md`.
-- **tests (last run 2026-12-19):** `node scripts/run-all-tests.mjs` → TOTAL 656 passed, 0 failed, three runs in a row (r3_record 61, r3_reading 75, r3_screens 28); deno check and tsc exit 0. `node scripts/r3-planted-faults.mjs` → all 10 caught.
-- **next_action:** wait for `reviews/R3_REVIEW.md` (`node scripts/wait-for-review.mjs R3 9`, up to ten times) and follow it. When the writer says keys are in: write R2_AUDIT_2 (capability reports, test-set scores, run log exactly as returned, and per model three raw passing replies, unedited), wait with `REVIEW_2`; then the writer's five-scene trial, reported in the R3 audit.
+- **tests (last run 2026-12-19):** `node scripts/run-all-tests.mjs` → TOTAL 676 passed, 0 failed; deno check and tsc exit 0. `node scripts/r3-planted-faults.mjs` → all 13 caught. Before the fixes: 20 of 20 full runs clean.
+- **next_action:** when the writer says keys are in: `audits/R2_AUDIT_2.md` (capability reports, test-set scores, run log exactly as returned, per model three raw passing replies), then `node scripts/wait-for-review.mjs R2 9 REVIEW_2`. When the trial is done and its file is in `audits-private/`: `audits/R3_AUDIT_2.md` (counts only), then `node scripts/wait-for-review.mjs R3 9 REVIEW_2`. No R4 before both.
 - **decisions_taken:**
+  - **R3 review: PASS WITH FIXES, re-review yes.** Real scene text goes only in `audits-private/` (git-ignored; the GitHub repo is public), never in `audits/`, `reviews/`, the handoff or a commit message. If over about a quarter of real items are lost to the word check, report it as a recall problem and propose a fix; do not loosen the check. The migration is pasted only on the reviewer's go, after the pre-check.
   - **R3:** reading never starts by itself (the phone's call on leaving a chapter is gone); the go-ahead is per project, model and number of scenes, and the server enforces it; one shared source for both apps' screens, `mobile/src/lib/readingRecord.ts` → `reading-kit.js`.
   - **R2 review: PASS WITH FIXES, re-review yes.** Fix 1: R2_AUDIT_2 shows, per saved model, three raw replies that
     scored pass (one per question type), unedited, beside the scores; any wording the lists missed becomes a list entry
@@ -43,4 +44,4 @@ step's own commit; the commit that updates this file follows it.
   - For R9 (R1 review fix 3): before any multi-user release, privacy terms and overrides move from `user_metadata` to a
     server-only table the client cannot write. Record it in R9's audit and handoff.
   - The web app has no table-level backup (only index.html's old in-memory Export); not widened in R1, reported in the R1 audit.
-- **blocked_on:** R2 re-review on the writer's keys. R3's trial and full read: the writer pastes `20261219_reading_record.sql` (after its pre-check), deploys, enters keys, picks five scenes.
+- **blocked_on:** the writer, in the order of `audits/R3_WRITER_CHECKLIST.md`: pre-check rows to the reviewer; the paste on their go; deploy; keys and test calls (R2 re-review); the five-scene trial (R3 re-review).

@@ -190,3 +190,67 @@ No question blocks me from writing code, but R3 cannot finish without these, in 
 | Project isolation | Proven on stand-ins | `r3_reading.mjs` D; `r3_record.mjs` F |
 | Free tier refused unless overridden | Proven on stand-ins | `r3_reading.mjs` E |
 | (Step 8) Full run | **Waiting on the writer** | — |
+
+---
+
+## Fixes after review (R3_REVIEW.md: PASS WITH FIXES, re-review yes; written 2026-12-20)
+
+Where this section and the audit above disagree, this section is right. R3 is still **not done**: the trial waits on the
+writer, and `R3_AUDIT_2.md` follows it.
+
+| Fix | Commit | What | Lines |
+|---|---|---|---|
+| 1 | `8552e91` | `audits-private/` git-ignored, checked with `git check-ignore`; the review committed | +75 |
+| 2 | `ac09615`, `16c225f` | the runner keeps a bad suite's output and starts Deno directly; `--repeat`, `--only`; `stress-suites.mjs` | +126 −46 |
+| 3 | `01b999d` | `R3_WRITER_CHECKLIST.md`; the R2 checklist points to it | +70 |
+| 4 | `35931ff` | the trial keeps what was thrown away; the writer marks what should have been kept; one private file | +283 −54 |
+| 5 | `a33abd2` | marking many as kept asks first, with the count | +30 −10 |
+| 6 | `45ba6ff` | `r3_old_app.ts` | +77 −1 |
+| — | `c6e64c9` | found on the way: the studio page was 11px too tall when its tabs overflow, so its foot was cut | +2 −1 |
+
+All pushed to `impact-build`. After them: `node scripts/run-all-tests.mjs` → `TOTAL 676 passed, 0 failed`, deno check and
+tsc exit 0. `node scripts/r3-planted-faults.mjs` → `all 13 caught` (three new).
+
+**Fix 1: the repository is public.** An anonymous request to GitHub's API for it answers 200. Nothing under
+`canon-import/` is tracked. `Demo/Prose/Full_Manuscript.md` is tracked; it is the invented demo project, and none of the
+eleven character names this repo's notes list appear in it. The notes themselves (`CLAUDE.md`, the handoff) do name the
+saga and those characters, and are public.
+
+**Fix 2: not reproduced, cause not found.** What I can say, and how:
+
+- The failing run printed every suite as passed and both typechecks as exit 0. So one suite passed every check and its
+  process then ended with something other than 0. The runner did not say which.
+- I ran the old runner 20 times on the commit you reviewed: `20 of 20 runs clean`. `stress-suites.mjs` ran suites side by
+  side, four at once, on the same commit: 225 endings (nine suites, 25 each) and 780 (thirteen suites, 60 each), all clean.
+- It was not a crash that Windows recorded: the Application log has no `node` or `deno` entry from that morning.
+- **It was not `r3_reading.mjs` hiding a leftover timer or request.** That suite ends with `process.exit(0)`, so unfinished
+  work cannot change its result. `reading.ts` sets a timer in one place, between parts of a long chapter, and awaits it.
+- Suspected, not shown: `npx`. Every Deno suite was started through it, so its own ending counted as the suite's. Deno is
+  now found once and started directly. If that was not it, the next bad ending leaves its whole output in `test-output/`.
+
+**Fix 4: how discards are kept.** `scene_reads` gained one column, `trial`. **This changes the migration after your
+review**: one nullable `jsonb` column and two comments, nothing else (`git diff 77ec14c HEAD -- supabase/migrations`). The
+pre-check is unaffected. The column is filled only for scenes read before the go-ahead: the model's raw answers, and each
+thrown-away item with its reason. It is written before the scene is marked read, because a read scene is never sent again.
+Every other read keeps numbers only (tested, and a planted fault). Backups made by the phone will include it.
+
+Each trial scene now ends with *Thrown away*, with *Should have been kept* on every item, in both apps. The web's *Save the
+trial's private file* writes the text, answers, decisions and discards to one file for `audits-private/`. Its `counts` hold no
+text (tested) and are all the next audit will quote. Over a quarter of real items lost to the word check is said on screen.
+
+- It also lists one kind of loss the discard rate never counted: a second relation between the same two people in a scene.
+  The record holds one each way, so the rest were dropped without a word.
+- The file is web only. The phone shows and marks the same items.
+
+**Fix 5:** the confirmation gives the count, says nobody has looked at each, and starts on Cancel. Seen working in the
+browser on the web; on the phone it is typechecked and checked by text only.
+
+**Fix 6:** the test runs the real `index.ts` handler with the old app's own request. No go-ahead, a go-ahead for another
+model, an unfinished trial, or no model at all: nothing leaves and nothing is written. With the go-ahead the same call is
+seen to leave, so the silence is not an accident of the test.
+
+**One correction to the review.** It says only the names that appear in a scene are sent. The writer's own Characters go with
+**every** scene, whether or not they appear, so that a nickname can be matched (`namesFor` keeps anything with a `cast_id`);
+only names learnt from reading are limited to the scene. The privacy gate counts the list as the writer's text.
+
+**Still not verified:** any real model or scene; the phone screens on a device; the migration on the live database.

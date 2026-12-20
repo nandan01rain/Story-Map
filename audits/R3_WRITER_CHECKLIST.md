@@ -7,7 +7,8 @@ hold, and are pointed to below). Do the steps in order, on the **web** version. 
 
 1. Open your project at supabase.com, then **SQL Editor**, then **New query**.
 2. Paste the whole of `supabase/checks/20261219_precheck.sql` and press **Run**. It only reads.
-3. Copy the five result rows to the **reviewer** (Claude, in your chat).
+3. Copy the five result rows to the **reviewer** (Claude, in your chat). Add this line: "The migration has gained one
+   column, `scene_reads.trial`, since your R3 review; please look at it before saying go."
 
 **Stop here until the reviewer says go.**
 
