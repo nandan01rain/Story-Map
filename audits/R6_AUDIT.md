@@ -171,3 +171,20 @@ None blocks the review. R7 waits for your word.
 - [x] Coverage is right when an arc is unconfirmed
 - [ ] UNVERIFIED: a real model, and one real change
 - [ ] UNVERIFIED: known answers (none supplied)
+
+## Fixes after review
+
+`reviews/R6_REVIEW.md`: PASS WITH FIXES, no re-review. The reviewer read this file before its figures were in.
+
+1. **The audit unfinished and partly uncommitted.** Done in `8dd497b`: every figure above is from a run on 2026-12-20, and the audit, the
+   two scripts, the handoff, `CLAUDE.md` and the readmes are committed. That commit also has four tests the reviewer's copy did not:
+   `r6_changes` is now 80 (was 79), `r6_check` 85 (was 84), `r6_chat` 19 (was 17).
+
+**Note 1, one count differs (84 and 83).** In the planted-faults copy `R6_SIZES=small` is set, which leaves out the one check that
+runs the four other made-up stories: no fault needs it, and it would add most of a minute to each run. Now 85 and 84, for
+the same reason. The check for "only the first thousand rows" does run there.
+
+**Notes 2 to 6** are carried to `BUILD_STATE.md`: R9 times a change that touches about 1,300 scenes on a real server; a verdict in
+words not on the list, if the writer ever meets one, becomes a list entry with a test; the known changes are asked for in section 8.
+
+**Pushes after the review:** one, with `8dd497b` and the commit that adds this section.
