@@ -1,3 +1,4 @@
+import type { ArcPlan } from './arcRecord';
 import type { Plan } from './readingRecord';
 import { supabase } from './supabase';
 
@@ -183,4 +184,16 @@ export async function readingPlan(projectId: string) {
 /** Read one scene, or hear how long to wait. lib/readingRecord.ts runReading calls it in turn. */
 export async function readingNext(body: Record<string, unknown>) {
   return callFunction<unknown>('reading-next', body);
+}
+
+// ---------------------------------------------------------------- proposing arcs (impact build R5)
+
+/** Which parts could be asked about, and what it would cost. Calls no model. */
+export async function arcsPlan(projectId: string) {
+  return callFunction<ArcPlan>('arcs-plan', { projectId });
+}
+
+/** Ask about the next few scenes of one part, or hear how long to wait. */
+export async function arcsNext(body: Record<string, unknown>) {
+  return callFunction<unknown>('arcs-next', body);
 }

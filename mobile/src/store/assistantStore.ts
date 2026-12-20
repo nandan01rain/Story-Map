@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 import { type CapabilityReport, type SourceType, type TestSetReport, clearKey, indexSource, indexStatus, keyStatus, saveKey } from '../lib/assistant';
 import type { Job, PresetId } from '../lib/assistantModels';
+import type { ArcGo } from '../lib/arcRecord';
 import type { GoAhead, Limits, Price } from '../lib/readingRecord';
 import { supabase } from '../lib/supabase';
 import type { Override, Terms } from '../lib/privacyGate';
@@ -34,6 +35,8 @@ export type AssistantConfig = {
   test_scores?: Record<string, TestSetReport>;
   // Reading (impact build R3): the writer's go-ahead per project, and their own limits and price per model.
   reading_go?: Record<string, GoAhead>;
+  /** The writer's go-ahead to ask about arcs: one part, one model, this many scenes (R5). */
+  arcs_go?: Record<string, ArcGo>;
   reading_limits?: Record<string, Limits & { price?: Price }>;
 };
 const EMPTY_CONFIG: AssistantConfig = { jobs: {}, providers_confirmed: {}, capabilities: {} };

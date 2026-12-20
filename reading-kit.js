@@ -31,7 +31,7 @@ function spanWords(ms        )         {
 }
 
 /** What reading would cost on one model, as lines. */
-function estimateLines(e              )           {
+function estimateLines(e              , guess = 'A rough guess until five scenes have been read.')           {
   if (!e.scenes) return ['Nothing is due.'];
   const time = e.days !== null && e.days > 1
     ? `About ${Math.ceil(e.days * 10) / 10} days at its daily limits; it carries on each day where it stopped.`
@@ -40,7 +40,7 @@ function estimateLines(e              )           {
     `${plural(e.scenes, 'scene')}: about ${about(e.input)} tokens sent and ${about(e.output)} back.`,
     time,
     e.usd === null ? `Cost: ${e.priceNote}.` : `Cost: about $${e.usd < 0.995 ? e.usd.toFixed(2) : e.usd.toFixed(1)} (${e.priceNote}).`,
-    e.basis === 'measured' ? 'Worked out from the scenes it has read.' : 'A rough guess until five scenes have been read.',
+    e.basis === 'measured' ? 'Worked out from the scenes it has read.' : guess,
     `Limits used: ${limitWords(e.limits)}${e.limitsAreYours ? ' (yours).' : ". These are cautious starting figures, not the provider's word: put in the ones your console shows."}`,
   ];
 }
@@ -249,6 +249,13 @@ const bulkWords = (n        ) => ({ ask: `Mark ${plural(n, 'item')} as kept with
 
 // ---------------------------------------------------------------- reading one after another
 
+/** How a run speaks of what it does. Reading scenes unless told otherwise; the arc pass has its own (arcRecord.ts). */
+
+const READING           = {
+  item: 'item', paused: 'Paused. What has been read is kept.', stuck: 'could not be read', none: 'Nothing to read: every scene is read as it stands.',
+  end: (s) => `Done: ${plural(s.read, 'scene')} read${s.failed ? `, ${num(s.failed)} not (the reason is beside each)` : ''}.`,
+};
+
 /**
  * Call reading-next until there is nothing left, the writer stops it, or it should not go on. Each call reads one
  * scene and is saved before the next, so stopping (or closing the app) at any moment loses at most one scene.
@@ -256,13 +263,14 @@ const bulkWords = (n        ) => ({ ask: `Mark ${plural(n, 'item')} as kept with
 async function runReading(o
 
  )                    {
+  const words = o.words ?? READING;
   const sleep = o.sleep ?? ((ms        ) => new Promise      ((r) => setTimeout(r, ms)));
   const s           = { running: true, read: 0, failed: 0, left: null, line: 'Starting…', scene: null };
   const say_ = (line        , running = true) => { s.line = line; s.running = running; o.tick({ ...s }); return s; };
   let body = o.body, slowed = 0;
   say_('Reading…');
   for (;;) {
-    if (o.stopped()) return say_('Paused. What has been read is kept.', false);
+    if (o.stopped()) return say_(words.paused, false);
     const { data, error } = await o.next(body);
     if (body.retry) body = { ...body, retry: false }; // "try again" is for one call
     if (error) return say_(error, false);
@@ -270,15 +278,15 @@ async function runReading(o
     if (typeof r.left === 'number') s.left = r.left;
     if (r.done) {
       return say_(r.busy ? `${plural(r.busy, 'scene')} being read on another device, or cut off a moment ago. Try again in five minutes.`
-        : s.read || s.failed ? `Done: ${plural(s.read, 'scene')} read${s.failed ? `, ${num(s.failed)} not (the reason is beside each)` : ''}.` : 'Nothing to read: every scene is read as it stands.', false);
+        : s.read || s.failed ? words.end(s) : words.none, false);
     }
-    if (r.failed) { s.failed++; s.scene = r.scene ?? null; say_(`${r.scene?.title ?? 'A scene'} could not be read: ${r.failed}`); }
-    else if (typeof r.kept === 'number') { s.read++; s.scene = r.scene ?? null; slowed = 0; say_(`${r.scene?.title ?? 'A scene'}: ${plural(r.kept, 'item')} kept, ${num(r.discarded ?? 0)} thrown away.`); }
+    if (r.failed) { s.failed++; s.scene = r.scene ?? null; say_(`${r.scene?.title ?? 'A scene'} ${words.stuck}: ${r.failed}`); }
+    else if (typeof r.kept === 'number') { s.read++; s.scene = r.scene ?? null; slowed = 0; say_(`${r.scene?.title ?? 'A scene'}: ${plural(r.kept, words.item)} kept, ${num(r.discarded ?? 0)} thrown away.`); }
     if (r.why === 'day') return say_(`The daily limit is reached. It lifts in ${spanWords(r.waitMs ?? 0)}; press read then, and it carries on.`, false);
     if (r.slowed && ++slowed >= 5) return say_('The provider keeps saying it is too fast. Put in the limits your console shows, or try later.', false);
     // Count down a second at a time, so a pause is heard at once and the wait can be seen.
     for (let wait = r.waitMs ?? 0; wait > 0 && !o.stopped(); wait -= 1000) {
-      if (wait >= 2000) say_(r.trouble ? `The provider had trouble (${r.trouble}). Trying again in ${spanWords(wait)}.` : `Waiting ${spanWords(wait)}, to stay inside the limits.`);
+      if (wait >= 2000) say_(r.busy ? `Another device is at it, or was cut off a moment ago. Looking again in ${spanWords(wait)}.` : r.trouble ? `The provider had trouble (${r.trouble}). Trying again in ${spanWords(wait)}.` : `Waiting ${spanWords(wait)}, to stay inside the limits.`);
       await sleep(Math.min(wait, 1000));
     }
   }

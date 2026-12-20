@@ -72,6 +72,9 @@ export type SignedInStackParamList = {
   Reading: { projectId: string };
   /** One scene's text with what was taken from it, to keep, change or drop. */
   SceneRecord: { projectId: string; source: { type: 'treatment' | 'chapter'; id: string }; title: string };
+  /** Arcs, threads, themes, symbols and myths, and the lines that carry each (R5). */
+  Arcs: { projectId: string };
+  Arc: { projectId: string; arcId: string };
   AssistantSettings: undefined;
   /**
    * `focusNodeId` opens the web on one thing rather than on the saga.

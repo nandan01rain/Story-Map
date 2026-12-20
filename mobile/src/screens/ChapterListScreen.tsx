@@ -228,6 +228,7 @@ export default function ChapterListScreen({ route, navigation }: Props) {
       onOpenReader={() => navigateFromDrawer(() => navigation.navigate('Reader', { projectId, projectName }))}
       onOpenWriter={() => navigateFromDrawer(() => navigation.navigate('Writer', { projectId }))}
       onOpenReport={() => navigateFromDrawer(() => navigation.navigate('ProseReport', { projectId }))}
+      onOpenArcs={() => navigateFromDrawer(() => navigation.navigate('Arcs', { projectId }))}
       onOpenRulings={() => navigateFromDrawer(() => navigation.navigate('Rulings', { projectId }))}
       onOpenDecisions={() => navigateFromDrawer(() => navigation.navigate('Decisions', { projectId }))}
       onOpenChronology={() => navigateFromDrawer(() => navigation.navigate('Chronology', { projectId }))}

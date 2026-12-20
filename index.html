@@ -1656,6 +1656,7 @@ mark.hl-highlight{background:rgba(212,175,55,0.38);color:var(--text);border-radi
         <button class="btn hdr-collapsible" id="search-btn"><svg class="nav-icon"><use href="#icon-search"></use></svg> Search</button>
         <button class="btn hdr-collapsible" id="documents-btn"><svg class="nav-icon"><use href="#icon-page"></use></svg> Documents</button>
         <button class="btn hdr-collapsible" id="studio-characters-btn"><svg class="nav-icon"><use href="#icon-user"></use></svg> Characters</button>
+        <button class="btn hdr-collapsible" id="studio-arcs-btn"><svg class="nav-icon"><use href="#icon-map"></use></svg> Arcs</button>
         <button class="btn hdr-collapsible" id="web-btn"><svg class="nav-icon"><use href="#icon-users"></use></svg> The Braid</button>
         <button class="btn hdr-collapsible" id="pov-index-btn"><svg class="nav-icon"><use href="#icon-eye"></use></svg> POV</button>
         <button class="btn hdr-collapsible" id="continuity-btn"><svg class="nav-icon"><use href="#icon-nib"></use></svg> Continuity Check</button>
@@ -4578,7 +4579,7 @@ function renderDocumentsList(){
 // Documents open in the studio now: rendered reading, editing, the Archive filter and
 // "Import a patch" (2026-10-11). The old modal stays in the page for the editor's own uses.
 document.getElementById('documents-btn').addEventListener('click', () => openStudio('documents'));
-['write', 'storyboard', 'sketches', 'characters', 'report', 'journal', 'rulings', 'decisions'].forEach(tab => {
+['write', 'storyboard', 'sketches', 'characters', 'report', 'journal', 'arcs', 'rulings', 'decisions'].forEach(tab => {
   document.getElementById('studio-' + tab + '-btn').addEventListener('click', () => openStudio(tab));
 });
 // The journal is the writer's, not a project's: from the landing page it opens with no project.

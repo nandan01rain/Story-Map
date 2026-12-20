@@ -5,6 +5,7 @@ import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, StyleSheet, 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import FoggedSheet from '../components/FoggedSheet';
+import Purpose from '../components/Purpose';
 import {
   type Edit, INTERACTION_TYPES, type Marks, type RecordItem, type SceneRecord, VALENCES, bulkWords, decisionsFor, droppedWords, foldName,
   loadScene, paragraphs, plural, saveDecisions, saveShouldHave,
@@ -179,6 +180,7 @@ export default function SceneRecordScreen({ route, navigation }: Props) {
       </ScrollView>
 
       <ScrollView style={styles.record} contentContainerStyle={styles.recordInner} keyboardShouldPersistTaps="handled">
+        {!scene.error && <Purpose projectId={projectId} about={source.type} id={source.id} quiet />}
         {!scene.error && !items.length && <Text style={styles.small}>Nothing was taken from this scene.</Text>}
         {scene.groups.map((g) => <View key={g.kind}><Text style={styles.h}>{g.title}</Text>{g.items.map(card)}</View>)}
         {!!scene.trial?.dropped.length && (

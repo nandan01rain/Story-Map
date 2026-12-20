@@ -584,6 +584,13 @@ button.rd-row:hover{background:var(--panel)} .rd-row .wait{color:var(--gold)}
 .ri.sel{border-color:var(--gold)} .ri.dropped>.ri-t{opacity:.5;text-decoration:line-through} .ri.kept{background:none}
 .ri-t{cursor:pointer;line-height:1.45} .ri-q{font-style:italic;color:var(--dim);font-size:13.5px;border-left:2px solid var(--border);padding-left:8px;margin-top:4px;cursor:pointer}
 .ri-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center} .ri-edit{display:grid;gap:6px;margin-top:8px}
+/* Arcs: the list is .rd, the timeline a line down the left with a dot for each beat, filled once it is kept. */
+.ar-in{flex:1;min-height:0;height:auto;width:100%;box-sizing:border-box} .ar-dim{color:var(--faint)} .ar-off{opacity:.5;text-decoration:line-through}
+#ar-purpose textarea,#rs-purpose textarea{display:block;width:100%;box-sizing:border-box;margin:6px 0} .ar-new label{width:180px} .ar-new label.wide{width:320px} .ar-add{display:grid;gap:8px}
+.ar-line{border-left:1px solid var(--border);margin:8px 0 0 6px}
+.ar-beat{position:relative;padding:4px 0 4px 18px} .ar-beat::before{content:'';position:absolute;left:-6px;top:24px;width:8px;height:8px;border:1.5px solid var(--gold);border-radius:50%;background:var(--bg)} .ar-beat.kept::before{background:var(--gold)}
+.ar-role{color:var(--gold);font-size:13.5px} .ar-q,.ar-said{font-family:var(--serif);font-size:16px;line-height:1.5;margin:3px 0} .ar-q{font-style:italic}
+.ar-pick{max-height:300px;overflow:auto;border:1px solid var(--border-dim);border-radius:8px;padding:6px 10px} .ar-pick p{margin:2px 0;padding:3px 6px;border-radius:5px;cursor:pointer;line-height:1.55} .ar-pick p:hover{background:var(--bg)} .ar-pick p.on{background:color-mix(in srgb,var(--gold) 35%,transparent)}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
@@ -597,6 +604,8 @@ button.rd-row:hover{background:var(--panel)} .rd-row .wait{color:var(--gold)}
 <script src="assistant-kit.js"></script>
 <!-- Reading scenes into the record: generated from the phone's lib/readingRecord.ts. -->
 <script src="reading-kit.js"></script>
+<!-- Arcs: generated from the phone's lib/arcRecord.ts. After reading-kit.js, which it uses. -->
+<script src="arc-kit.js"></script>
 </head>
 <body>
 <div id="bar">
@@ -606,6 +615,7 @@ button.rd-row:hover{background:var(--panel)} .rd-row .wait{color:var(--gold)}
   <button class="tab" data-tab="write">Prose</button>
   <button class="tab" data-tab="journal">Journal</button>
   <button class="tab" data-tab="characters">Characters</button>
+  <button class="tab" data-tab="arcs">Arcs</button>
   <button class="tab" data-tab="documents">Documents</button>
   <button class="tab" data-tab="rulings">Rulings</button>
   <button class="tab" data-tab="decisions">Decisions</button>
@@ -3598,9 +3608,10 @@ function drawRecord(){
   };
   view.innerHTML = `<div class="rs"><div class="rs-top"><button class="btn" id="rs-back">‹ All scenes</button><b>${esc(s.title || 'Untitled')}</b><span class="status">${s.loading ? 'Loading…' : s.error ? '' : open.length ? `${open.length} to decide` : 'Nothing left to decide'}</span><span style="flex:1"></span>${nextOne ? '<button class="btn" id="rs-next">Next scene to look at ›</button>' : ''}</div>
     <div class="rs-cols"><div class="rs-text">${RK.paragraphs(s.text, sel ? sel.quote : '').map((q) => `<p>${q.parts.map((x) => (x.on ? `<mark>${esc(x.text)}</mark>` : esc(x.text))).join('')}</p>`).join('')}</div>
-    <div class="rs-rec">${s.error ? `<p class="as-err">${esc(s.error)}</p>` : ''}${!s.loading && !s.error && !items.length ? '<p class="status">Nothing was taken from this scene.</p>' : ''}${s.groups.map((g) => `<h4>${g.title}</h4>${g.items.map(card).join('')}`).join('')}${thrown.length ? `<h4>Thrown away: ${thrown.length}</h4><div class="status">These did not pass the checks, so they were not kept. Mark any that is true of this scene and should have been.</div>${thrown.map((d, k) => { const w = RK.droppedWords(d); return `<div class="ri kept"><div>${esc(w.text)}</div>${w.quote ? `<div class="ri-q">“${esc(w.quote)}”</div>` : ''}<div class="ri-acts"><span class="status">${esc(d.why)}</span><button class="chip ${d.shouldHave ? 'on' : ''}" data-should="${k}" aria-pressed="${!!d.shouldHave}">Should have been kept</button></div></div>`; }).join('')}` : ''}</div></div>
+    <div class="rs-rec">${!s.loading && !s.error ? '<div id="rs-purpose"></div>' : ''}${s.error ? `<p class="as-err">${esc(s.error)}</p>` : ''}${!s.loading && !s.error && !items.length ? '<p class="status">Nothing was taken from this scene.</p>' : ''}${s.groups.map((g) => `<h4>${g.title}</h4>${g.items.map(card).join('')}`).join('')}${thrown.length ? `<h4>Thrown away: ${thrown.length}</h4><div class="status">These did not pass the checks, so they were not kept. Mark any that is true of this scene and should have been.</div>${thrown.map((d, k) => { const w = RK.droppedWords(d); return `<div class="ri kept"><div>${esc(w.text)}</div>${w.quote ? `<div class="ri-q">“${esc(w.quote)}”</div>` : ''}<div class="ri-acts"><span class="status">${esc(d.why)}</span><button class="chip ${d.shouldHave ? 'on' : ''}" data-should="${k}" aria-pressed="${!!d.shouldHave}">Should have been kept</button></div></div>`; }).join('')}` : ''}</div></div>
     <div class="rs-foot">${RD.saveErr ? `<span class="as-err">${esc(RD.saveErr)}</span>` : ''}${RD.bulk && open.length ? `<span class="rs-ask"><b>${esc(bulk.ask)}</b> <span class="status">${esc(bulk.why)}</span></span><button class="btn" id="rs-no">Cancel</button><button class="btn" id="rs-yes">${esc(bulk.yes)}</button>` : `<span style="flex:1"></span>${open.length ? `<button class="btn" id="rs-rest">Mark the other ${open.length} as kept…</button>` : ''}`}<button class="btn solid" id="rs-save" ${marked && !RD.saving ? '' : 'disabled'}>${RD.saving ? 'Saving…' : marked ? `Save ${RK.plural(marked, 'decision')}` : 'Nothing marked'}</button></div></div>`;
   const text = $('.rs-text'), rec = $('.rs-rec'); text.scrollTop = tTop; rec.scrollTop = rTop;
+  drawPurpose($('#rs-purpose'), RD.src.type, RD.src.id, true).then(() => { if (rec.isConnected) rec.scrollTop = rTop; });
   $('#rs-back').onclick = async () => { if (leaveRecord()) { await loadPlan(); drawReading(); } };
   const nx = $('#rs-next'); if (nx) nx.onclick = () => { if (leaveRecord()) openRecord(nextOne); };
   const rest = $('#rs-rest'); if (rest) rest.onclick = () => { RD.bulk = true; drawRecord(); $('#rs-no').focus(); };
@@ -3632,12 +3643,257 @@ function drawRecord(){
   });
 }
 
+/* ====================================================================== arcs, themes and symbols */
+// Impact build R5. As for reading: every word and rule is arc-kit.js, generated from the phone's lib/arcRecord.ts;
+// this is only the drawing. The phone's ArcsScreen, ArcScreen and Purpose match it. The list and the timeline need no
+// assistant; asking a model to propose some does.
+const ARC = window.ArcKit;
+const AR = { list: null, error: '', show: null, kind: '', part: '', q: '', marks: {}, bulk: false, saving: false, making: null, owners: [],
+  asking: false, plan: null, planErr: '', askPart: '', run: null, stop: false,
+  id: null, page: null, editing: null, aside: false, scenes: null, adding: null, how: 'depends_on', listTop: 0 };
+const arcOf = (id) => AR.list.arcs.find((a) => a.id === id);
+const opts = (list, v) => list.map(([k, l]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(l)}</option>`).join('');
+async function loadArcList(){ const r = await ARC.loadArcs(sb, projectId); AR.error = r.error || ''; if (!r.error || !AR.list) AR.list = r; }
+async function renderArcs(){
+  AR.id = null; AR.marks = {}; AR.bulk = false;
+  await loadArcList();
+  if (AR.asking && acct.assistant_enabled === true) await loadArcPlan();
+  drawArcs();
+}
+async function loadArcPlan(){ const p = await callAssistant('arcs-plan', { projectId }); AR.planErr = p.error || ''; AR.plan = p.data || AR.plan; }
+/** Marks are kept here and sent together. False if the writer would rather stay. */
+function leaveArcs(){
+  if (Object.keys(AR.marks).length && !confirm('You have marks here that are not saved. Leave them?')) return false;
+  AR.marks = {}; AR.bulk = false; AR.id = null; return true;
+}
+async function arcSend(items, then){
+  AR.saving = true;
+  const r = await ARC.saveArcs(sb, projectId, items);
+  await arcDone(r.error, () => then && then(r.made));
+}
+async function arcDone(error, then){
+  if (!error) { if (then) then(); await loadArcList(); if (AR.id) AR.page = await ARC.loadArc(sb, projectId, AR.id); }
+  AR.saving = false; AR.error = error || AR.error; drawArcs();
+}
+function arcFoot(open, what){
+  const n = Object.keys(AR.marks).length, w = ARC.askBulk(open.length, what);
+  if (!n && open.length < 2) return '';
+  return `<div class="rs-foot">${AR.bulk ? `<span class="rs-ask"><b>${esc(w.ask)}</b> <span class="status">${esc(w.why)}</span></span><button class="btn" data-a="nobulk">Cancel</button><button class="btn" data-a="bulk">${esc(w.yes)}</button>`
+    : `<span style="flex:1"></span>${open.length > 1 ? `<button class="btn" data-a="askbulk">Mark the ${n ? 'other ' : ''}${open.length} ${what === 'arc' ? 'shown' : 'lines'} as kept…</button>` : ''}`}
+    ${n ? `<button class="btn solid" data-a="save" ${AR.saving ? 'disabled' : ''}>${AR.saving ? 'Saving…' : `Save ${RK.plural(n, 'decision')}`}</button>` : ''}</div>`;
+}
+function arcFootDo(a, open, table){
+  if (a === 'askbulk') { AR.bulk = true; drawArcs(); return $('[data-a="nobulk"]').focus(); }
+  if (a === 'nobulk') { AR.bulk = false; return drawArcs(); }
+  if (a === 'bulk') { AR.bulk = false; for (const x of open) AR.marks = ARC.marked(AR.marks, table, x.id, 'confirm'); return drawArcs(); }
+  if (a === 'save') { const items = ARC.decisionsOf(AR.marks); AR.saving = true; drawArcs(); return arcSend(items, () => { AR.marks = {}; AR.editing = null; }); }
+}
+function drawArcs(){
+  if (tab !== 'arcs') return;
+  if (AR.id) return drawArc();
+  const old = $('.ar-in'), top = old ? old.scrollTop : 0, { arcs, counts } = AR.list;
+  if (AR.error && !arcs.length && !counts) { view.innerHTML = `<div class="note-msg">${esc(AR.error)}</div>`; return; }
+  const show = AR.show || (arcs.some(ARC.toLookAt) ? 'look' : 'all'), list = ARC.shownArcs(arcs, { show, kind: AR.kind, part: AR.part, find: AR.q });
+  const open = list.filter((a) => !a.confirmed && !a.retired_at && !AR.marks[a.id]), parts = [...new Set(arcs.flatMap((a) => a.parts))], mk = AR.making;
+  const chip = (d, k, l, on) => `<button class="chip ${on ? 'on' : ''}" data-${d}="${esc(k)}">${esc(l)}</button>`;
+  const row = (a) => {
+    const m = AR.marks[a.id];
+    return `<div class="rd-row"><span><span class="${a.retired_at || (m && m.decision === 'retire') ? 'ar-dim' : ''}">${esc(a.title)}</span><span class="status ${ARC.toLookAt(a) ? 'wait' : ''}">${esc(ARC.arcLine(a, arcs))}</span></span>
+      ${!a.confirmed && !a.retired_at ? `<button class="chip ${m && m.decision === 'confirm' ? 'on' : ''}" data-keep="${a.id}">Keep</button><button class="chip ${m && m.decision === 'retire' ? 'on' : ''}" data-aside="${a.id}">Set aside</button>` : ''}
+      ${a.retired_at && !a.merged_into ? `<button class="chip" data-back="${a.id}">Bring back</button>` : ''}<button class="btn" data-open="${a.id}">Open</button></div>`;
+  };
+  view.innerHTML = `<div class="rs"><div class="rd ar-in"><h3>Arcs</h3><span class="status">What runs through the story: arcs, threads, themes, symbols and myths, each with the lines that carry it.</span>
+    ${counts ? ARC.countLines(counts).map((l) => `<div class="status">${esc(l)}</div>`).join('') : ''}${AR.error ? `<div class="as-err">${esc(AR.error)}</div>` : ''}
+    ${arcAsk()}${AR.run ? '<div class="rd-card" id="ar-run"></div>' : ''}
+    ${mk ? `<div class="rd-card"><b>A new one</b><div class="rd-limits ar-new"><label class="status">Kind<select class="as-in" id="ar-kind">${opts(ARC.KINDS, mk.kind)}</select></label><label class="status wide">What you call it<input class="as-in" id="ar-title" value="${esc(mk.title)}"></label>
+      <label class="status">Belongs to<select class="as-in" id="ar-owner">${opts([['', 'Nobody'], ...AR.owners.map((o) => [o.id, o.name])], mk.owner)}</select></label></div><div class="rd-acts"><button class="btn solid" data-a="add">Add it</button><button class="btn" data-a="nomake">Cancel</button></div></div>`
+      : '<div class="rd-acts"><button class="btn" data-a="make">+ Add one yourself</button></div>'}
+    <div class="rd-find">${ARC.SHOWS.map(([k, l]) => chip('show', k, l, show === k)).join('')}<input id="ar-q" value="${esc(AR.q)}" placeholder="Find an arc"></div>
+    <div class="rd-find">${ARC.KINDS.map(([k, l]) => chip('kind', k, l, AR.kind === k)).join('')}${parts.map((p) => chip('part', p, ARC.partWord(p), AR.part === p)).join('')}</div>
+    ${list.map(row).join('') || `<p class="status">${arcs.length ? 'None here.' : 'Nothing yet. Add one yourself, or keep something from your scenes and ask a model.'}</p>`}</div>${arcFoot(open, 'arc')}</div>`;
+  $('.ar-in').scrollTop = top; drawArcRun();
+  const on = (d, f) => view.querySelectorAll(`[data-${d}]`).forEach((b) => (b.onclick = () => f(b.dataset[d])));
+  on('open', openArc); on('show', (k) => { AR.show = k; drawArcs(); }); on('kind', (k) => { AR.kind = AR.kind === k ? '' : k; drawArcs(); }); on('part', (k) => { AR.part = AR.part === k ? '' : k; drawArcs(); });
+  on('keep', (id) => { AR.marks = ARC.marked(AR.marks, 'arc', id, 'confirm'); drawArcs(); }); on('aside', (id) => { AR.marks = ARC.marked(AR.marks, 'arc', id, 'retire'); drawArcs(); });
+  on('back', (id) => arcSend([ARC.restore('arc', id)])); on('askpart', (k) => { AR.askPart = AR.askPart === k ? '' : k; drawArcs(); });
+  $('#ar-q').oninput = (e) => { AR.q = e.target.value; const c = e.target.selectionStart; drawArcs(); const i = $('#ar-q'); i.focus(); i.setSelectionRange(c, c); };
+  if (mk) { $('#ar-kind').onchange = (e) => { mk.kind = e.target.value; }; $('#ar-title').oninput = (e) => { mk.title = e.target.value; }; $('#ar-owner').onchange = (e) => { mk.owner = e.target.value; }; }
+  on('a', async (a) => {
+    if (a === 'make') { const o = await ARC.loadOwners(sb, projectId); AR.owners = o.owners; AR.error = o.error || ''; AR.making = { kind: 'thread', title: '', owner: '' }; drawArcs(); return $('#ar-title').focus(); }
+    if (a === 'nomake') { AR.making = null; return drawArcs(); }
+    if (a === 'add') { if (!mk.title.trim()) return $('#ar-title').focus(); let made; await arcSend([ARC.newArc(mk.kind, mk.title.trim(), mk.owner || null)], (ids) => { made = ids[0]; AR.making = null; }); return made && openArc(made); }
+    if (a === 'ask') { AR.asking = !AR.asking; drawArcs(); if (AR.asking) { await loadArcPlan(); drawArcs(); } return; }
+    if (a === 'settings') { AS.settings = true; return go('assistant'); }
+    if (a === 'retry') return runArcs(AR.askPart, true);
+    if (a === 'go') return arcGo();
+    arcFootDo(a, open, 'arc');
+  });
+}
+/** Asking a model: one part at a time, the cost first, then the writer's go-ahead. */
+function arcAsk(){
+  if (acct.assistant_enabled !== true) return '';
+  if (!AR.asking) return '<div class="rd-acts"><button class="btn" data-a="ask">Ask a model to point some out</button></div>';
+  const p = AR.plan, running = AR.run && AR.run.running;
+  const head = '<div class="rd-acts" style="margin:0"><b style="flex:1">Ask a model to point some out</b><button class="chip" data-a="ask">Close</button></div><div class="status">It reads the scenes you have kept something from, one book at a time, and proposes arcs with your own lines as proof. Each line is checked against its scene. Nothing counts until you keep it.</div>';
+  if (!p) return `<div class="rd-card">${head}${esc(AR.planErr || 'Loading…')}</div>`;
+  if (!p.model) return `<div class="rd-card">${head}${esc(p.modelProblem)}<div class="rd-acts"><button class="btn solid" data-a="settings">Assistant settings</button></div></div>`;
+  const cur = p.estimates.find((e) => e.current), here = p.parts.find((x) => x.part === AR.askPart), cost = cur && here && here.due ? ARC.partEstimate(cur, here.part) : null;
+  const other = cost ? p.estimates.filter((e) => !e.current).map((e) => `<div class="rd-card"><b>${esc(e.label)} · ${esc(e.model)}</b>${RK.estimateLines(ARC.partEstimate(e, here.part), ARC.GUESS).slice(0, 3).map((l) => `<div>${esc(l)}</div>`).join('')}</div>`).join('') : '';
+  return `<div class="rd-card">${head}${AR.planErr ? `<div class="as-err">${esc(AR.planErr)}</div>` : ''}
+    <div>${esc(cur.label)} · ${esc(cur.model)}. This is the model you chose for questions and checks; arcs need the strongest one you have.</div>
+    ${p.parts.map((x) => `<div class="rd-row"><span><span>${esc(ARC.partWord(x.part))}</span><span class="status">${esc(ARC.partWords(x))}</span></span><button class="chip ${AR.askPart === x.part ? 'on' : ''}" data-askpart="${esc(x.part)}">${AR.askPart === x.part ? 'Chosen' : 'Choose'}</button></div>`).join('')}
+    ${cost ? `${RK.estimateLines(cost, ARC.GUESS).map((l) => `<div>${esc(l)}</div>`).join('')}${cur.tooSmall ? '<div class="as-err">This model\'s limit leaves no room for enough scenes at once. Choose another for questions and checks.</div>' : ''}
+      ${other ? `<details><summary class="status">What your other tested models would take</summary>${other}</details>` : ''}
+      <div class="rd-acts"><button class="btn solid" data-a="go" ${running || cur.tooSmall ? 'disabled' : ''}>Ask about ${esc(ARC.partWord(here.part))}…</button></div>` : ''}
+    ${here && here.failed ? `<div class="rd-acts"><button class="btn" data-a="retry" ${running ? 'disabled' : ''}>Try again with the ${here.failed} that failed</button></div>` : ''}
+    ${p.quality.map((x) => `<div class="status">${esc(ARC.arcQualityLine(x))}</div>`).join('')}</div>`;
+}
+async function arcGo(){
+  const p = AR.plan, cur = p.estimates.find((e) => e.current), here = p.parts.find((x) => x.part === AR.askPart), cost = ARC.partEstimate(cur, here.part), cfg = asConfig();
+  if (!confirm(`Ask ${cur.label} · ${cur.model} about ${ARC.partWord(here.part)}?\n\n${RK.estimateLines(cost, ARC.GUESS).join('\n')}\nIn ${RK.plural(cost.pieces, 'request')}.\n\nIt sends those scenes and what you have kept from them. You can pause at any time.`)) return;
+  const err = await saveConfig({ ...cfg, arcs_go: { ...(cfg.arcs_go || {}), [projectId]: { model: p.model, part: here.part, scenes: here.due, at: new Date().toISOString() } } });
+  if (err) { AR.error = err; return drawArcs(); }
+  AR.show = null; return runArcs(here.part, false);
+}
+function drawArcRun(){
+  const box = $('#ar-run'); if (!box || !AR.run) return;
+  box.innerHTML = `${esc(AR.run.line)}${AR.run.running ? `<div class="rd-acts"><button class="btn" id="ar-pause">Pause</button><span class="status">${AR.run.left !== null ? `${RK.plural(AR.run.left, 'request')} left · ` : ''}keep this page open</span></div>` : ''}`;
+  const b = $('#ar-pause'); if (b) b.onclick = () => { AR.stop = true; b.disabled = true; b.textContent = 'Pausing…'; };
+}
+async function runArcs(part, retry){
+  if (AR.run && AR.run.running) return;
+  AR.stop = false; AR.run = { running: true, read: 0, failed: 0, left: null, line: 'Starting…' }; drawArcs();
+  await RK.runReading({ next: (b) => callAssistant('arcs-next', { projectId, part, ...b }), body: retry ? { retry: true } : {}, words: ARC.ARC_WORDS, stopped: () => AR.stop, tick: (s) => { AR.run = s; drawArcRun(); } });
+  await Promise.all([loadArcList(), loadArcPlan()]); drawArcs();
+}
+
+async function openArc(id){
+  if (AR.id !== id && Object.keys(AR.marks).length && !confirm('You have marks here that are not saved. Leave them?')) return;
+  if (!AR.id && $('.ar-in')) AR.listTop = $('.ar-in').scrollTop;
+  Object.assign(AR, { id, page: null, marks: {}, bulk: false, editing: null, aside: false, adding: null, error: '' });
+  drawArcs(); // "Loading…", and the top of the page
+  const page = await ARC.loadArc(sb, projectId, id);
+  if (AR.id === id) { AR.page = page; drawArcs(); }
+}
+function drawArc(){
+  const a = arcOf(AR.id), p = AR.page, arcs = AR.list.arcs, old = $('.ar-in'), top = old ? old.scrollTop : 0;
+  if (!a || !p) { view.innerHTML = `<div class="note-msg">${a ? 'Loading…' : 'This arc is not in the project any more.'}</div>`; return; }
+  const live = p.beats.filter((b) => !b.retired_at), gone = p.beats.filter((b) => b.retired_at), open = live.filter((b) => !b.confirmed && !AR.marks[b.id]);
+  const m = AR.marks[a.id] || {}, e = m.edit || {}, others = arcs.filter((x) => x.id !== a.id && !x.retired_at), ad = AR.adding;
+  const beat = (b) => {
+    const k = AR.marks[b.id] || {}, ke = k.edit || {}, ed = AR.editing === b.id, note = ke.note ?? b.note, role = ke.role ?? b.role;
+    return `<div class="ar-beat ${b.confirmed ? 'kept' : ''}"><div class="ri ${b.confirmed ? 'kept' : ''}" data-b="${b.id}"><div class="ar-role">${esc(ARC.roleWord(role))}${b.confirmed ? '' : ' <span class="status">not kept yet</span>'}</div>
+      <div class="ar-q ${k.decision === 'retire' ? 'ar-off' : ''}">“${esc(b.quote)}”</div>${note && !ed ? `<div>${esc(note)}</div>` : ''}<div class="status">${esc(b.title || 'Untitled')} · ${esc(ARC.whenWords(b))}</div>
+      ${b.quote_there ? '' : '<div class="as-warn">These words are no longer in the scene. Keep the line, or set it aside and choose another.</div>'}
+      ${ed ? `<div class="ri-edit"><select data-e="role" aria-label="What it does">${opts(ARC.ROLES, role)}</select><label class="status">What it does here, in your words<textarea class="as-in" data-e="note" rows="2">${esc(note)}</textarea></label></div>` : ''}
+      <div class="ri-acts">${b.confirmed ? '' : `<button class="chip ${k.decision === 'confirm' ? 'on' : ''}" data-d="confirm">Keep</button>`}<button class="chip ${k.decision === 'retire' ? 'on' : ''}" data-d="retire">Set aside</button><button class="chip ${ed ? 'on' : ''}" data-d="edit">${ed ? 'Close' : 'Change'}</button></div></div></div>`;
+  };
+  const owners = () => { const now = e.owner_id === undefined ? a.owner_id : e.owner_id, known = AR.owners.some((o) => o.id === a.owner_id); return opts([['', 'Nobody'], ...(a.owner_id && !known ? [[a.owner_id, a.owner_label || 'Its owner']] : []), ...AR.owners.map((o) => [o.id, o.name])], now || ''); };
+  const body = a.merged_into ? `<p>${esc(ARC.arcLine(a, arcs))}. Its lines, links and notes are there now.</p><button class="btn" data-go="${a.merged_into}">Open that one</button>` : `
+    <div class="ri-acts">${a.retired_at ? '<button class="chip" data-a="back">Bring back</button>' : `${a.confirmed ? '' : `<button class="chip ${m.decision === 'confirm' ? 'on' : ''}" data-a="keep">Keep this arc</button>`}<button class="chip ${m.decision === 'retire' ? 'on' : ''}" data-a="aside">Set aside</button><button class="chip ${AR.editing === a.id ? 'on' : ''}" data-a="edit">${AR.editing === a.id ? 'Close' : 'Change'}</button>
+      ${others.length ? `<select id="ar-same" aria-label="Same as"><option value="">Same as…</option>${opts(others.map((x) => [x.id, x.title]), '')}</select>` : ''}`}</div>
+    ${!a.confirmed && !a.retired_at ? '<div class="as-warn">Not kept yet. Until it is, nothing uses it, whatever lines of it you keep.</div>' : ''}
+    ${AR.editing === a.id ? `<div class="rd-card"><div class="rd-limits ar-new"><label class="status wide">Title<input class="as-in" data-ae="title" value="${esc(e.title ?? a.title)}"></label><label class="status">Kind<select class="as-in" data-ae="kind">${opts(ARC.KINDS, e.kind ?? a.kind)}</select></label>
+      <label class="status">State<select class="as-in" data-ae="status">${opts(ARC.STATUSES, e.status ?? a.status)}</select></label><label class="status">Belongs to<select class="as-in" data-ae="owner_id">${owners()}</select></label></div></div>` : ''}
+    <div id="ar-purpose"></div>
+    <h4>Its lines</h4><div class="status">${esc(ARC.orderLine(p.beats))}</div><div class="ar-line">${live.map(beat).join('')}</div>
+    ${a.retired_at ? '' : ad ? `<div class="rd-card ar-add"><label class="status">Scene<select class="as-in" id="ar-scene"><option value="">Choose a scene…</option>${opts((AR.scenes || []).map((s) => [s.id, `${ARC.partWord(s.part)} · ${s.title || 'Untitled'}`]), ad.id)}</select></label>
+        ${ad.lines.length ? `<div class="status">Click the line that belongs to it. You can shorten it below; the words must stay as they are in the scene.</div><div class="ar-pick">${ad.lines.map((l, i) => `<p data-line="${i}" class="${ad.quote === l ? 'on' : ''}">${esc(l)}</p>`).join('')}</div>` : ''}
+        <label class="status">The line<textarea class="as-in" id="ar-quote" rows="2">${esc(ad.quote)}</textarea></label><label class="status">What it does<select class="as-in" id="ar-role">${opts(ARC.ROLES, ad.role)}</select></label>
+        <label class="status">A note, if you like<input class="as-in" id="ar-note" value="${esc(ad.note)}"></label><div class="rd-acts"><button class="btn solid" data-a="addline">Add this line</button><button class="btn" data-a="noline">Cancel</button></div></div>` : '<div class="rd-acts"><button class="btn" data-a="line">+ Add a line from a scene</button></div>'}
+    <h4>Joined to</h4>${p.links.map((l) => `<div class="rd-row"><span>${esc(ARC.linkWords(l, a.id, arcs))}${l.note ? `: ${esc(l.note)}` : ''}</span><button class="chip" data-unlink="${l.id}">Take off</button></div>`).join('')}
+    ${a.confirmed && !a.retired_at ? `<div class="status">Only you can join two arcs.</div><div class="ri-acts"><select id="ar-lk" aria-label="How">${opts(ARC.LINKS, AR.how)}</select><select id="ar-lt" aria-label="Which"><option value="">Which arc…</option>${opts(others.filter((x) => x.confirmed).map((x) => [x.id, x.title]), '')}</select></div>` : p.links.length ? '' : '<div class="status">Keep this arc first, then it can be joined to another.</div>'}
+    ${gone.length ? `<details ${AR.aside ? 'open' : ''} id="ar-gone"><summary><h4 style="display:inline">Set aside: ${gone.length}</h4></summary>${gone.map((b) => `<div class="ri"><div class="ar-q ar-dim">“${esc(b.quote)}”</div><div class="status">${esc(ARC.roleWord(b.role))} · ${esc(b.title || 'Untitled')} · ${esc(ARC.whenWords(b))}</div><div class="ri-acts"><button class="chip" data-backline="${b.id}">Bring back</button></div></div>`).join('')}</details>` : ''}`;
+  view.innerHTML = `<div class="rs"><div class="rs-top"><button class="btn" id="ar-back">‹ All arcs</button><b class="${m.decision === 'retire' ? 'ar-off' : ''}">${esc(e.title ?? a.title)}</b><span class="status">${a.merged_into ? '' : esc(ARC.arcLine(a, arcs))}${a.model ? ` · proposed by ${esc(a.model.slice(a.model.indexOf(':') + 1))}` : ''}</span></div>
+    <div class="rd ar-in">${AR.error || p.error ? `<div class="as-err">${esc(AR.error || p.error)}</div>` : ''}${body}</div>${arcFoot(open, 'line')}</div>`;
+  $('.ar-in').scrollTop = top;
+  const on = (d, f) => view.querySelectorAll(`[data-${d}]`).forEach((b) => (b.onclick = () => f(b.dataset[d])));
+  const change = (table, id, edit) => { AR.marks = ARC.changed(AR.marks, table, id, edit); drawArcs(); };
+  $('#ar-back').onclick = () => { if (leaveArcs()) { drawArcs(); $('.ar-in').scrollTop = AR.listTop; } };
+  on('go', openArc);
+  if (!a.merged_into) drawPurpose($('#ar-purpose'), 'arc', a.id).then(() => { const box = $('.ar-in'); if (box && AR.id === a.id) box.scrollTop = top; });
+  const same = $('#ar-same');
+  if (same) same.onchange = async () => {
+    const to = arcOf(same.value), w = to && ARC.askMerge(a.title, to.title);
+    if (!to || !confirm(`${w.ask}\n\n${w.why}`)) return drawArcs();
+    const err = await ARC.mergeArcs(sb, projectId, a.id, to.id);
+    if (err) { AR.error = err; return drawArcs(); }
+    AR.marks = {}; await loadArcList(); openArc(to.id);
+  };
+  view.querySelectorAll('[data-ae]').forEach((f) => (f.onchange = () => change('arc', a.id, { [f.dataset.ae]: f.dataset.ae === 'owner_id' ? f.value || null : f.value })));
+  view.querySelectorAll('[data-b]').forEach((el) => {
+    const id = el.dataset.b;
+    el.querySelectorAll('[data-e]').forEach((f) => (f.onchange = () => change('beat', id, { [f.dataset.e]: f.value })));
+    el.querySelectorAll('[data-d]').forEach((b) => (b.onclick = () => { if (b.dataset.d === 'edit') AR.editing = AR.editing === id ? null : id; else AR.marks = ARC.marked(AR.marks, 'beat', id, b.dataset.d); drawArcs(); }));
+  });
+  on('unlink', (id) => arcSend([ARC.unlink(id)])); on('backline', (id) => { AR.aside = true; arcSend([ARC.restore('beat', id)]); });
+  const how = $('#ar-lk'), which = $('#ar-lt');
+  if (how) { how.onchange = () => { AR.how = how.value; }; which.onchange = () => which.value && arcSend([ARC.newLink(a.id, how.value, which.value)]); }
+  const dt = $('#ar-gone'); if (dt) dt.ontoggle = () => { AR.aside = dt.open; };
+  if (ad) {
+    $('#ar-scene').onchange = async (ev) => { ad.id = ev.target.value; const t = ad.id ? await ARC.loadText(sb, projectId, ad.id) : { text: '' }; AR.error = t.error || ''; ad.lines = ARC.sentences(t.text); ad.quote = ''; drawArcs(); };
+    on('line', (i) => { ad.quote = ad.lines[+i]; const box = $('.ar-pick').scrollTop; drawArcs(); $('.ar-pick').scrollTop = box; });
+    $('#ar-quote').oninput = (ev) => { ad.quote = ev.target.value; }; $('#ar-role').onchange = (ev) => { ad.role = ev.target.value; }; $('#ar-note').oninput = (ev) => { ad.note = ev.target.value; };
+  }
+  on('a', async (k) => {
+    if (k === 'back') return arcSend([ARC.restore('arc', a.id)]);
+    if (k === 'keep' || k === 'aside') { AR.marks = ARC.marked(AR.marks, 'arc', a.id, k === 'keep' ? 'confirm' : 'retire'); return drawArcs(); }
+    if (k === 'edit') { AR.editing = AR.editing === a.id ? null : a.id; if (AR.editing) AR.owners = (await ARC.loadOwners(sb, projectId)).owners; return drawArcs(); }
+    if (k === 'line') { if (!AR.scenes) { const s = await ARC.loadScenes(sb, projectId); if (s.error) { AR.error = s.error; return drawArcs(); } AR.scenes = s.scenes; } AR.adding = { id: '', lines: [], quote: '', role: 'setup', note: '' }; return drawArcs(); }
+    if (k === 'noline') { AR.adding = null; return drawArcs(); }
+    if (k === 'addline') {
+      const s = (AR.scenes || []).find((x) => x.id === ad.id);
+      if (!s || !ad.quote.trim()) { AR.error = 'Choose a scene and a line in it first.'; return drawArcs(); }
+      return arcSend([ARC.newLine(a.id, s, ad.role, ad.quote.trim(), ad.note.trim())], () => { AR.adding = null; });
+    }
+    arcFootDo(k, open, 'beat');
+  });
+}
+
+// What a scene or an arc is for, in the writer's words. Asked once; "Not now" is an answer too. If something said
+// before still stands, nothing is saved until they say which is current. The phone's is components/Purpose.tsx.
+const PU = { key: '', notes: null, text: '', writing: false, ask: null, error: '', older: false };
+async function drawPurpose(box, about, id, quiet){
+  if (!box) return;
+  const key = about + ':' + id;
+  if (PU.key !== key) Object.assign(PU, { key, notes: null, text: '', writing: false, ask: null, error: '', older: false });
+  if (!PU.notes) {
+    const r = await ARC.loadIntent(sb, projectId, about, id);
+    if (PU.key !== key) return;
+    if (r.error) { if (!quiet) box.innerHTML = `<div class="as-err">${esc(r.error)}</div>`; return; }
+    PU.notes = r.notes;
+  }
+  if (!box.isConnected) return; // drawn again meanwhile, with a box of its own
+  const now = PU.notes.filter((n) => n.status === 'current'), was = PU.notes.filter((n) => n.status === 'superseded'), asking = ARC.shouldAsk(PU.notes), open = asking || PU.writing;
+  const again = () => drawPurpose(box, about, id, quiet), said = (n) => `<div class="ar-said">${esc(n.text)}<div class="status">${esc(ARC.noteWhen(n))}</div></div>`;
+  box.innerHTML = `<div class="rd-card"><b>${ARC.PURPOSE}</b>${PU.ask ? '' : now.map(said).join('')}
+    ${PU.ask ? `<div>You said this before, and it still stands:</div>${PU.ask.map((x) => `<div class="ar-said">“${esc(x.text)}”</div>`).join('')}<div>Now you say: “${esc(PU.text.trim())}”. Which is current?</div><div class="ri-acts">${ARC.KEEPS.map(([k, l]) => `<button class="chip" data-pk="${k}">${l}</button>`).join('')}<button class="chip" data-p="noask">Cancel</button></div>`
+      : open ? `<textarea class="as-in" data-p="text" rows="2" placeholder="In your own words" aria-label="${ARC.PURPOSE}">${esc(PU.text)}</textarea><div class="ri-acts"><button class="chip" data-p="save">Save</button><button class="chip" data-p="${asking ? 'notnow' : 'cancel'}">${asking ? 'Not now' : 'Cancel'}</button>${asking ? '<span class="status">Asked once. You can add it whenever you like.</span>' : ''}</div>`
+      : `<div class="ri-acts"><button class="chip" data-p="more">${now.length ? 'Say more, or something new' : 'Say what it is for'}</button></div>`}
+    ${was.length ? `<details ${PU.older ? 'open' : ''} data-p="older"><summary class="status">What you said before: ${was.length}</summary>${was.map(said).join('')}</details>` : ''}${PU.error ? `<div class="as-err">${esc(PU.error)}</div>` : ''}</div>`;
+  const save = async (text, keep) => {
+    box.querySelectorAll('button').forEach((b) => (b.disabled = true));
+    const r = await ARC.saveIntent(sb, projectId, about, id, text, keep || null);
+    if (PU.key !== key) return;
+    PU.error = r.error || ''; PU.ask = r.ask;
+    if (!r.error && !r.ask) Object.assign(PU, { text: '', writing: false, notes: null });
+    again();
+  };
+  const at = (k) => box.querySelector(`[data-p="${k}"]`), press = (k, f) => { const b = at(k); if (b) b.onclick = f; };
+  if (at('text')) at('text').oninput = (e) => { PU.text = e.target.value; };
+  press('save', () => (PU.text.trim() ? save(PU.text) : at('text').focus())); press('notnow', () => save('')); press('cancel', () => { PU.writing = false; PU.text = ''; again(); });
+  press('more', async () => { PU.writing = true; await again(); if (at('text')) at('text').focus(); }); press('noask', () => { PU.ask = null; again(); });
+  box.querySelectorAll('[data-pk]').forEach((b) => (b.onclick = () => save(PU.text, b.dataset.pk)));
+  if (at('older')) at('older').ontoggle = (e) => { PU.older = e.target.open; };
+}
+
 syncAssistantTabs();
 
 /* ====================================================================== routing */
 async function go(next, opts = {}){
   if (tab === 'write' && next !== 'write' && !(await flushWrite()) && !confirm('A chapter could not be saved — it was changed somewhere else. Leave the Writer anyway?')) return;
   if (tab === 'reading' && RD.scene && !leaveRecord()) return;
+  if (tab === 'arcs' && !leaveArcs()) return;
   tab = next;
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   history.replaceState(null, '', journalOnly ? '?tab=journal' : `?project=${projectId}&tab=${tab}`);
@@ -3652,6 +3908,7 @@ async function go(next, opts = {}){
     else if (tab === 'decisions') await renderDecisions(opts);
     else if (tab === 'assistant') await renderAssistant(opts);
     else if (tab === 'reading') await renderReading();
+    else if (tab === 'arcs') await renderArcs();
     else if (tab === 'proposals') await renderProposals(opts);
     else await renderDocuments(opts);
   } catch (e) {

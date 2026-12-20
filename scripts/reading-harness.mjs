@@ -1,17 +1,20 @@
-// The web studio's Reading tab, for real, with nothing real behind it (impact build R3, R4): the page as committed,
+// The web studio's Reading and Arcs tabs, for real, with nothing real behind them (impact build R3 to R5): the page as committed,
 // the real migrations in an in-memory Postgres, the real reading code, synthetic scenes, and a stand-in model.
 // Nothing here can reach the live project or a provider.
 //   node --experimental-transform-types --no-warnings scripts/reading-harness.mjs     (from the repo root)
-//   then open http://localhost:4180/studio.html?project=<printed id>&tab=reading
+//   then open one of the two addresses it prints: a project to read, and one with a record already kept, for Arcs
 // ?theme=day for the light palette.
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { callModel } from '../supabase/functions/assistant/call-model.ts';
+import { arcsNext, arcsPlan } from '../supabase/functions/assistant/arcs.ts';
 import { setKey } from '../supabase/functions/assistant/keys.ts';
 import { readingNext, readingPlan } from '../supabase/functions/assistant/reading.ts';
-import { actAs, fakeSupabase, freshDb, grantAll, P, R3, sqlFile, U } from '../supabase/tests/r3_db.mjs';
+import { actAs, fakeSupabase, freshDb, grantAll, P, PY, R3, sqlFile, U } from '../supabase/tests/r3_db.mjs';
 import { readLikeAModel } from '../supabase/tests/r3_standin.mjs';
+import { proposeLikeAModel } from '../supabase/tests/r5_standin.mjs';
+import { loadSaga } from '../supabase/tests/synthetic_record.mjs';
 import { makeSaga } from './make-synthetic-saga.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -20,6 +23,7 @@ const db = await freshDb();
 await db.exec(sqlFile(R3));
 await db.exec(sqlFile('20261210b_rulings.sql').match(/create or replace function public\.retired_term_pattern[\s\S]*?\$fn\$;/)[0]);
 await db.exec(sqlFile('20261220_query_layer.sql'));
+await db.exec(sqlFile('20261220b_arcs.sql'));
 const { saga } = makeSaga({ words: 5200, seed: 'r3-harness', books: 2 });
 for (const [i, s] of saga.scenes.entries()) {
   await db.query('insert into public.treatments (id, user_id, project_id, title, position) values ($1, $2, $3, $4, $5)', [s.id, U, P, s.title, (i + 1) * 1000]);
@@ -28,13 +32,14 @@ for (const [i, s] of saga.scenes.entries()) {
 }
 await db.query("insert into public.storyboard_cast (user_id, project_id, name) values ($1, $2, 'Character-001'), ($1, $2, 'Character-002')", [U, P]);
 await grantAll(db); await actAs(db, U);
+await loadSaga(db, makeSaga({ words: 13_000, seed: 'r5-pass', books: 2 }).saga, { project: PY, user: U, as: 'treatment', fresh: true });
 
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
   if (!String(url).includes('stand-in.invalid')) throw new Error(`The harness does not go to ${url}`);
   await new Promise((r) => setTimeout(r, 500));
-  const user = JSON.parse(init.body).messages.at(-1).content;
-  const content = JSON.stringify(readLikeAModel(user.slice(user.indexOf('---') + 3)));
+  const messages = JSON.parse(init.body).messages, user = messages.at(-1).content;
+  const content = JSON.stringify(/\d+ scenes, in order:/.test(user) ? proposeLikeAModel(messages.map((m) => m.content).join('\n\n')) : readLikeAModel(user.slice(user.indexOf('---') + 3)));
   return new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content } }], usage: { prompt_tokens: Math.ceil(init.body.length / 4), completion_tokens: Math.ceil(content.length / 4) } }), { status: 200 });
 };
 void realFetch;
@@ -46,7 +51,8 @@ const KEY = 'custom:stand-in-model';
 let meta = {
   assistant_enabled: true,
   assistant_config: {
-    jobs: { reading: { provider: 'custom', baseUrl: 'https://stand-in.invalid/v1', model: 'stand-in-model' } }, providers_confirmed: { custom: '2026-12-19' },
+    jobs: Object.fromEntries(['reading', 'questions'].map((j) => [j, { provider: 'custom', baseUrl: 'https://stand-in.invalid/v1', model: 'stand-in-model' }])),
+    provider_terms: { custom: { tier: 'paid', training: 'not_allowed', confirmed: '2026-12-20' } }, providers_confirmed: { custom: '2026-12-19' },
     capabilities: { [KEY]: { ok: true, tools: false, structured: 'json_object', extras: false, notes: [], tested_at: '2026-12-19T00:00' }, 'groq:openai/gpt-oss-120b': { ok: true, tools: true, structured: 'json_object', notes: [], tested_at: '2026-12-19T00:00' } },
   },
 };
@@ -57,7 +63,8 @@ const routes = {
   async user({ data }) { if (data) meta = { ...meta, ...data }; return { id: U, user_metadata: meta }; },
   async call({ route, body }) {
     const ctx = { supabase, userId: U, meta, store, secret: SECRET };
-    const r = route === 'assistant/reading-plan' ? await readingPlan(body, ctx) : route === 'assistant/reading-next' ? await readingNext(body, ctx, { call: callModel }) : { status: 400, body: { error: 'The harness only reads.' } };
+    const r = route === 'assistant/reading-plan' ? await readingPlan(body, ctx) : route === 'assistant/reading-next' ? await readingNext(body, ctx, { call: callModel })
+      : route === 'assistant/arcs-plan' ? await arcsPlan(body, ctx) : route === 'assistant/arcs-next' ? await arcsNext(body, ctx, { call: callModel }) : { status: 400, body: { error: 'The harness only reads.' } };
     return r;
   },
 };
@@ -86,4 +93,4 @@ http.createServer(async (req, res) => {
   let body = fs.readFileSync(path.join(ROOT, name), 'utf8');
   if (name === 'studio.html') body = body.replace(/<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase[^>]*><\/script>/, `<script>${client}</script>`).replace('<script src="supabase-config.js"></script>', "<script>const SUPABASE_URL='', SUPABASE_ANON_KEY='';</script>");
   res.setHeader('content-type', TYPES[path.extname(name)]); res.setHeader('cache-control', 'no-store'); res.end(body);
-}).listen(PORT, '127.0.0.1', () => console.log(`http://localhost:${PORT}/studio.html?project=${P}&tab=reading`));
+}).listen(PORT, '127.0.0.1', () => console.log(`http://localhost:${PORT}/studio.html?project=${P}&tab=reading\nhttp://localhost:${PORT}/studio.html?project=${PY}&tab=arcs`));
