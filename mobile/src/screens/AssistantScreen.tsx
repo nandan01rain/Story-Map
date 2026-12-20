@@ -23,7 +23,6 @@ import { FONTS, type ThemeColors, useTheme, withOpacity } from '../theme';
 type Props = NativeStackScreenProps<SignedInStackParamList, 'Assistant'>;
 
 type Finding = {
-  verdict: 'problem' | 'false_alarm' | 'inconclusive';
   summary: string;
   evidence?: { quote: string; source?: string }[];
   needs?: string;
@@ -34,7 +33,7 @@ type Citation = { quote: string; source?: string };
 type Message = ChatTurn & {
   sources?: AssistantSource[];
   agent?: AgentName;
-  /** The librarian's reply, parsed: an answer, what it rests on, and verdicts when it checked. */
+  /** The librarian's reply, parsed: an answer, what it rests on, and what it found when it checked. */
   answer?: string;
   citations?: Citation[];
   findings?: Finding[];
@@ -43,12 +42,6 @@ type Message = ChatTurn & {
   /** Which model answered, how its passages were found, and anything that degraded (§65). */
   engine?: string;
   notes?: string[];
-};
-
-const VERDICT_LABEL: Record<Finding['verdict'], string> = {
-  problem: 'Problem',
-  false_alarm: 'False alarm',
-  inconclusive: 'Inconclusive',
 };
 
 // Icarus answers under a schema, so its reply is JSON rather than prose: { answer, citations,
@@ -269,13 +262,10 @@ export default function AssistantScreen({ route, navigation }: Props) {
             ))}
             {message.findings ? (
               message.findings.length === 0 ? (
-                message.answer === undefined ? <Text style={styles.bubbleText}>Nothing to flag.</Text> : null
+                message.answer === undefined ? <Text style={styles.bubbleText}>Nothing came of this check.</Text> : null
               ) : (
                 message.findings.map((finding, fi) => (
                   <View key={fi} style={styles.finding}>
-                    <Text style={[styles.verdict, styles[`v_${finding.verdict}`]]}>
-                      {VERDICT_LABEL[finding.verdict]}
-                    </Text>
                     <Text style={styles.bubbleText}>{finding.summary}</Text>
                     {finding.evidence?.map((ev, ei) => (
                       <Text key={ei} style={styles.evidence}>
@@ -382,16 +372,6 @@ function makeStyles(colors: ThemeColors) {
     },
     bubbleText: { color: colors.text, fontSize: 14.5, lineHeight: 22 },
     finding: { marginBottom: 14 },
-    verdict: {
-      fontFamily: FONTS.mono,
-      fontSize: 10,
-      letterSpacing: 0.6,
-      textTransform: 'uppercase',
-      marginBottom: 5,
-    },
-    v_problem: { color: '#e0764a' },
-    v_false_alarm: { color: colors.textFaint },
-    v_inconclusive: { color: colors.gold },
     evidence: {
       color: colors.textDim,
       fontFamily: FONTS.literaryItalic,

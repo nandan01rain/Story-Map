@@ -63,6 +63,10 @@ const TOOLS: Record<string, { spec: ToolSpec; run: Run }> = {
         source_id: s('Optional: only decisions about this chapter, scene, character, document or ruling id.') }) },
     run: lib.listDecisions,
   },
+  list_flags: {
+    spec: { name: 'list_flags', description: 'The flags still open from the change check: the change, the line, and what was asked. Only the writer can close one, in the app.', input_schema: obj({}) },
+    run: lib.listFlags,
+  },
   read_scene: {
     spec: { name: 'read_scene', description: "Read a scene's text (its live version).", input_schema: obj({ scene: s('Scene id or title.'), offset: n('Character offset to continue from.'), include_history: HISTORY }, ['scene']) },
     run: lib.readScene,
@@ -117,7 +121,7 @@ const TOOLS: Record<string, { spec: ToolSpec; run: Run }> = {
   },
 };
 
-const READ = ['search_library', 'keyword_search', 'outline', 'list_documents', 'read_document', 'read_chapter', 'list_scenes', 'read_scene', 'list_pages', 'read_page', 'read_storyboard', 'read_character', 'list_decisions'];
+const READ = ['search_library', 'keyword_search', 'outline', 'list_documents', 'read_document', 'read_chapter', 'list_scenes', 'read_scene', 'list_pages', 'read_page', 'read_storyboard', 'read_character', 'list_decisions', 'list_flags'];
 const CHECKS = ['check_open_plants', 'check_unmet_requirements', 'check_idle_threads', 'check_pov_gaps', 'check_unused_pages', 'check_unplaced_scenes'];
 // No storyboard-note proposal (2026-12-11, handoff §64): a note on the wall is the writer's own words.
 const ORGANISE = ['propose_new_scene', 'propose_scene_chapter_link', 'propose_character_fields'];

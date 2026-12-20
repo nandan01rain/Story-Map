@@ -13,6 +13,9 @@
 //   POST /assistant/reading-next   -- read one scene into the record (extract-graph: the older apps' name for it)
 //   POST /assistant/arcs-plan      -- which parts could be asked about arcs, and what it would cost
 //   POST /assistant/arcs-next      -- ask about the next few scenes of one part; proposals only
+//   POST /assistant/impact-start   -- check a change: exact lookups and meaning search; no model is asked
+//   POST /assistant/impact-plan    -- what asking a model about the rest of a check would take
+//   POST /assistant/impact-next    -- ask about the next piece of a check
 //   POST /assistant/model-test     -- the synthetic test set, for a saved model
 //
 // WHO MAY CALL IT: a signed-in account (the gateway checks the JWT, and so does this), AND only an
@@ -39,6 +42,8 @@ import { adminStore, allowed, getKey, type KeyStore, scrub, setKey } from './key
 import { resolveConfig, SLOT_LABEL } from './models.ts';
 import { probeModel } from './probe.ts';
 import { arcsNext, arcsPlan } from './arcs.ts';
+import { flagsBlock, openFlags, replyJudges, SAY_PLAINLY, trimTurns } from './flags.ts';
+import { impactNext, impactPlan, impactStart } from './impact.ts';
 import { readingNext, readingPlan } from './reading.ts';
 import { isRetiredDoc, type ToolContext } from './library.ts';
 import { retrieve, voyage } from './retrieval.ts';
@@ -109,6 +114,11 @@ Deno.serve(async (req) => {
     if (route === 'arcs-plan' || route === 'arcs-next') {
       const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
       const r = route === 'arcs-plan' ? await arcsPlan(body, ctx) : await arcsNext(body, ctx, { call: callModel });
+      return json(r.body, r.status);
+    }
+    if (route === 'impact-start' || route === 'impact-plan' || route === 'impact-next') {
+      const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+      const r = route === 'impact-start' ? await impactStart(body, ctx) : route === 'impact-plan' ? await impactPlan(body, ctx) : await impactNext(body, ctx, { call: callModel });
       return json(r.body, r.status);
     }
     if (route === 'model-test') return await handleModelTest(req, ctx);
@@ -275,6 +285,11 @@ ${m.content}`,
 
 `);
 
+  // The flags as they stand now, with every question: nothing said earlier in the chat changes them.
+  let flags: Awaited<ReturnType<typeof openFlags>>;
+  try { flags = await openFlags(supabase, projectId); } catch { return json({ error: 'The open flags could not be read, so nothing was asked. Try again.' }, 502); }
+  const open = flagsBlock(flags ?? []);
+
   const stableContext: string[] = [];
   if (config.useDigest) {
     const digest = await buildDigest(supabase, projectId);
@@ -298,6 +313,11 @@ ${question}`
     : `${question}
 
 (No material matched this question.)`;
+  const messages = [...trimTurns(history), { role: 'user' as const, content: open ? `${open}
+
+---
+
+${userContent}` : userContent }];
 
   // Everything a tool needs, and the place proposals made this turn are collected for the reply.
   const toolCtx: ToolContext = { supabase, projectId, userId, agent: name, embedQuery, proposals: [] };
@@ -306,7 +326,7 @@ ${question}`
     project_id: projectId, job: 'questions', route: 'ask', provider: engine.model.provider, model: engine.model.id,
     ms: 0, requests: 0, rate_limited: 0, input_tokens: 0, output_tokens: 0, retrieval: retrieval.mode, outcome: 'ok',
   };
-  let reply: ModelReply;
+  let reply: ModelReply, judging: string | undefined, judgedNote: string | null = null;
   try {
     reply = await callModel({
       model: engine.model,
@@ -314,7 +334,7 @@ ${question}`
       capability: engine.capability,
       system: config.system,
       stableContext,
-      messages: [...(Array.isArray(history) ? history : []), { role: 'user', content: userContent }],
+      messages,
       maxTokens: config.maxTokens,
       effort: config.effort,
       thinking: config.preferThinking,
@@ -325,6 +345,21 @@ ${question}`
       runTool: (tool, input) => runTool(toolCtx, tool, input),
       maxSteps: config.maxSteps,
     });
+    // Praise or a verdict is asked to be said plainly, once. If it comes back the same, the writer is told.
+    const judged = replyJudges(reply, config.contract === 'cited');
+    if (judged.length) {
+      const again = await callModel({
+        model: engine.model, apiKey: engine.apiKey, capability: engine.capability, system: config.system, stableContext,
+        messages: [...messages, { role: 'assistant', content: reply.text }, { role: 'user', content: SAY_PLAINLY(judged) }],
+        maxTokens: config.maxTokens, effort: config.effort, thinking: config.preferThinking, webSearch: false,
+        schema: config.contract === 'cited' ? CITED_SCHEMA : undefined, tools: [], runTool: () => Promise.resolve({ text: 'No tools here.', isError: true }), maxSteps: 1,
+      }).catch(() => null);
+      const better = !!again && !!again.text.trim() && again.format !== 'failed' && !replyJudges(again, config.contract === 'cited').length;
+      const sum = { requests: reply.requests + (again?.requests ?? 1), rateLimited: reply.rateLimited + (again?.rateLimited ?? 0), inputTokens: reply.inputTokens + (again?.inputTokens ?? 0), outputTokens: reply.outputTokens + (again?.outputTokens ?? 0) };
+      reply = { ...reply, ...(better ? { text: again!.text, format: again!.format } : {}), ...sum };
+      judging = better ? 'said again without praise or a verdict' : 'praise or a verdict stood after one retry';
+      if (!better) judgedNote = `This reply judges ("${judged[0]}") even after being asked not to. That is the model's wording, not the check's.`;
+    }
   } catch (e) {
     const message = scrub(e instanceof Error ? e.message : 'The model call failed.', [engine.apiKey]);
     await logRun(supabase, userId, { ...run, ms: Date.now() - t0, outcome: e instanceof RateLimited ? 'rate_limited' : 'error', error: message });
@@ -332,7 +367,7 @@ ${question}`
   }
   await logRun(supabase, userId, {
     ...run, ms: Date.now() - t0, requests: reply.requests, rate_limited: reply.rateLimited,
-    input_tokens: reply.inputTokens, output_tokens: reply.outputTokens, format: reply.format,
+    input_tokens: reply.inputTokens, output_tokens: reply.outputTokens, format: reply.format, error: judging,
   });
 
   // Provenance (Stage 7): keep the reply's fingerprint, never the reply, so a later paste of it
@@ -358,7 +393,9 @@ ${question}`
     format: reply.format,
     formatNote: reply.format === 'failed'
       ? `This reply did not come back in the librarian's answer shape even after one retry (${reply.formatProblem}). It is shown as it arrived.`
-      : null,
+      : judgedNote,
+    /** What is open in the database, whatever the reply says. */
+    openFlags: flags?.length ?? null,
     toolsOff: reply.toolsOff,
     usage: { input_tokens: reply.inputTokens, output_tokens: reply.outputTokens },
   });

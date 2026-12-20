@@ -167,7 +167,7 @@ ok(reply.format === 'retried_ok' && reply.requests === 2 && JSON.parse(reply.tex
 ok(/not valid JSON/.test(seen.at(-1).messages.at(-1).content) && /Change the shape only/.test(seen.at(-1).messages.at(-1).content), 'the retry says what was wrong and asks for the shape only');
 handler = () => chat('{"answer":"x","citations":[],"findings":[{"verdict":"looks great","summary":"","evidence":[],"needs":""}]}');
 reply = await callModel(req(cap({})));
-ok(reply.format === 'failed' && reply.requests === 2 && /verdict must be one of/.test(reply.formatProblem ?? ''), 'never fits: failed after exactly one retry, with the reason', reply.formatProblem);
+ok(reply.format === 'failed' && reply.requests === 2 && /verdict/.test(reply.formatProblem ?? ''), 'never fits (a verdict has no place in the shape): failed after exactly one retry, with the reason', reply.formatProblem);
 handler = () => chat(good);
 await callModel(req(cap({ structured: 'json_schema' })));
 ok(seen.at(-1).response_format?.type === 'json_schema' && seen.at(-1).response_format.json_schema.strict === true, 'a model that enforces a schema is sent it');

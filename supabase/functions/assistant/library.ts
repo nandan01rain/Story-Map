@@ -8,6 +8,7 @@
 // truncated says so.
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { flagsBlock, openFlags } from './flags.ts';
 
 export type ToolContext = {
   // deno-lint-ignore no-explicit-any
@@ -462,6 +463,13 @@ const DECISION_GROUPS: Record<string, string[]> = {
  * open questions and how they were settled, and corrections. Read-only. So an answer can say "you
  * decided this on [date] because [reason]" -- quoting, never paraphrasing into a verdict.
  */
+/** The flags still open, as the database has them. Reading is all there is: nothing here writes one. */
+export async function listFlags(ctx: ToolContext) {
+  const flags = await openFlags(ctx.supabase, ctx.projectId);
+  if (!flags) return 'The change check is not set up yet (20261220c_change_check.sql has not been run), so there are no flags to list.';
+  return flags.length ? flagsBlock(flags, 40_000) : 'No flag is open. That says only that the checks which ran found nothing still open.';
+}
+
 export async function listDecisions(ctx: ToolContext, input: Row) {
   const { data, error } = await ctx.supabase
     .from('decisions')

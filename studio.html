@@ -531,8 +531,6 @@ textarea.wr-ta{field-sizing:content;width:100%;border:none;background:none;resiz
 .as-who{font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--gold);margin-bottom:4px}
 .as-ev{font-style:italic;color:var(--dim);border-left:2px solid var(--border);padding-left:9px;margin-top:6px}
 .as-find{margin:8px 0}
-.as-verdict{font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase}
-.as-verdict.v-problem{color:var(--danger)} .as-verdict.v-false_alarm{color:var(--faint)} .as-verdict.v-inconclusive{color:var(--gold)}
 .as-proposed{display:flex;flex-direction:column;gap:2px;margin-top:8px;padding:8px 10px;border:1px solid var(--gold);border-radius:8px;color:var(--gold);text-decoration:none;background:color-mix(in srgb,var(--gold) 8%,transparent)}
 .as-proposed span{color:var(--dim);font-size:13px}
 .as-err{color:var(--danger);font-size:13px;margin-top:6px}
@@ -2878,7 +2876,6 @@ const AGENT_BLURB = {
   icarus: 'The librarian. Finds anything you have written, knows which canon governs, checks the manuscript against itself, and files things — always with its sources. Never touches your prose.',
   daedalus: 'The editor. Structure, parallels, technique and comparable books — and exact fixes, proposed for you to accept or reject. It may fix your text, never add to it.',
 };
-const VERDICT_LABEL = { problem: 'Problem', false_alarm: 'False alarm', inconclusive: 'Inconclusive' };
 const AS = { agent: 'icarus', messages: [], busy: false, error: '', coverage: null, settings: false, indexing: false, progress: null, chapterId: null, chapterTitle: '',
   keys: {}, keyErr: '', runs: [], draft: {}, jobBusy: {}, jobErr: {}, terms: {}, termsErr: {} };
 const NOT_DEPLOYED = 'The assistant is not set up on the server yet: the Edge Function is not deployed. See supabase/README.md.';
@@ -3162,7 +3159,7 @@ function drawAssistant(){
     t.innerHTML = AS.messages.map((m) => {
       if (m.role === 'user') return `<div class="as-msg me">${esc(m.content)}</div>`;
       const cites = (m.citations || []).map((c) => `<div class="as-ev">“${esc(c.quote)}”${c.source ? ` — ${esc(c.source)}` : ''}</div>`).join('');
-      const finds = m.findings ? (m.findings.length ? m.findings.map((f) => `<div class="as-find"><div class="as-verdict v-${esc(f.verdict)}">${esc(VERDICT_LABEL[f.verdict] || f.verdict)}</div><div>${esc(f.summary)}</div>${(f.evidence || []).map((ev) => `<div class="as-ev">“${esc(ev.quote)}”${ev.source ? ` — ${esc(ev.source)}` : ''}</div>`).join('')}${f.needs ? `<div class="status">Needs: ${esc(f.needs)}</div>` : ''}</div>`).join('') : (m.answer === undefined ? '<div>Nothing to flag.</div>' : '')) : '';
+      const finds = m.findings ? (m.findings.length ? m.findings.map((f) => `<div class="as-find"><div>${esc(f.summary)}</div>${(f.evidence || []).map((ev) => `<div class="as-ev">“${esc(ev.quote)}”${ev.source ? ` — ${esc(ev.source)}` : ''}</div>`).join('')}${f.needs ? `<div class="status">Needs: ${esc(f.needs)}</div>` : ''}</div>`).join('') : (m.answer === undefined ? '<div>Nothing came of this check.</div>' : '')) : '';
       const body = m.answer !== undefined ? `<div class="as-text">${esc(m.answer)}</div>` : !m.findings ? `<div class="as-text">${esc(m.content)}</div>` : '';
       const props = m.proposals && m.proposals.length ? `<a href="#" class="as-proposed" data-goprops="1"><b>Proposed ${m.proposals.length} change${m.proposals.length === 1 ? '' : 's'} — review</b>${m.proposals.map((p) => `<span>· ${esc(p.summary)}</span>`).join('')}</a>` : '';
       return `<div class="as-msg agent"><div class="as-who">${m.agent === 'daedalus' ? 'Daedalus' : 'Icarus'}</div>${body}${cites}${finds}${props}

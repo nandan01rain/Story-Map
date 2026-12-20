@@ -37,6 +37,7 @@ const suites = [
   ['supabase/tests', process.execPath, ['--experimental-transform-types', '--no-warnings', 'r5_pass.mjs']],
   ['supabase/tests', process.execPath, ['--experimental-transform-types', '--no-warnings', 'r5_screens.mjs']],
   ['supabase/tests', process.execPath, ['--no-warnings', 'r6_changes.mjs']],
+  ['supabase/tests', process.execPath, ['--experimental-transform-types', '--no-warnings', 'r6_check.mjs']],
   ['supabase/tests', deno, [...DENO, 'stage1_guard.ts']],
   ['supabase/tests', deno, [...DENO, 'stage3_tool.ts']],
   ['supabase/tests', deno, [...DENO, 'stage7_authorship.ts']],
@@ -45,6 +46,7 @@ const suites = [
   ['supabase/tests', deno, [...DENO, 'r1_privacy_gate.ts']],
   ['supabase/tests', deno, [...DENO, 'r2_model_test_set.ts']],
   ['supabase/tests', deno, [...DENO, '--no-lock', '--node-modules-dir=none', 'r3_old_app.ts']],
+  ['supabase/tests', deno, [...DENO, '--no-lock', '--node-modules-dir=none', 'r6_chat.ts']],
   ['.', process.execPath, ['impact-tests/selftest.mjs']],
   ['.', process.execPath, ['scripts/test-synthetic-saga.mjs']],
 ];
