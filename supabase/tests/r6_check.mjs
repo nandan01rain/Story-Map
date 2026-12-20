@@ -10,7 +10,7 @@ import { buildHits, scenesSharing, wordingProblem } from '../functions/assistant
 import { impactNext, impactPlan, impactStart } from '../functions/assistant/impact.ts';
 import { callModel } from '../functions/assistant/call-model.ts';
 import { setKey } from '../functions/assistant/keys.ts';
-import { fakeSupabase, P, PY, tally, U } from './r3_db.mjs';
+import { actAs, fakeSupabase, P, PY, tally, U } from './r3_db.mjs';
 import { all, one, readyDb, storyIn } from './r6_db.mjs';
 import { checkLikeAModel, INVENTED } from './r6_standin.mjs';
 
@@ -154,11 +154,14 @@ ok(logged.length === sent.length && logged.some((l) => /points failed the checks
   const bad = {
     'a changed word in the quote': { places: [{ scene: 'S2', quote: 'finds the lantern at dawn' }] }, 'a changed word in the evidence': { evidence: [{ scene: 'S1', quote: 'hides the lantern beneath the floor' }] },
     'no evidence': { evidence: [] }, 'evidence from the same scene only': { evidence: [{ scene: 'S2', quote: 'The wind turns cold' }] }, 'evidence from later in the story': { evidence: [{ scene: 'S3', quote: 'carries the lamp across the river' }] },
-    'a scene it was not given': { places: [{ scene: 'S9', quote: 'finds the lamp at dawn' }] }, 'a place it was not asked about': { places: [{ scene: 'S1', quote: 'hides the lamp beneath the floor' }] },
+    'a scene it was not given': { places: [{ scene: 'S9', quote: 'finds the lamp at dawn' }] }, 'a place it was not asked about': { places: [{ scene: 'S3', quote: 'carries the lamp across the river' }] },
     'praise': { says: 'A beautiful moment is lost.' }, '"nothing breaks"': { says: 'Nothing breaks here.' }, '"no problem"': { unsure: 'There is no problem that I see.' }, 'an order': { question: 'You should cut this, no?' }, 'a verdict in an option': { options: ['Cut it, the better choice'] },
     'no question': { question: 'Somebody hides it now.' }, 'two words for a quote': { places: [{ scene: 'S2', quote: 'the lamp' }] },
   };
-  for (const [why, o] of Object.entries(bad)) ok(try1(o).hits.length === 0 && try1(o).left_out.length === 1, `refused: ${why}`, J(try1(o).hits));
+  // Refused, and by its own rule: each is right in everything but the one thing, and the reason given is that one.
+  const RULE = { 'no evidence': /no evidence/, 'evidence from the same scene only': /only the same scene/, 'evidence from later in the story': /comes later/, 'a scene it was not given': /not given/, 'a place it was not asked about': /not asked about/,
+    'praise': /judges/, '"nothing breaks"': /judges/, '"no problem"': /judges/, 'an order': /judges/, 'a verdict in an option': /judges/, 'no question': /no question/ };
+  for (const [why, o] of Object.entries(bad)) ok(try1(o).hits.length === 0 && try1(o).left_out.length === 1 && (RULE[why] ?? /^S\d: (?!it judges|no |its evidence|a scene)/).test(try1(o).left_out[0]), `refused: ${why}`, J(try1(o)));
   ok(wordingProblem('They say “a great mistake” in this line.') === null && wordingProblem('That is a mistake.') !== null, "the writer's own words, quoted, are not a verdict");
 }
 
@@ -328,8 +331,10 @@ async function whole(made, words, seed, as) {
   return { w, rows, st, n };
 }
 mode = 'good';
-for (const seed of ['one', 'two', 'three', 'four']) await whole(2, 13_000, seed, seed === 'two' ? 'chapter' : 'treatment');
-ok(misses === 0 && extra === 0, `four other stories: ${misses} planted places missed, ${extra} flagged that were not planted, of ${flagsIn} flags`);
+// R6_SIZES=small leaves out the other stories, for the planted faults.
+const small = process.env.R6_SIZES === 'small';
+if (!small) for (const seed of ['one', 'two', 'three', 'four']) await whole(2, 13_000, seed, seed === 'two' ? 'chapter' : 'treatment');
+if (!small) ok(misses === 0 && extra === 0, `four other stories: ${misses} planted places missed, ${extra} flagged that were not planted, of ${flagsIn} flags`);
 {
   // More than 1,000 scenes with the same person in them: the list the API would cut.
   const d = await readyDb(), st = await storyIn(d, { words: 13_000, seed: 'long', books: 2 }), k = checker(d), X = st.named(NAME);
@@ -338,6 +343,8 @@ ok(misses === 0 && extra === 0, `four other stories: ${misses} planted places mi
   await d.query(`insert into treatment_versions (treatment_id, user_id, project_id, content, status) select (x #>> '{}')::uuid, $2, $3, $4, 'live' from jsonb_array_elements($1::jsonb) x`, [J(ids), U, P, `⟦synthetic-saga⟧ ${line}`]);
   await d.query(`insert into graph_nodes (id, user_id, project_id, node_type, label, source, status, source_type, source_id) select gen_random_uuid(), $2, $3, 'event', 'later', 'extracted', 'confirmed', 'treatment', (x #>> '{}')::uuid from jsonb_array_elements($1::jsonb) x`, [J(ids), U, P]).catch((e) => console.log('   ', e.message));
   await d.query(`insert into graph_edges (id, user_id, project_id, edge_type, from_node_id, to_node_id, event_id, source, status, quote, source_type, source_id) select gen_random_uuid(), $2, $3, 'PRESENT_AT', $4, n.id, n.id, 'extracted', 'confirmed', $5, 'treatment', n.source_id from graph_nodes n where n.project_id = $3 and n.node_type = 'event' and n.source_id::text like 'aaaaaaaa%' and $1::text is not null`, ['x', U, P, X, line]).catch((e) => console.log('   ', e.message));
+  // As a server's own housekeeping would: without statistics on 1,300 new rows this took two minutes, with them seconds.
+  await d.exec('reset role'); await d.exec('analyze'); await actAs(d, U);
   const c = await k.save(planted(st)), s = await k.start(c), rows = await k.flags(c);
   const hit = new Set(rows.filter((x) => x.layer === 1).flatMap((x) => x.places.map((p) => p.id)));
   ok(s.status === 200 && ids.every((id) => hit.has(id)) && st.answers.change.affected.layer1_scenes.every((id) => hit.has(id)), `${hit.size} scenes with them in it after the change: every one is flagged, past the cut at 1,000`, J(s.body));

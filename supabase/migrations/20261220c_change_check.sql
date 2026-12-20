@@ -313,9 +313,17 @@ create or replace function public.change_coverage(p_project_id uuid, p_branch_id
 returns jsonb language plpgsql stable set search_path = public as $$
 declare v_indexed uuid[] := '{}'; v_arcs jsonb := arc_counts(p_project_id, p_branch_id); v jsonb;
 begin
-  -- Looked up by name: the meaning index comes from a migration of its own, and a check must work without it.
+  -- Looked up by name: the meaning index comes from a migration of its own, and a check must work without it. A scene
+  -- counts only when every piece of it in the index still stands in its text, and the last one reaches the end: one
+  -- edited since would be searched as it was, not as it is.
   if to_regclass('public.content_chunks') is not null then
-    execute 'select coalesce(array_agg(distinct source_id), ''{}'') from public.content_chunks where project_id = $1 and embedding is not null' into v_indexed using p_project_id;
+    execute $q$
+      with c as materialized (select x.source_id, btrim(regexp_replace(x.content, '\s+', ' ', 'g')) as words, x.embedding is not null as there from public.content_chunks x
+                               where x.project_id = $1 and x.source_type in ('chapter', 'scene')),
+      t as materialized (select r.source_id, btrim(regexp_replace(r.body, '\s+', ' ', 'g')) as words from reading_sources($1) r where r.why_not is null and r.source_id in (select c.source_id from c)),
+      s as (select t.source_id from t join c on c.source_id = t.source_id group by t.source_id, t.words
+            having bool_and(c.there and strpos(t.words, c.words) > 0) and bool_or(right(t.words, length(c.words)) = c.words))
+      select coalesce(array_agg(s.source_id), '{}') from s $q$ into v_indexed using p_project_id;
   end if;
   with o as materialized (select s.*, source_part(s.book, s.title) as part_name from story_side(p_project_id, p_time, p_source) s where s.left_out is null),
   t as materialized (select r.source_type, r.source_id, r.source_hash from reading_sources(p_project_id) r where r.why_not is null),

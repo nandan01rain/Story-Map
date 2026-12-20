@@ -1,6 +1,7 @@
 // Impact build R6, the database half: what 20261220c_change_check.sql holds, whoever calls it. In memory, synthetic text only.
 // Run: cd supabase/tests && node r6_changes.mjs
 import { randomUUID } from 'node:crypto';
+import { chunkText } from '../functions/assistant/chunk.ts';
 import { TABLES, upsertOptions } from '../../mobile/src/lib/restoreTables.ts';
 import { actAs, P, PX, PY, sqlFile, tally, U, U2 } from './r3_db.mjs';
 import { all, changesDb, one, R6, read, readyDb, storyIn } from './r6_db.mjs';
@@ -112,8 +113,14 @@ await db.query('update arcs set confirmed = true where id = $1', [a1]);
   for (const s of edited) await db.query('update treatment_versions set content = $2 where treatment_id = $1', [s.id, s.content]);
 }
 ok(c0.scenes.indexed === 0, 'no scene is in the meaning index yet');
-await db.query(`insert into content_chunks (user_id, project_id, source_type, source_id, source_title, chunk_index, content, content_hash, embedding) values ($1, $2, 'scene', $3, '', 0, 'x', 'h', ('[' || repeat('0,', 1023) || '1]')::vector)`, [U, P, S[0].id]);
-ok((await cover()).scenes.indexed === 1, 'and once one is, it is counted');
+const index = async (s, text) => { for (const c of chunkText(text)) await db.query(`insert into content_chunks (user_id, project_id, source_type, source_id, source_title, chunk_index, content, content_hash, embedding) values ($1, $2, 'scene', $3, '', $4, $5, 'h', ('[' || repeat('0,', 1023) || '1]')::vector)`, [U, P, s.id, c.index, c.content]); };
+const long = { id: S[1].id, content: Array.from({ length: 40 }, (_, i) => `Paragraph ${i} has Character-001 in it.  ${'Placeholder words follow here. '.repeat(6)}`).join('\n\n') };
+const rewrite = async (id, text) => await db.query('update treatment_versions set content = $2 where treatment_id = $1', [id, text]);
+await rewrite(long.id, long.content); await index(S[0], S[0].content); await index(long, long.content);
+ok(chunkText(long.content).length > 2 && (await cover()).scenes.indexed === 2, 'and once one is, it is counted, in one piece or several');
+await rewrite(S[0].id, S[0].content + ' One more sentence.'); await rewrite(long.id, long.content.replace('Paragraph 20 has', 'Paragraph 20 had'));
+ok((await cover()).scenes.indexed === 0, 'but not once it has been edited since, at its end or in the middle: the index still holds the old words');
+await rewrite(S[0].id, S[0].content); await rewrite(long.id, S[1].content);
 
 // ---------------------------------------------------------------- E. a check, piece by piece
 console.log('E. a check, piece by piece');
