@@ -283,6 +283,22 @@ language sql stable set search_path = public as $$
    order by (x.source_type = 'document'), o.story_time nulls last, o.place, o.reading_rank, x.title, x.source_id, x.term limit 1000 offset greatest(p_offset, 0)
 $$;
 
+-- The texts themselves, with where each stands in the story. at: smaller is earlier; null for a document, and for a scene
+-- that cannot be put in order with the rest.
+create or replace function public.change_texts(p_project_id uuid, p_ids uuid[], p_time numeric default null, p_source uuid default null, p_offset int default 0)
+returns table (source_type text, source_id uuid, title text, part text, body text, source_hash text, at int, side int, total int)
+language sql stable set search_path = public as $$
+  with o as materialized (
+    select s.*, (row_number() over (order by s.story_time, s.place, s.reading_rank))::int as rk, count(s.story_time) over (partition by true) as timed, count(*) over (partition by true) as scenes,
+           min(s.place) over (partition by true) = max(s.place) over (partition by true) as one_kind
+      from story_side(p_project_id, p_time, p_source) s where s.left_out is null)
+  select c.source_type, c.source_id, c.title, case when o.source_id is not null then source_part(o.book, o.title) end, c.body, c.source_hash,
+         case when o.story_time is not null or (o.timed = 0 and o.one_kind) then o.rk end, o.side, (count(*) over ())::int
+    from check_texts(p_project_id) c left join o on o.source_type = c.source_type and o.source_id = c.source_id
+   where c.source_id = any (p_ids) and (c.source_type = 'document' or o.source_id is not null)
+   order by o.rk nulls last, c.source_id limit 1000 offset greatest(p_offset, 0)
+$$;
+
 -- What the writer says these arcs are for, and still stands.
 create or replace function public.change_purposes(p_project_id uuid, p_branch_id uuid, p_arcs uuid[], p_offset int default 0)
 returns table (arc_id uuid, text text, total int)
@@ -418,7 +434,8 @@ declare r impact_runs; i int := (p ->> 'n')::int; v_refused int := 0; v_left int
 begin
   select * into r from impact_runs where id = (p ->> 'run_id')::uuid for update;
   if r.id is null or r.status <> 'open' or (r.work -> i ->> 'state') is distinct from 'asking' then return jsonb_build_object('stale', true); end if;
-  if p ->> 'state' = 'done' then v_refused := put_impact_hits(r.id, coalesce(p -> 'hits', '[]'::jsonb), p ->> 'model'); end if;
+  -- Flags that stood go in even when the piece is to be asked about again: a second answer never takes one away.
+  v_refused := put_impact_hits(r.id, coalesce(p -> 'hits', '[]'::jsonb), p ->> 'model');
   r.work := jsonb_set(r.work, array[i::text], (r.work -> i) || coalesce(p -> 'result', '{}'::jsonb) || jsonb_build_object('state', p ->> 'state', 'at', now(), 'refused', v_refused));
   select count(*) into v_left from jsonb_array_elements(r.work) x where x ->> 'state' in ('waiting', 'asking');
   update impact_runs set work = r.work, models = (select coalesce(array_agg(distinct m), '{}') from unnest(models || (p ->> 'model')) m where m is not null),
@@ -509,7 +526,7 @@ do $$
 declare fn text;
 begin
   foreach fn in array array['check_texts(uuid)', 'words_around(text, text)', 'change_names(uuid, uuid, text, int)', 'change_scenes(uuid, uuid, uuid[], numeric, uuid, int)', 'change_lessons(uuid, uuid, uuid[], numeric, uuid, int)',
-                            'change_terms(uuid, uuid, text[], numeric, uuid, int)', 'change_purposes(uuid, uuid, uuid[], int)', 'change_coverage(uuid, uuid, numeric, uuid)', 'save_change(jsonb)',
+                            'change_terms(uuid, uuid, text[], numeric, uuid, int)', 'change_texts(uuid, uuid[], numeric, uuid, int)', 'change_purposes(uuid, uuid, uuid[], int)', 'change_coverage(uuid, uuid, numeric, uuid)', 'save_change(jsonb)',
                             'put_impact_hits(uuid, jsonb, text)', 'start_impact_run(jsonb)', 'claim_impact_piece(uuid)', 'end_impact_piece(jsonb)', 'flags_back(uuid, uuid)', 'changes_list(uuid, uuid, int)',
                             'impact_flags(uuid, uuid, uuid, int)', 'decide_flag(uuid, uuid, text, text)'] loop
     execute format('revoke all on function public.%s from public', fn);

@@ -24,6 +24,7 @@ drop function if exists public.put_impact_hits(uuid, jsonb, text);
 drop function if exists public.save_change(jsonb);
 drop function if exists public.change_coverage(uuid, uuid, numeric, uuid);
 drop function if exists public.change_purposes(uuid, uuid, uuid[], int);
+drop function if exists public.change_texts(uuid, uuid[], numeric, uuid, int);
 drop function if exists public.change_terms(uuid, uuid, text[], numeric, uuid, int);
 drop function if exists public.change_lessons(uuid, uuid, uuid[], numeric, uuid, int);
 drop function if exists public.change_scenes(uuid, uuid, uuid[], numeric, uuid, int);

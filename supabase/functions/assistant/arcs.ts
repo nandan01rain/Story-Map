@@ -26,20 +26,20 @@ type Config = { capabilities?: Record<string, { ok?: boolean }>; arcs_go?: Recor
 const cfg = (ctx: ReadCtx) => ((ctx.meta?.assistant_config ?? {}) as Config);
 
 const bad = (error: string, extra: Record<string, unknown> = {}, status = 400): Out => ({ status, body: { error, ...extra } });
-class Stop extends Error { constructor(readonly out: Out) { super('stop'); } }
+export class Stop extends Error { constructor(readonly out: Out) { super('stop'); } }
 
 /**
  * Every row of a list function. The API stops a list at 1,000 rows and says nothing, so each row of these functions
  * carries the true total, and this goes on until it has them all. A list that stops short is an error, not an answer.
  */
 // deno-lint-ignore no-explicit-any
-export async function everyRow<T extends { total: number }>(supabase: any, fn: string, args: Record<string, unknown>): Promise<T[]> {
+export async function everyRow<T extends { total: number }>(supabase: any, fn: string, args: Record<string, unknown>, needs = { what: 'Arcs need', file: MIGRATION }): Promise<T[]> {
   const rows: T[] = [];
   for (;;) {
     const { data, error } = await supabase.rpc(fn, { ...args, p_offset: rows.length });
     if (error) {
       const missing = /could not find the function|does not exist|schema cache/i.test(error.message);
-      throw new Stop(bad(missing ? `Arcs need their database tables. Paste ${MIGRATION} into the SQL Editor first.` : error.message, missing ? { needsMigration: MIGRATION } : {}));
+      throw new Stop(bad(missing ? `${needs.what} its database tables. Paste ${needs.file} into the SQL Editor first.` : error.message, missing ? { needsMigration: needs.file } : {}));
     }
     rows.push(...(data ?? []));
     const total = rows[0]?.total ?? 0;
@@ -58,10 +58,10 @@ async function knownArcs(ctx: ReadCtx, projectId: string, branchId: string | nul
 }
 
 /** Story that fits in one request: what the provider allows at once, less the fixed part and the answer. */
-function roomFor(limits: Limits, provider: PresetId, fixed: number, tries: number): number {
+export function roomFor(limits: Limits, provider: PresetId, fixed: number, tries: number, answer = ARC_ANSWER): number {
   const most = Math.min(limits.tpm ?? Infinity, limits.tpd ?? Infinity);
   const perChar = textTokens(100_000, provider) / 100_000;
-  const fits = Number.isFinite(most) ? Math.floor((most * 0.9 - ARC_ANSWER) / perChar) - fixed : Infinity;
+  const fits = Number.isFinite(most) ? Math.floor((most * 0.9 - answer) / perChar) - fixed : Infinity;
   // An answer that never came back whole is asked for again about half as much.
   return Math.min(PIECE_CHARS, fits) / 2 ** tries;
 }

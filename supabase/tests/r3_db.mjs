@@ -80,7 +80,7 @@ export function fakeSupabase(db, log = []) {
       log.push(`rpc ${name}`);
       const keys = Object.keys(args);
       try {
-        const r = await db.query(`select * from public.${name}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')})`, keys.map((k) => (args[k] !== null && typeof args[k] === 'object' ? JSON.stringify(args[k]) : args[k])));
+        const r = await db.query(`select * from public.${name}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')})`, keys.map((k) => (args[k] !== null && typeof args[k] === 'object' && !(Array.isArray(args[k]) && typeof args[k][0] !== 'number') ? JSON.stringify(args[k]) : args[k])));
         // A function returning one value comes back bare; one returning rows comes back as a list.
         const cols = r.fields.map((f) => f.name);
         return { data: cols.length === 1 && cols[0] === name ? r.rows[0]?.[name] : r.rows.slice(0, API_ROWS), error: null };
