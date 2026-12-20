@@ -5,16 +5,18 @@ step's own commit; the commit that updates this file follows it.
 
 - **stage:** R4 (query layer), built on synthetic data. R2 and R3 stay open, re-review yes, until the writer's real-data steps are done
 - **step:** R4 done: migration, proofs at three sizes, the sketch's story time in both apps, audit, handoff §69
-- **status:** awaiting review
+- **status:** R4 reviewed **PASS**, re-review no (2026-12-20). Waiting for the writer to say continue to R5
 - **branch:** `impact-build`. Local `main` fast-forwarded to `6b825bb` (R1 with fixes) on 2026-12-18; `origin/main` still `63d859e`, never pushed.
-- **last_commit:** `d3f0e52` R4: a scene sketch can say when it happens, in both apps; the audit and this state follow it
+- **last_commit:** `3f8a1d3` R4 audit, handoff section 69; the filed review and this state follow it
 - **uncommitted_files:** none of mine (`reviews/R1_REVIEW.md` is committed with this file). Left untracked by the reviewer's answer (R0 review §5.3):
   `STAGE_A_AUDIT.md`, `STORYMAP_ASSISTANT_BUILD_PROMPT.md`, `STORYMAP_IMPACT_BUILD_PROMPT.md`,
   `STORYMAP_NEXT_BUILD_PROMPT.md`.
 - **tests (last run 2026-12-20):** `node scripts/run-all-tests.mjs` → TOTAL 731 passed, 0 failed; deno check and tsc exit 0. `r4_queries.mjs` at all three sizes → 79 passed, 0 failed. `node scripts/r4-planted-faults.mjs` → all 15 caught.
-- **next_action:** `node scripts/wait-for-review.mjs R4 9` (up to ten times); then apply `reviews/R4_REVIEW.md`. R5 only if the writer says continue (they said "same rule for R5 to R8 if I tell you to continue").
+- **next_action:** when the writer says continue: R5 (arcs, themes and symbols) on the synthetic corpus, from the brief's R5 section. Not before: their override of 2026-12-20 named R4 only.
 - **when the writer says "keys are in":** `audits/R2_AUDIT_2.md` (capability reports, test-set scores, run log exactly as returned, per model three raw passing replies), then `node scripts/wait-for-review.mjs R2 9 REVIEW_2`. When the trial is done and its file is in `audits-private/`: `audits/R3_AUDIT_2.md` (counts only), then `node scripts/wait-for-review.mjs R3 9 REVIEW_2`.
 - **decisions_taken:**
+  - **R4 review notes for R6:** (1) page every call to the R4 functions, and test it past 1,000 rows; (2) the coverage report counts scenes whose `time_basis` is not `marked`, and says how many the writer has marked; (3) set no time limit until measured on the real server; (4) if the after-paste check says no for `scene_reads.trial` or the meaning index, tell the reviewer before R6.
+  - `impact-build` is not merged to local `main` after R4's PASS: it carries R2 and R3, whose re-reviews are open.
   - **The writer, 2026-12-20: the stage gate is overridden for R4**, synthetic corpus only, without waiting for the R2 and R3 re-reviews; R5 to R8 the same if they say continue. Review each stage as usual; real-data proofs stay marked UNVERIFIED until they have run them.
   - **Deadline 25 December 2026 (the writer's plan ends).** Must finish: all stages built and tested on the synthetic corpus, project and branch isolation tests, the backup and restore round trip with every new table, the final audit. May slip: the 900k-word scale test (smaller is fine, say so) and the real-model proofs for R5 and R6.
   - R3's migration is applied and the function deployed (writer, 2026-12-20, about 13:02 IST). Never commit `.claude/settings.local.json`.
@@ -49,4 +51,4 @@ step's own commit; the commit that updates this file follows it.
   - For R9 (R1 review fix 3): before any multi-user release, privacy terms and overrides move from `user_metadata` to a
     server-only table the client cannot write. Record it in R9's audit and handoff.
   - The web app has no table-level backup (only index.html's old in-memory Export); not widened in R1, reported in the R1 audit.
-- **blocked_on:** review of R4. Separately, the writer: keys, terms and the R2 test set; the five-scene trial; `20261220_query_layer.sql` after the reviewer's go, then `supabase/checks/20261220_after.sql`.
+- **blocked_on:** the writer: continue to R5 or not; paste `20261220_query_layer.sql` (reviewer's go given in R4_REVIEW.md), then `supabase/checks/20261220_after.sql` and its five rows to the reviewer; keys, terms and the R2 test set; the five-scene trial.
