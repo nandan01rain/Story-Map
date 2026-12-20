@@ -153,7 +153,9 @@ versions out of every search and read unless history is asked for, in SQL and in
 real scene read by 2026-12-20; its migration `20261219_reading_record.sql` is applied and the function deployed that day.
 Real scene text goes only in `audits-private/` (git-ignored; the GitHub repo is public). **R4 (§69)** exact lookups,
 `20261220_query_layer.sql` (applied 2026-12-20, all after-checks true). On 2026-12-20 the writer let R4 onward be built on synthetic data before the R2 and
-R3 re-reviews; their real-data proofs stay UNVERIFIED. After editing `mobile/src/lib/readingRecord.ts`, run `node scripts/build-reading-kit.mjs`. Migration proofs run in
+R3 re-reviews; their real-data proofs stay UNVERIFIED. **R5 (§70)** arcs, themes and symbols a model proposes and the writer keeps, with
+a timeline, and "What is this for?" notes, in both apps; needs `20261220b_arcs.sql` (unrun) and the function deployed
+again. After editing `mobile/src/lib/readingRecord.ts` or `arcRecord.ts`, run `node scripts/build-reading-kit.mjs`. Migration proofs run in
 `supabase/tests/` (PGlite, in memory), never against the live project.
 
 **Rules the writer has set, beyond the design principles below:** always commit AND push;

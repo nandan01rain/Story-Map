@@ -23,6 +23,8 @@ the key-status function, and the numbers-only run log).
 Then, for Reading (impact build R3): run `checks/20261219_precheck.sql`, which only reads; if every `ok` is true, paste
 `migrations/20261219_reading_record.sql`, and deploy the function (section 3) in the same sitting. To undo it:
 `reverse/20261219_reading_record_reverse.sql`.
+Then `migrations/20261220_query_layer.sql` (R4), and for Arcs (R5) `migrations/20261220b_arcs.sql`; after each, run the
+file of the same date in `checks/`, which only reads. Deploy the function again after the second.
 
 You need DDL rights, which the app's anon key does not have and never should. Two ways to
 get them, both using access you already own as the project's owner:
@@ -159,6 +161,16 @@ and discard rates. Calls no model.
 `{ projectId, scope?: 'trial', picks?: [{ type, id }], retry? }`. Reads one scene into the record, or answers
 `{ waitMs }`. `trial` needs one to five picked scenes. Without it, the server wants a finished trial and the writer's
 go-ahead. `extract-graph` is the older apps' name for reading one chapter.
+
+### `POST /assistant/arcs-plan`
+
+`{ projectId }`. For each book: how many scenes a model could be asked about for arcs, how many were, how many are not
+ready, and an estimate per tested model. Calls no model.
+
+### `POST /assistant/arcs-next`
+
+`{ projectId, part, retry? }`. Asks about one piece of one book (`part` is `B1`, `Backstory`...) and stores what it
+proposes, unconfirmed, or answers `{ waitMs }`. Wants the writer's go-ahead for that book, model and number of scenes.
 
 ### `POST /assistant/ask`
 

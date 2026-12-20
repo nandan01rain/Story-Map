@@ -4,17 +4,18 @@ Impact build (STORYMAP_IMPACT_BUILD_PROMPT.md). Updated after every numbered ste
 step's own commit; the commit that updates this file follows it.
 
 - **stage:** R5 (arcs, themes and symbols), on synthetic data. R2 and R3 stay open, re-review yes, until the writer's real-data steps are done
-- **step:** R5.0: the writer's go recorded; the arcs migration is next
-- **status:** building. R4 is PASS and its migration is **applied** (2026-12-20, about 15:50 IST; all five after-check rows true, `reviews/R4_AFTER_CHECK.md`)
+- **step:** R5.6: audit written, handoff §70; all three parts built (migration `20261220b_arcs.sql` unrun)
+- **status:** **awaiting review of R5** (`audits/R5_AUDIT.md`). R4 is PASS and its migration is applied
 - **branch:** `impact-build`. Local `main` fast-forwarded to `6b825bb` (R1 with fixes) on 2026-12-18; `origin/main` still `63d859e`, never pushed.
-- **last_commit:** `3f8a1d3` R4 audit, handoff section 69; the filed review and this state follow it
+- **last_commit:** `2120d3e` R5 screens; the commit with this file carries the audit, handoff section 70, the planted faults and the timings
 - **uncommitted_files:** none of mine (`reviews/R1_REVIEW.md` is committed with this file). Left untracked by the reviewer's answer (R0 review §5.3):
   `STAGE_A_AUDIT.md`, `STORYMAP_ASSISTANT_BUILD_PROMPT.md`, `STORYMAP_IMPACT_BUILD_PROMPT.md`,
   `STORYMAP_NEXT_BUILD_PROMPT.md`.
-- **tests (last run 2026-12-20):** `node scripts/run-all-tests.mjs` → TOTAL 731 passed, 0 failed; deno check and tsc exit 0. `r4_queries.mjs` at all three sizes → 79 passed, 0 failed. `node scripts/r4-planted-faults.mjs` → all 15 caught.
-- **next_action:** R5, step by step, from the brief's R5 section. The writer cleared R5 on 2026-12-20; R6 to R8 each wait for their word.
+- **tests (last run 2026-12-20):** `node scripts/run-all-tests.mjs` → TOTAL 912 passed, 0 failed; deno check and tsc exit 0. `node scripts/r5-planted-faults.mjs` → all 23 caught; `r3-planted-faults.mjs` → all 13.
+- **next_action:** wait for `reviews/R5_REVIEW.md` (`node scripts/wait-for-review.mjs R5 9`, up to ten times). PASS: record it, then stop: R6 waits for the writer's word. PASS WITH FIXES: one commit per fix. BLOCK or re-review: `audits/R5_AUDIT_2.md`.
 - **when the writer says "keys are in":** `audits/R2_AUDIT_2.md` (capability reports, test-set scores, run log exactly as returned, per model three raw passing replies), then `node scripts/wait-for-review.mjs R2 9 REVIEW_2`. When the trial is done and its file is in `audits-private/`: `audits/R3_AUDIT_2.md` (counts only), then `node scripts/wait-for-review.mjs R3 9 REVIEW_2`.
 - **decisions_taken:**
+  - R5: the arc pass uses the "Questions and checks" model until the writer decides ([DECIDE] in the audit); story time is never copied onto a line; a change check reads arcs only through `arcs_for_check`; lists are read to their end with `everyRow`. At ten times the size several lookups take 1 to 5 s in memory: look again in the large-size test.
   - **The writer, 2026-12-20: continue to R5** on the synthetic corpus, same rules; design it with R6's two needs in mind: page past the API's 1,000 rows, and count scenes whose story time is carried or unknown.
   - **R4 review notes for R6:** (1) page every call to the R4 functions, and test it past 1,000 rows; (2) the coverage report counts scenes whose `time_basis` is not `marked`, and says how many the writer has marked; (3) set no time limit until measured on the real server; (4) if the after-paste check says no for `scene_reads.trial` or the meaning index, tell the reviewer before R6.
   - `impact-build` is not merged to local `main` after R4's PASS: it carries R2 and R3, whose re-reviews are open.
@@ -52,4 +53,4 @@ step's own commit; the commit that updates this file follows it.
   - For R9 (R1 review fix 3): before any multi-user release, privacy terms and overrides move from `user_metadata` to a
     server-only table the client cannot write. Record it in R9's audit and handoff.
   - The web app has no table-level backup (only index.html's old in-memory Export); not widened in R1, reported in the R1 audit.
-- **blocked_on:** nothing for R5. Open with the writer: keys, terms and the R2 test set; the five-scene trial.
+- **blocked_on:** nothing. Open with the writer: keys, terms and the R2 test set; the five-scene trial; after R5's review, its migration and a new deploy.

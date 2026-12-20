@@ -24,6 +24,9 @@ node r3_record.mjs
 node --experimental-transform-types --no-warnings r3_reading.mjs
 node --experimental-transform-types --no-warnings r3_screens.mjs
 node r4_queries.mjs
+node r5_arcs.mjs
+node --experimental-transform-types --no-warnings r5_pass.mjs
+node --experimental-transform-types --no-warnings r5_screens.mjs
 npx deno@2.9.6 run --sloppy-imports --allow-read --allow-env --allow-net --no-lock --node-modules-dir=none r3_old_app.ts
 ```
 
@@ -41,6 +44,13 @@ suite many times at once, looking for one that passes and then ends badly.
 - `r4_queries.mjs`: the exact lookups against the synthetic saga's planted answers at three sizes, with timings; ordering,
   branches, projects, accounts, the reverse script. `R4_SIZES=current` for one size. `synthetic_record.mjs` loads the saga
   through `record_reading` as a perfect reader. `node scripts/r4-planted-faults.mjs` (repo root) takes out 15 rules.
+- `r5_arcs.mjs` (impact build R5): what `20261220b_arcs.sql` holds whoever calls it: a line must be in its scene, nothing is
+  confirmed but by the writer, nothing deleted, what a change check is given, branches, projects, accounts, past 1,000
+  rows, backup and restore, the reverse script.
+- `r5_pass.mjs`: the arc pass end to end against planted arcs with a stand-in model (`r5_standin.mjs`) that also plants four
+  faults in every answer.
+- `r5_screens.mjs`: what both Arcs screens share, and that `arc-kit.js` is built from the phone's file.
+  `node scripts/r5-planted-faults.mjs` (repo root) takes out 23 rules; `scripts/r5-timings.mjs` times the lookups.
 - `r3_old_app.ts`: an app from before R3 calls the old route; through the real request handler, nothing is sent without
   the writer's go-ahead, and with it the same call is seen to leave.
 - `node scripts/r3-planted-faults.mjs` (repo root) takes out thirteen rules one at a time and checks the suites notice.

@@ -24,9 +24,9 @@ const faults = [
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'r3-faults-'));
 for (const d of ['supabase', 'scripts', 'impact-tests']) fs.cpSync(path.join(root, d), path.join(tmp, d), { recursive: true, filter: (p) => !p.includes('node_modules') });
 fs.mkdirSync(path.join(tmp, 'mobile/src/lib'), { recursive: true });
-for (const f of ['readingRecord.ts', 'restoreTables.ts']) fs.copyFileSync(path.join(root, 'mobile/src/lib', f), path.join(tmp, 'mobile/src/lib', f));
+for (const f of ['readingRecord.ts', 'arcRecord.ts', 'restoreTables.ts']) fs.copyFileSync(path.join(root, 'mobile/src/lib', f), path.join(tmp, 'mobile/src/lib', f));
 fs.mkdirSync(path.join(tmp, 'mobile/src/screens'), { recursive: true });
-for (const f of ['reading-kit.js', 'studio.html', 'mobile/src/screens/SceneRecordScreen.tsx']) fs.copyFileSync(path.join(root, f), path.join(tmp, f));
+for (const f of ['reading-kit.js', 'arc-kit.js', 'studio.html', 'mobile/src/screens/SceneRecordScreen.tsx']) fs.copyFileSync(path.join(root, f), path.join(tmp, f));
 fs.symlinkSync(path.join(root, 'supabase/tests/node_modules'), path.join(tmp, 'supabase/tests/node_modules'), 'junction');
 const at = { cwd: path.join(tmp, 'supabase/tests'), encoding: 'utf8', timeout: 240_000 };
 const run = (t) => (t.endsWith('.ts')

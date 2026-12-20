@@ -6936,3 +6936,37 @@ Traps: the API stops a function's rows at 1,000 too, so callers must page. A one
 `as materialized`, or Postgres calls it again for every row (that made a 0.05 s lookup take 6 s). In-memory Postgres
 crashes on a reply of 57,000 rows; count there instead. `r4_queries.mjs` runs at the current size in
 `run-all-tests.mjs`, and at all three when run alone (about seven minutes). `r4-planted-faults.mjs`: 15 faults.
+
+## 70. IMPACT BUILD R5: ARCS, THEMES, SYMBOLS, AND WHAT THINGS ARE FOR (2026-12-20, database, function, both apps)
+
+`20261220b_arcs.sql`, **unrun when this was written**; the function must be deployed again after it. Built and tested on
+synthetic text with a stand-in model. No real model has been asked. `audits/R5_AUDIT.md` has the proof and timings.
+
+| Table | Holds |
+|---|---|
+| `arcs` | a character's arc, thread, theme, symbol or myth reference; owner, status, the writer's own book scope |
+| `arc_beats` | one line of a scene doing something for an arc (setup, development, payoff, reversal, echo), word for word |
+| `arc_links` | one arc depends on, threatens or mirrors another; only the writer makes them |
+| `intent_notes` | what a scene or an arc is for, in the writer's words, dated; `current`, `superseded`, `not_answered` |
+| `arc_passes` | which scene texts a model has been asked about; numbers only |
+
+- **A change check asks `arcs_for_check` and nothing else.** It leaves out what is not kept. With
+  `p_include_unconfirmed` the rest comes too, each row saying `confirmed` false. What was set aside never comes.
+- **Story time is not stored on a beat.** It is read from `story_order` with `time_basis` beside it, so moving a scene
+  moves its line. The screens say how many lines stand on a time the writer gave, a carried one, or none;
+  `arc_counts` says it for all scenes. R6's coverage report needs the same counts.
+- **Paging:** every list gives 1,000 rows and the true `total`. Read them with `everyRow` (`arcRecord.ts` in the apps,
+  `arcs.ts` in the function): a list that stops short is an error, never a short list.
+- **The database holds a quote to its scene** (`record_arcs`, `decide_arcs`), whoever calls.
+- **The pass** (`arc-pass.ts`, `arcs.ts`; `arcs-plan`, `arcs-next`) goes book by book, only over scenes with something
+  kept in them, about 40,000 characters at a time, with the arcs known so far beside them. It uses the "Questions and
+  checks" model. The go-ahead is per project, model, book and number of scenes (`assistant_config.arcs_go`); the server
+  enforces it. A refused arc or line is a set-aside row, which is how it is known not to come back.
+- **One source for both apps:** `mobile/src/lib/arcRecord.ts` -> `arc-kit.js`, by `scripts/build-reading-kit.mjs`, which now
+  builds both kits. Phone: Discover -> Arcs. Web: the Arcs tab in studio.html and the menu in index.html. "What is this
+  for?" is on an arc's page and on a scene's record page.
+- A branch's rows use `supersedes_id`, as in section 69. R7 has only `branch_arcs`, `branch_beats` and `branch_links` to teach.
+
+Traps: timings in the in-memory Postgres mean nothing until `analyze` has run (14 times slower without). Folding one arc
+into another cannot be undone in the apps; its lines move. `r5_arcs.mjs`, `r5_pass.mjs`, `r5_screens.mjs` are in
+`run-all-tests.mjs`; `scripts/r5-planted-faults.mjs` takes out 23 rules; `scripts/r5-timings.mjs` prints the timings.
