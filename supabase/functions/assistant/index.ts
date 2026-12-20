@@ -11,6 +11,8 @@
 //   POST /assistant/ask            -- retrieve, then ask Icarus or Daedalus
 //   POST /assistant/reading-plan   -- what there is to read into the record, and what it would cost
 //   POST /assistant/reading-next   -- read one scene into the record (extract-graph: the older apps' name for it)
+//   POST /assistant/arcs-plan      -- which parts could be asked about arcs, and what it would cost
+//   POST /assistant/arcs-next      -- ask about the next few scenes of one part; proposals only
 //   POST /assistant/model-test     -- the synthetic test set, for a saved model
 //
 // WHO MAY CALL IT: a signed-in account (the gateway checks the JWT, and so does this), AND only an
@@ -36,6 +38,7 @@ import { capabilityKey, engineFor, logRun, type RunRow } from './engine.ts';
 import { adminStore, allowed, getKey, type KeyStore, scrub, setKey } from './keys.ts';
 import { resolveConfig, SLOT_LABEL } from './models.ts';
 import { probeModel } from './probe.ts';
+import { arcsNext, arcsPlan } from './arcs.ts';
 import { readingNext, readingPlan } from './reading.ts';
 import { isRetiredDoc, type ToolContext } from './library.ts';
 import { retrieve, voyage } from './retrieval.ts';
@@ -103,6 +106,11 @@ Deno.serve(async (req) => {
     if (route === 'index') return await handleIndex(req, ctx);
     if (route === 'ask') return await handleAsk(req, ctx);
     if (route === 'reading-plan' || route === 'reading-next' || route === 'extract-graph') return await handleReading(req, ctx, route);
+    if (route === 'arcs-plan' || route === 'arcs-next') {
+      const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+      const r = route === 'arcs-plan' ? await arcsPlan(body, ctx) : await arcsNext(body, ctx, { call: callModel });
+      return json(r.body, r.status);
+    }
     if (route === 'model-test') return await handleModelTest(req, ctx);
     return json({ error: `Unknown route: ${route}` }, 404);
   } catch (e) {

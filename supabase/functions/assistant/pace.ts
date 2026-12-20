@@ -95,10 +95,10 @@ export type Estimate = {
 };
 
 /** Tokens, money and time to read these scenes. `fixed` is the part sent with every scene, in characters. */
-export function estimate(lengths: number[], fixed: number, provider: string, limits: Limits, price: Price | null, measured?: Measured | null): Estimate {
+export function estimate(lengths: number[], fixed: number, provider: string, limits: Limits, price: Price | null, measured?: Measured | null, assumed = ASSUMED_OUTPUT): Estimate {
   const scenes = lengths.length;
   const chars = lengths.reduce((n, c) => n + c, 0);
-  let input = textTokens(chars + scenes * fixed, provider), output = scenes * Math.ceil(ASSUMED_OUTPUT * perProvider(provider));
+  let input = textTokens(chars + scenes * fixed, provider), output = scenes * Math.ceil(assumed * perProvider(provider));
   const enough = !!measured && measured.scenes >= 5 && measured.input > 0;
   if (enough) {
     // The same guess for the scenes already read, against what they really took.

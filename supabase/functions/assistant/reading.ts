@@ -23,7 +23,7 @@ import { findWords } from './verbatim.ts';
 type Db = any;
 export type ReadCtx = { supabase: Db; userId: string; meta: Record<string, unknown>; store: KeyStore; secret: string };
 export type ReadDeps = { call: (req: ModelRequest) => Promise<ModelReply>; now?: () => number; sleep?: (ms: number) => Promise<void> };
-type Out = { status: number; body: Record<string, unknown> };
+export type Out = { status: number; body: Record<string, unknown> };
 const bad = (error: string, extra: Record<string, unknown> = {}, status = 400): Out => ({ status, body: { error, ...extra } });
 
 export const TRIAL_SCENES = 5;
@@ -136,7 +136,7 @@ const titleFrom = (title: string, text: string) =>
   title.trim() || (text.split('\n').map((l) => l.trim().replace(/^#+\s*/, '').replace(/\*\*/g, '').trim()).find(Boolean) ?? '').slice(0, 80) || 'Untitled scene';
 
 const DAY = 86_400_000;
-async function pastCalls(ctx: ReadCtx, provider: string, model: string, now: number): Promise<PastCall[]> {
+export async function pastCalls(ctx: ReadCtx, provider: string, model: string, now: number): Promise<PastCall[]> {
   const { data } = await ctx.supabase.from('assistant_runs').select('started_at, requests, input_tokens, output_tokens')
     .eq('user_id', ctx.userId).eq('provider', provider).eq('model', model).gte('started_at', new Date(now - DAY).toISOString())
     .order('started_at', { ascending: false }).limit(1000);
