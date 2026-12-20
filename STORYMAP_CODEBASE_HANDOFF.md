@@ -6904,3 +6904,35 @@ pre-check to the trial: `audits/R3_WRITER_CHECKLIST.md`.
 - A renamed name must keep its old one as an alias, or the next reading offers it as somebody new.
 - `r3-planted-faults.mjs` proves the suites notice a missing rule. A fault script must first see the unchanged copy
   pass; its first version called a copy that could not start "caught".
+
+## 69. IMPACT BUILD R4: EXACT LOOKUPS OVER THE RECORD (2026-12-20, database, and one field in both apps)
+
+Started ahead of the R2 and R3 re-reviews on the writer's word, on synthetic data only. `20261220_query_layer.sql`,
+**unrun**. No model anywhere in it. `audits/R4_AUDIT.md` has the proof and timings.
+
+| Function | Answers |
+|---|---|
+| `entity_scenes(project, branch, entity, time?, source?, unconfirmed?)` | scenes a character, place or faction is in, from a point onward |
+| `knowledge_as_of(project, branch, character, time?, source?, unconfirmed?)` | what they have learnt by then |
+| `entity_timeline(project, branch, entity, unconfirmed?)` | everything recorded about one, in the order it happens |
+| `terms_scenes(project, branch, terms[], time?, source?)` | scenes whose current text uses these words (the sweep's matcher) |
+| `story_order(project)`, `story_side(project, time, source)` | where each chapter and sketch stands; which side of a point it is on |
+| `record_nodes`, `record_edges`, `record_entity` | the record as one branch sees it. **Read the record only through these.** |
+
+- **Ordering lives in `story_order` and nowhere else.** A marked story time, else the last marked one before it, else
+  reading order: the rule in `mobile/src/lib/chronology.ts`. A test holds the two together. `graph_*.story_time` is a
+  copy these functions do not use.
+- **`side` null means "cannot be told"** (a story time asked of scenes with none; a sketch against a chapter with no
+  times). Those rows come back, so a caller must show them apart. Never drop them.
+- **Only kept items by default.** `p_include_unconfirmed` adds the rest, each with `confirmed` false. A relation counts as
+  confirmed only if both its ends are.
+- **Branches:** `supersedes_id` on a branch's row names the main row it replaces; a dismissed row there removes it in that
+  branch only. Nothing writes it before R7. No foreign key, because a restore writes in batches. R7 adds `branches` and
+  parents; only `record_nodes` and `record_edges` (and `record_entity`) need to learn them.
+- **Sketches can say when they happen:** `treatments.story_time`. Phone: the scene's dot menu. Web: the button beside
+  Rename. A chapter made from the sketch takes it along. Without the migration neither shows.
+
+Traps: the API stops a function's rows at 1,000 too, so callers must page. A one-row `with` that calls a function needs
+`as materialized`, or Postgres calls it again for every row (that made a 0.05 s lookup take 6 s). In-memory Postgres
+crashes on a reply of 57,000 rows; count there instead. `r4_queries.mjs` runs at the current size in
+`run-all-tests.mjs`, and at all three when run alone (about seven minutes). `r4-planted-faults.mjs`: 15 faults.
