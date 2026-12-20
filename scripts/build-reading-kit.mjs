@@ -1,12 +1,12 @@
 // Builds the web's kits from the phone's files, by taking the types out: reading-kit.js from lib/readingRecord.ts (R3)
-// and arc-kit.js from lib/arcRecord.ts (R5). One source, so the two apps cannot say or do different things.
+// arc-kit.js from lib/arcRecord.ts (R5) and impact-kit.js from lib/impactRecord.ts (R6). One source, so the two apps cannot say or do different things.
 //   node scripts/build-reading-kit.mjs          write them
 //   node scripts/build-reading-kit.mjs --check  exit 1 if either is out of date
 import fs from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 
 const root = new URL('../', import.meta.url);
-const KITS = [['readingRecord', 'reading-kit.js', 'ReadingKit'], ['arcRecord', 'arc-kit.js', 'ArcKit']];
+const KITS = [['readingRecord', 'reading-kit.js', 'ReadingKit'], ['arcRecord', 'arc-kit.js', 'ArcKit'], ['impactRecord', 'impact-kit.js', 'ImpactKit']];
 const GLOBAL = Object.fromEntries(KITS.map(([lib, , global]) => [lib, global]));
 let stale = false;
 for (const [lib, file, global] of KITS) {

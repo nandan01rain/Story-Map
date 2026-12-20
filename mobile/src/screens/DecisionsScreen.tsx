@@ -19,7 +19,7 @@ import { FONTS, type ThemeColors, useTheme, withOpacity } from '../theme';
 type Props = NativeStackScreenProps<SignedInStackParamList, 'Decisions'>;
 
 const SOURCE_LABEL: Record<DecisionSourceKind, string> = {
-  ruling: 'Ruling', chapter: 'Chapter', scene: 'Chapter scene', sketch: 'Scene', character: 'Character', document: 'Document', page: 'Page', storyboard: 'Storyboard note',
+  ruling: 'Ruling', chapter: 'Chapter', scene: 'Chapter scene', sketch: 'Scene', character: 'Character', document: 'Document', page: 'Page', storyboard: 'Storyboard note', flag: 'The change it is about',
 };
 const ATTACH: { kind: DecisionSourceKind; label: string }[] = [
   { kind: 'chapter', label: 'A chapter' }, { kind: 'sketch', label: 'A scene' }, { kind: 'character', label: 'A character' }, { kind: 'document', label: 'A document' },
@@ -124,6 +124,8 @@ export default function DecisionsScreen({ route, navigation }: Props) {
     if (d.source_kind === 'character') return navigation.navigate('Character', { projectId, characterId: id });
     if (d.source_kind === 'document') return navigation.navigate('DocumentReader', { projectId, documentId: id });
     if (d.source_kind === 'page') return navigation.navigate('Page', { projectId, pageId: id });
+    // A flag is closed, and opened again, on the page of the change it is about.
+    if (d.source_kind === 'flag') return typeof d.detail.change_id === 'string' ? navigation.navigate('Change', { projectId, changeId: d.detail.change_id }) : undefined;
     if (d.source_kind === 'storyboard') return navigation.navigate('Storyboard', { projectId, eventId: id });
   }
 

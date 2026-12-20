@@ -14,7 +14,7 @@ export type DecisionKind =
   | 'undecided' | 'settled' | 'correction' | 'flag_dismissed' | 'flag_overridden';
 
 /** What an open question (or anything else) can be about. */
-export type DecisionSourceKind = 'ruling' | 'chapter' | 'scene' | 'sketch' | 'character' | 'document' | 'page' | 'storyboard';
+export type DecisionSourceKind = 'ruling' | 'chapter' | 'scene' | 'sketch' | 'character' | 'document' | 'page' | 'storyboard' | 'flag';
 
 export type Decision = {
   id: string;
@@ -142,5 +142,7 @@ export function decisionDetail(d: Decision): string | null {
     if (!from) return null;
     return `Was: ${from.statement || from.label || ''}`;
   }
+  // A flag of the change check: which change, and whether it was fine or dealt with (the database logs both as one kind).
+  if (d.source_kind === 'flag') return `${det.to === 'resolved' ? 'Dealt with. ' : d.kind === 'flag_overridden' ? 'Going ahead; the flag stays open. ' : ''}The change: ${String((d.detail as { change?: string }).change ?? '')}`;
   return null;
 }

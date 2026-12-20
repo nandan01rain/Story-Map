@@ -15,9 +15,11 @@ import {
 import Icon from '../components/Icon';
 import { type AgentName, type AssistantSource, type ChatTurn, type ProposalRef, askAssistant } from '../lib/assistant';
 import { PRESETS } from '../lib/assistantModels';
+import { openLine } from '../lib/impactRecord';
 import type { SignedInStackParamList } from '../navigation/types';
 import { indexStatus, useAssistantStore } from '../store/assistantStore';
 import { useChapterStore } from '../store/chapterStore';
+import { useImpactStore } from '../store/impactStore';
 import { FONTS, type ThemeColors, useTheme, withOpacity } from '../theme';
 
 type Props = NativeStackScreenProps<SignedInStackParamList, 'Assistant'>;
@@ -100,6 +102,15 @@ export default function AssistantScreen({ route, navigation }: Props) {
   const [error, setError] = useState('');
   const [coverage, setCoverage] = useState<{ total: number; embedded: number } | null>(null);
   const scrollRef = useRef<ScrollView>(null);
+  // What is open, from the database and not from any reply (impact build R6).
+  const impact = useImpactStore();
+  const { load: loadFlags } = impact;
+  const flagsOpen = impact.projectId === projectId && impact.changes ? openLine(impact.changes) : null;
+  useEffect(() => {
+    if (!enabled) return;
+    void loadFlags(projectId);
+    return navigation.addListener('focus', () => { void loadFlags(projectId); });
+  }, [enabled, projectId, loadFlags, navigation]);
 
   // Proposals wait in their own queue; the header leads to it from any conversation.
   useEffect(() => {
@@ -234,6 +245,13 @@ export default function AssistantScreen({ route, navigation }: Props) {
             </Pressable>
           )}
         </View>
+      )}
+
+      {!!flagsOpen && (
+        <Pressable style={styles.indexBar} onPress={() => navigation.navigate('Changes', { projectId })} accessibilityRole="button">
+          <Text style={styles.indexText}>{flagsOpen}</Text>
+          <Text style={styles.indexBtn}>See them</Text>
+        </Pressable>
       )}
 
       <ScrollView ref={scrollRef} contentContainerStyle={styles.thread}>

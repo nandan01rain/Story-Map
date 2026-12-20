@@ -75,6 +75,9 @@ export type SignedInStackParamList = {
   /** Arcs, threads, themes, symbols and myths, and the lines that carry each (R5). */
   Arcs: { projectId: string };
   Arc: { projectId: string; arcId: string };
+  /** Check a change: say it, and see what it touches (R6). `problem`: why the check just asked for did not run. */
+  Changes: { projectId: string };
+  Change: { projectId: string; changeId: string; problem?: string };
   AssistantSettings: undefined;
   /**
    * `focusNodeId` opens the web on one thing rather than on the saga.

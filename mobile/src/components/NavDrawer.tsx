@@ -69,6 +69,7 @@ export default function NavDrawer({
   onOpenWriter,
   onOpenReport,
   onOpenArcs,
+  onOpenChanges,
   onOpenRulings,
   onOpenDecisions,
   onOpenChronology,
@@ -95,6 +96,7 @@ export default function NavDrawer({
   onOpenWriter: () => void;
   onOpenReport: () => void;
   onOpenArcs: () => void;
+  onOpenChanges: () => void;
   onOpenRulings: () => void;
   onOpenDecisions: () => void;
   onOpenChronology: () => void;
@@ -172,6 +174,7 @@ export default function NavDrawer({
     { key: 'characters', icon: 'user', label: 'Characters', onPress: onOpenCharacters },
     // What runs through the story, and the lines that carry it (handoff §70).
     { key: 'arcs', icon: 'map', label: 'Arcs', onPress: onOpenArcs },
+    { key: 'changes', icon: 'flag', label: 'Check a change', onPress: onOpenChanges },
     { key: 'chronology', icon: 'sunset', label: 'Chronology', onPress: onOpenChronology },
     { key: 'braid', icon: 'link', label: 'The Braid', onPress: onOpenBraid },
   ];

@@ -588,6 +588,8 @@ button.rd-row:hover{background:var(--panel)} .rd-row .wait{color:var(--gold)}
 .ar-line{border-left:1px solid var(--border);margin:8px 0 0 6px}
 .ar-beat{position:relative;padding:4px 0 4px 18px} .ar-beat::before{content:'';position:absolute;left:-6px;top:24px;width:8px;height:8px;border:1.5px solid var(--gold);border-radius:50%;background:var(--bg)} .ar-beat.kept::before{background:var(--gold)}
 .ar-role{color:var(--gold);font-size:13.5px} .ar-q,.ar-said{font-family:var(--serif);font-size:16px;line-height:1.5;margin:3px 0} .ar-q{font-style:italic}
+.ch-form{display:grid;gap:10px} .ch-form label{display:grid;gap:4px} .ch-form textarea{font-family:var(--serif);font-size:16px;line-height:1.5}
+.ch-flag{display:grid;gap:7px;padding:12px 14px;line-height:1.5} .ch-q{display:grid;text-align:left;border:0;border-left:2px solid var(--gold);background:none;color:var(--text);padding:2px 10px;cursor:pointer} .ch-q.earlier{border-left-color:var(--border)} .ch-q:hover{background:var(--bg)} .ch-opts{margin:0;padding-left:20px} .ch-look{margin-top:8px} .ch-page h3{line-height:1.4}
 .ar-pick{max-height:300px;overflow:auto;border:1px solid var(--border-dim);border-radius:8px;padding:6px 10px} .ar-pick p{margin:2px 0;padding:3px 6px;border-radius:5px;cursor:pointer;line-height:1.55} .ar-pick p:hover{background:var(--bg)} .ar-pick p.on{background:color-mix(in srgb,var(--gold) 35%,transparent)}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -604,6 +606,8 @@ button.rd-row:hover{background:var(--panel)} .rd-row .wait{color:var(--gold)}
 <script src="reading-kit.js"></script>
 <!-- Arcs: generated from the phone's lib/arcRecord.ts. After reading-kit.js, which it uses. -->
 <script src="arc-kit.js"></script>
+<!-- Checking a change: generated from the phone's lib/impactRecord.ts. After the two above, which it uses. -->
+<script src="impact-kit.js"></script>
 </head>
 <body>
 <div id="bar">
@@ -614,6 +618,7 @@ button.rd-row:hover{background:var(--panel)} .rd-row .wait{color:var(--gold)}
   <button class="tab" data-tab="journal">Journal</button>
   <button class="tab" data-tab="characters">Characters</button>
   <button class="tab" data-tab="arcs">Arcs</button>
+  <button class="tab" data-tab="changes">Check a change</button>
   <button class="tab" data-tab="documents">Documents</button>
   <button class="tab" data-tab="rulings">Rulings</button>
   <button class="tab" data-tab="decisions">Decisions</button>
@@ -2744,7 +2749,7 @@ const DC_KIND = { ruling: 'Ruling made', ruling_wording: 'Ruling reworded', ruli
 const DC_GROUPS = [['all', 'All', []], ['questions', 'Questions', ['undecided', 'settled']],
   ['rulings', 'Rulings', ['ruling', 'ruling_wording', 'ruling_status', 'term_retired', 'term_withdrawn']],
   ['fine', 'Marked fine', ['marked_fine', 'flag_dismissed', 'flag_overridden']], ['corrections', 'Corrections', ['correction']]];
-const DC_SOURCE = { ruling: 'Ruling', chapter: 'Chapter', scene: 'Chapter scene', sketch: 'Scene', character: 'Character', document: 'Document', page: 'Page', storyboard: 'Storyboard note' };
+const DC_SOURCE = { ruling: 'Ruling', chapter: 'Chapter', scene: 'Chapter scene', sketch: 'Scene', character: 'Character', document: 'Document', page: 'Page', storyboard: 'Storyboard note', flag: 'The change it is about' };
 const DR = { list: [], missing: false, group: 'all', find: '', ruling: null };
 
 async function loadDecisions(){
@@ -2810,7 +2815,8 @@ function drawDecisions(){
   const fixHtml = (d) => (fixes.get(d.id) || []).map((c) => `<div class="dr-fix">Correction, ${esc(c.decided_on)}: ${esc(c.reason)}</div>`).join('');
   const entry = (d) => {
     const det = d.detail || {}, ans = d.settled_by && byId.get(d.settled_by);
-    const extra = d.kind === 'ruling_status' ? `${esc(det.from || '')} → ${esc(det.to || '')}` : d.kind === 'ruling_wording' && det.from ? `Was: ${esc(det.from.statement || det.from.label || '')}` : '';
+    const extra = d.kind === 'ruling_status' ? `${esc(det.from || '')} → ${esc(det.to || '')}` : d.kind === 'ruling_wording' && det.from ? `Was: ${esc(det.from.statement || det.from.label || '')}`
+      : d.source_kind === 'flag' ? `${det.to === 'resolved' ? 'Dealt with. ' : d.kind === 'flag_overridden' ? 'Going ahead; the flag stays open. ' : ''}The change: ${esc(det.change || '')}` : '';
     const place = d.source_kind ? [DC_SOURCE[d.source_kind], det.title || (d.source_kind === 'ruling' && !DR.ruling ? RL.rulings.find((r) => r.id === d.source_id)?.label : '')].filter(Boolean).join(' · ') : '';
     return `<div class="dr-entry ${d.kind === 'undecided' && d.status === 'open' ? 'open' : ''}" data-d="${d.id}">
       <div class="dr-kind">${esc(DC_KIND[d.kind] || d.kind)}</div>
@@ -2854,6 +2860,8 @@ async function openDecisionSource(d){
   }
   if (d.source_kind === 'character') return go('characters', { character: id });
   if (d.source_kind === 'document') return go('documents', { doc: id });
+  // A flag is closed, and opened again, on the page of the change it is about.
+  if (d.source_kind === 'flag') return d.detail && d.detail.change_id ? go('changes', { change: d.detail.change_id }) : null;
   if (d.source_kind === 'storyboard') return go('storyboard');
 }
 
@@ -3091,6 +3099,8 @@ async function indexCoverage(){
   AS.coverage = error || !data || !data.length ? { total: 0, embedded: 0 } : { total: Number(data[0].total), embedded: Number(data[0].embedded) };
 }
 
+/** What is open, from the database and not from any reply (impact build R6). */
+async function loadOpenFlags(){ const r = await window.ImpactKit.loadChanges(sb, projectId); AS.flags = r.error ? null : window.ImpactKit.openLine(r.changes); }
 async function renderAssistant(opts = {}){
   if (opts.chapter) AS.chapterId = opts.chapter;
   if (acct.assistant_enabled !== true) {
@@ -3105,7 +3115,7 @@ async function renderAssistant(opts = {}){
     AS.chapterTitle = data ? data.title || 'Untitled chapter' : '';
     if (!data) AS.chapterId = null;
   }
-  await Promise.all([indexCoverage(), loadProposals(), loadKeysAndRuns()]);
+  await Promise.all([indexCoverage(), loadProposals(), loadKeysAndRuns(), loadOpenFlags()]);
   view.innerHTML = `<div class="as">
     <div class="as-head">
       <div class="groups">${['icarus', 'daedalus'].map((a) => `<button class="chip ${AS.agent === a ? 'on' : ''}" data-agent="${a}">${a === 'icarus' ? 'Icarus' : 'Daedalus'}</button>`).join('')}</div>
@@ -3117,6 +3127,7 @@ async function renderAssistant(opts = {}){
     <div class="as-blurb" id="as-blurb"></div>
     <div id="as-picker"></div>
     <div id="as-index"></div>
+    <div id="as-flags"></div>
     <div class="as-thread" id="as-thread"></div>
     <div class="as-compose">
       <div id="as-about"></div>
@@ -3145,6 +3156,8 @@ function drawAssistant(){
   // Embedding needs a Voyage key; without one, questions are answered by word search instead.
   const needsIndex = !!AS.keys.voyage && AS.coverage && AS.coverage.embedded === 0;
   $('#as-index').innerHTML = AS.indexing || needsIndex ? `<div class="as-indexbar"><span>${AS.indexing ? `Indexing ${AS.progress ? AS.progress.done : 0} of ${AS.progress ? AS.progress.total : 0}…` : 'Nothing is indexed yet — the assistant can only see what has been indexed.'}</span>${AS.indexing ? '' : '<a href="#" id="as-idx">Index now</a>'}</div>` : '';
+  $('#as-flags').innerHTML = AS.flags ? `<div class="as-indexbar"><span>${esc(AS.flags)}</span><a href="#" id="as-goflags">See them</a></div>` : '';
+  const gf = $('#as-goflags'); if (gf) gf.onclick = (e) => { e.preventDefault(); go('changes'); };
   const idx = $('#as-idx'); if (idx) idx.onclick = (e) => { e.preventDefault(); indexProjectNow(); };
   $('#as-about').innerHTML = AS.chapterId ? `<span class="status">About: ${esc(AS.chapterTitle)} — its text goes with your question · <a href="#" id="as-about-x">leave it out</a></span>` : '';
   const ax = $('#as-about-x'); if (ax) ax.onclick = (e) => { e.preventDefault(); AS.chapterId = null; drawAssistant(); };
@@ -3884,6 +3897,171 @@ async function drawPurpose(box, about, id, quiet){
   if (at('older')) at('older').ontoggle = (e) => { PU.older = e.target.open; };
 }
 
+/* ====================================================================== check a change */
+// Impact build R6. As for arcs: every word and rule is impact-kit.js, generated from the phone's lib/impactRecord.ts;
+// this is only the drawing. The phone's ChangesScreen and ChangeScreen match it. A flag is closed here, by the writer,
+// with a reason, and nowhere else. The exact lookups need no assistant; the search by meaning and the model do.
+const IMP = window.ImpactKit;
+const CH = { list: null, error: '', draft: IMP.emptyDraft(), looked: '', names: null, scenes: null, aside: false, busy: '', id: null, page: null, plan: null, saying: null, old: false, run: null, runFor: null, stop: false };
+const chOn = () => acct.assistant_enabled === true;
+const chOf = () => CH.list.find((c) => c.id === CH.id);
+async function loadChangeList(){ const r = await IMP.loadChanges(sb, projectId); if (r.error) CH.error = r.error; if (!r.error || !CH.list) CH.list = r.changes; }
+async function renderChanges(opts = {}){
+  Object.assign(CH, { id: opts.change || null, page: null, plan: null, saying: null, error: '' });
+  await loadChangeList();
+  if (CH.id) await loadChangePage();
+  drawChanges();
+}
+async function loadChangePage(){
+  const c = chOf(); if (!c) return;
+  const id = c.id, page = await IMP.loadCheck(sb, projectId, c);
+  if (CH.id !== id) return;
+  if (page.error) CH.error = page.error; else CH.page = page;
+  const left = page.check ? page.check.work.filter((w) => w.state === 'waiting' || w.state === 'asking').length : 0;
+  CH.plan = null;
+  if (chOn() && left && !(CH.run && CH.run.running)) { const p = await callAssistant('impact-plan', { projectId, runId: c.run_id }); if (CH.id === id) { CH.plan = p.data; if (p.error) CH.error = p.error; } }
+}
+const chWire = () => (d, f) => view.querySelectorAll(`[data-${d}]`).forEach((b) => (b.onclick = () => f(b.dataset[d])));
+function drawChanges(){
+  if (tab !== 'changes') return;
+  if (CH.id) return drawChange();
+  const old = $('.ar-in'), top = old ? old.scrollTop : 0, d = CH.draft, nAside = CH.list.filter((c) => c.retired_at).length, list = CH.list.filter((c) => !!c.retired_at === CH.aside);
+  const chip = (k, v, l, on) => `<button class="chip ${on ? 'on' : ''}" data-${k}="${esc(v)}">${esc(l)}</button>`, note = d.words.trim() && d.words === CH.looked ? IMP.draftNote(d) : null;
+  const others = (CH.names || []).filter((n) => !d.names.some((x) => x.id === n.id));
+  view.innerHTML = `<div class="rs"><div class="rd ar-in"><h3>Check a change</h3><span class="status">Say what you are thinking of changing. The check finds the lines and arcs it touches and asks you about them. Nothing in the story changes.</span>
+    <div class="rd-card ch-form"><label class="status">The change, in your own words<textarea class="as-in" id="ch-words" rows="3">${esc(d.words)}</textarea></label>
+      ${d.names.map((n) => `<div class="rd-row"><span>${esc(n.label)}</span>${IMP.HOWS.map(([k, l]) => `<button class="chip ${n.how === k ? 'on' : ''}" data-how="${k}:${n.id}">${esc(l)}</button>`).join('')}<button class="chip" data-how=":${n.id}">Leave out</button></div>`).join('')}
+      ${CH.names ? `<label class="status">Who or what else?<select class="as-in" id="ch-name">${opts([['', others.length ? 'Choose…' : 'Nobody else is in the record'], ...others.map((n) => [n.id, n.label])], '')}</select></label>` : '<div><button class="chip" data-a="names">+ Somebody else it touches</button></div>'}
+      <label class="status">Words that no longer hold, if any, with commas<input class="as-in" id="ch-terms" value="${esc(d.terms)}"></label>
+      <div class="rd-find"><span class="status">It holds</span>${IMP.FROMS.map(([k, l]) => chip('from', k, l, d.from === k)).join('')}
+        ${d.from === 'time' ? `<input id="ch-time" inputmode="decimal" value="${esc(d.time)}" placeholder="Story time" aria-label="Story time">` : ''}
+        ${d.from === 'scene' ? `<select class="as-in" id="ch-scene" aria-label="The scene it holds from">${opts([['', CH.scenes ? 'Choose the scene…' : 'Loading…'], ...(CH.scenes || []).map((s) => [s.id, `${ARC.partWord(s.part)} · ${s.title || 'Untitled'}`])], d.scene ? d.scene.id : '')}</select>` : ''}</div>
+      <div class="status">In the main story. Branches are not built yet.${chOn() ? '' : ' The assistant is off, so only exact lookups will run: no search by meaning, and no model.'}${note ? ` ${esc(note)}` : ''}</div>
+      ${CH.error ? `<div class="as-err">${esc(CH.error)}</div>` : ''}<div class="rd-acts"><button class="btn solid" data-a="check" ${CH.busy ? 'disabled' : ''}>${esc(CH.busy || 'Check it')}</button></div></div>
+    <div class="rd-acts"><b style="flex:1">${CH.aside ? 'Set aside' : 'Checked before'}</b>${nAside || CH.aside ? `<button class="chip" data-a="aside">${CH.aside ? 'Back' : `Set aside (${nAside})`}</button>` : ''}</div>
+    ${list.map((c) => `<div class="rd-row"><span><span>${esc(c.words)}</span>${IMP.aboutWords(c) ? `<span class="status">${esc(IMP.aboutWords(c))}</span>` : ''}<span class="status ${c.open_flags ? 'wait' : ''}">${esc(IMP.changeLine(c))}</span></span><button class="btn" data-open="${c.id}">Open</button></div>`).join('') || '<p class="status">None yet.</p>'}</div></div>`;
+  $('.ar-in').scrollTop = top;
+  const on = chWire(), w = $('#ch-words');
+  w.oninput = () => { CH.draft.words = w.value; };
+  // Looked up once for each wording, so that a name taken out stays out. The press that took the focus away still lands.
+  w.onchange = async () => { const n = CH.draft.names.length; if (await chLookUp() && CH.draft.names.length > n && !CH.busy) setTimeout(() => { if (!CH.busy && !CH.id) drawChanges(); }, 250); };
+  $('#ch-terms').oninput = (e) => { CH.draft.terms = e.target.value; };
+  if ($('#ch-time')) $('#ch-time').oninput = (e) => { CH.draft.time = e.target.value; };
+  if ($('#ch-scene')) $('#ch-scene').onchange = (e) => { const s = (CH.scenes || []).find((x) => x.id === e.target.value); CH.draft.scene = s ? { type: s.type, id: s.id, title: s.title } : null; };
+  if ($('#ch-name')) $('#ch-name').onchange = (e) => { CH.draft = IMP.withNames(CH.draft, CH.names.filter((n) => n.id === e.target.value)); drawChanges(); };
+  on('how', (v) => { const i = v.indexOf(':'); CH.draft = IMP.setHow(CH.draft, v.slice(i + 1), v.slice(0, i) || null); drawChanges(); });
+  on('open', openChange);
+  on('from', async (k) => { CH.draft.from = k; drawChanges(); if (k === 'scene' && !CH.scenes) { const r = await ARC.loadScenes(sb, projectId); CH.error = r.error || ''; CH.scenes = r.error ? null : r.scenes; drawChanges(); } });
+  on('a', async (a) => {
+    if (a === 'names') { const r = await IMP.findNames(sb, projectId, null); CH.error = r.error || ''; CH.names = r.error ? null : r.names; return drawChanges(); }
+    if (a === 'aside') { CH.aside = !CH.aside; return drawChanges(); }
+    if (a === 'check') return checkChange();
+  });
+}
+async function chLookUp(){
+  const words = CH.draft.words;
+  if (!words.trim() || words === CH.looked) return true;
+  const r = await IMP.findNames(sb, projectId, words);
+  if (r.error) { CH.error = r.error; return false; }
+  if (CH.draft.words === words) { CH.looked = words; CH.draft = IMP.withNames(CH.draft, r.names); }
+  return true;
+}
+async function checkChange(){
+  if (CH.busy) return;
+  CH.error = IMP.draftProblem(CH.draft) || '';
+  if (CH.error) return drawChanges();
+  CH.busy = 'Checking…'; drawChanges();
+  const before = CH.draft.names.length, found = await chLookUp();
+  // Somebody has only just been found: the writer says what becomes of them before anything is checked.
+  if (!found || CH.draft.names.length > before) { CH.busy = ''; return drawChanges(); }
+  const saved = await IMP.saveChange(sb, projectId, CH.draft);
+  if (!saved.id) { CH.busy = ''; CH.error = saved.error || 'Not saved.'; return drawChanges(); }
+  const r = await callAssistant('impact-start', { projectId, changeId: saved.id, assistant: chOn() });
+  Object.assign(CH, { busy: '', draft: IMP.emptyDraft(), looked: '', names: null });
+  await loadChangeList(); await openChange(saved.id, r.error);
+}
+async function openChange(id, problem){
+  Object.assign(CH, { id, page: null, plan: null, saying: null, old: false, error: typeof problem === 'string' ? problem : '' });
+  drawChanges(); await loadChangePage(); drawChanges();
+}
+
+function chLines(list, earlier){
+  return list.map((p) => `<button class="ch-q ${earlier ? 'earlier' : ''}" data-go="${p.type}:${p.id}"><span class="ar-said">“${esc(p.quote)}”</span><span class="${p.there ? 'status' : 'as-warn'}">${esc(IMP.placeLine(p))} ›</span></button>`).join('');
+}
+function chFlag(f){
+  const s = CH.saying && CH.saying.id === f.id ? CH.saying : null;
+  return `<div class="ri ch-flag" data-flag="${f.id}"><div class="ar-role">${esc(IMP.kindOf(f))}${f.arc_title ? ` · ${esc(f.arc_title)}` : ''}</div>${chLines(f.places)}<div>${esc(f.says)}</div>
+    ${f.evidence.length ? `<div class="status">It rests on</div>${chLines(f.evidence, true)}` : ''}<b>${esc(f.question)}</b>${f.options.length ? `<ul class="ch-opts">${f.options.map((o) => `<li>${esc(o)}</li>`).join('')}</ul>` : ''}
+    ${IMP.flagNotes(f).map((n) => `<div class="status">${esc(n)}</div>`).join('')}
+    ${f.stands !== 'open' ? `<div>${esc(IMP.closedLine(f))}</div><div class="ri-acts"><button class="chip" data-again="${f.id}">Open it again</button></div>`
+      : `<div class="ri-acts">${IMP.VERBS.map(([v, l]) => `<button class="chip ${s && s.verb === v ? 'on' : ''}" data-say="${v}:${f.id}">${esc(l)}</button>`).join('')}</div>
+      ${s ? `<div class="ri-edit"><label class="status">${esc(IMP.VERBS.find(([v]) => v === s.verb)[2])}<textarea class="as-in" id="ch-why" rows="2">${esc(s.why)}</textarea></label><div><button class="btn solid" data-a="say" ${s.why.trim() ? '' : 'disabled'}>Save</button></div></div>` : ''}`}</div>`;
+}
+/** Asking a model about what the lookups could not settle: the cost first, then the writer's go-ahead. */
+function chAsk(check){
+  const left = check.work.filter((w) => w.state === 'waiting' || w.state === 'asking').length, p = CH.plan;
+  if (!chOn() || !left || (CH.run && CH.run.running)) return '';
+  const head = `<b>${RK.plural(left, 'thing')} left to ask a model about</b><div class="status">${esc(IMP.ASKS)}</div>`;
+  if (!p) return `<div class="rd-card">${head}${CH.error ? '' : 'Loading…'}</div>`;
+  if (!p.model) return `<div class="rd-card">${head}${esc(p.modelProblem)}<div class="rd-acts"><button class="btn solid" data-a="settings">Assistant settings</button></div></div>`;
+  const cur = p.estimates.find((e) => e.current), others = p.estimates.filter((e) => !e.current);
+  return `<div class="rd-card">${head}<div>${esc(cur.label)} · ${esc(cur.model)}. Use the strongest one you have for this.</div>${RK.estimateLines(cur, IMP.GUESS).map((l) => `<div>${esc(l)}</div>`).join('')}
+    ${others.length ? `<details><summary class="status">What your other tested models would take</summary>${others.map((e) => `<div class="rd-card"><b>${esc(e.label)} · ${esc(e.model)}</b>${RK.estimateLines(e, IMP.GUESS).slice(0, 3).map((l) => `<div>${esc(l)}</div>`).join('')}</div>`).join('')}</details>` : ''}
+    ${cur.tooSmall ? '<div class="as-err">Some of it is more than this model allows at once. Check it again with this model chosen, and it is cut to fit.</div>' : ''}<div class="rd-acts"><button class="btn solid" data-a="ask">Ask it…</button></div></div>`;
+}
+function drawChange(){
+  const c = chOf(), p = CH.page, old = $('.ar-in'), top = old ? old.scrollTop : 0, back = '<button class="btn" data-a="back">‹ Back</button>';
+  if (!c || !p) { view.innerHTML = `<div class="note-msg">${back}<p>${esc(CH.error || (c ? 'Loading…' : 'This change is not in the project any more.'))}</p></div>`; chWire()('a', closeChange); return; }
+  const check = p.check, shut = IMP.closed(p.flags), wrong = IMP.shownProblem(p.flags), empty = check ? IMP.emptyLine(p.flags, check) : null, running = CH.run && CH.run.running;
+  view.innerHTML = `<div class="rs"><div class="rd ar-in ch-page"><div class="rd-acts" style="margin:0">${back}</div><h3>${esc(c.words)}</h3><div class="status">${esc([IMP.fromWords(c), IMP.aboutWords(c)].filter(Boolean).join(' · '))}</div>
+    ${CH.error ? `<div class="as-err">${esc(CH.error)}</div>` : ''}${wrong ? `<div class="as-err">${esc(wrong)}</div>` : ''}<p><b>${esc(!check ? 'Not checked yet.' : empty || IMP.touchLine(p.flags, check))}</b></p>
+    ${CH.run && CH.runFor === c.id ? '<div class="rd-card" id="ch-run"></div>' : ''}${check ? chAsk(check) : ''}
+    ${IMP.LAYERS.map(([n, title, under]) => { const list = IMP.layer(p.flags, n); return list.length ? `<h4 class="rl-group">${esc(title)} — ${list.length}</h4><div class="status">${esc(under)}</div>${list.map(chFlag).join('')}` : ''; }).join('')}
+    ${shut.length ? `<div class="rd-acts"><button class="chip ${CH.old ? 'on' : ''}" data-a="old">${RK.plural(shut.length, 'flag')} you closed</button></div>${CH.old ? shut.map(chFlag).join('') : ''}` : ''}
+    ${check ? `<div class="rd-card"><b>What this check could and could not see</b>${IMP.coverageLines(check).map((l) => `<div>${esc(l)}</div>`).join('')}${IMP.failures(check).map((l) => `<div class="as-err">${esc(l)}</div>`).join('')}
+      ${IMP.lookYourself(check).map((g) => `<div class="ch-look"><span class="status">${esc(g.why)}:</span> ${g.items.map((t) => `<button class="chip" data-go="${t.type}:${t.id}">${esc(t.title || 'Untitled')}</button>`).join(' ')}</div>`).join('')}</div>` : ''}
+    <div class="rd-acts"><button class="btn" data-a="again" ${CH.busy || running ? 'disabled' : ''}>${esc(CH.busy || (check ? 'Check it again' : 'Check it'))}</button><button class="btn" data-a="put" ${running ? 'disabled' : ''}>${c.retired_at ? 'Bring this change back' : 'Set this change aside'}</button></div></div></div>`;
+  $('.ar-in').scrollTop = top; drawChangeRun();
+  const on = chWire(), why = $('#ch-why');
+  if (why) { why.focus(); why.setSelectionRange(why.value.length, why.value.length); why.oninput = () => { CH.saying.why = why.value; view.querySelector('[data-a="say"]').disabled = !why.value.trim(); }; }
+  on('go', (v) => { const i = v.indexOf(':'), type = v.slice(0, i), id = v.slice(i + 1); if (type === 'arc') return go('arcs', { arc: id }); return type === 'chapter' ? go('write', { chapter: id }) : type === 'document' ? go('documents', { doc: id }) : go('sketches', { sketch: id }); });
+  on('say', (v) => { const i = v.indexOf(':'), verb = v.slice(0, i), id = v.slice(i + 1); CH.saying = CH.saying && CH.saying.id === id && CH.saying.verb === verb ? null : { id, verb, why: '' }; drawChange(); });
+  on('again', (id) => chDecide(id, 'reopen', ''));
+  on('a', async (a) => {
+    if (a === 'back') return closeChange();
+    if (a === 'old') { CH.old = !CH.old; return drawChange(); }
+    if (a === 'say') return chDecide(CH.saying.id, CH.saying.verb, CH.saying.why);
+    if (a === 'settings') { AS.settings = true; return go('assistant'); }
+    if (a === 'ask') return askChange(c);
+    if (a === 'put') { const aside = !c.retired_at; CH.error = (await IMP.setAside(sb, projectId, c.id, aside)) || ''; await loadChangeList(); return aside && !CH.error ? closeChange() : drawChange(); }
+    if (a === 'again') { CH.busy = 'Checking…'; drawChange(); const r = await callAssistant('impact-start', { projectId, changeId: c.id, assistant: chOn() }); CH.busy = ''; CH.error = r.error || ''; await loadChangeList(); await loadChangePage(); drawChanges(); }
+  });
+}
+function closeChange(){ Object.assign(CH, { id: null, page: null, plan: null, saying: null, error: '' }); drawChanges(); }
+async function chDecide(id, to, why){
+  CH.error = (await IMP.decideFlag(sb, projectId, id, to, why)) || '';
+  if (!CH.error) { CH.saying = null; await loadChangeList(); await loadChangePage(); }
+  drawChanges();
+}
+async function askChange(c){
+  const p = CH.plan, cur = p.estimates.find((e) => e.current);
+  if (CH.run && CH.run.running) return;
+  if (!confirm(`Ask ${cur.label} · ${cur.model}?\n\n${RK.estimateLines(cur, IMP.GUESS).slice(0, 3).join('\n')}\n\n${IMP.ASKS} You can pause at any time.`)) return;
+  CH.stop = false; CH.runFor = c.id; CH.run = { running: true, read: 0, failed: 0, left: null, line: 'Starting…' }; drawChanges();
+  const goFor = { model: p.model, pieces: p.pieces }; let seen = 0;
+  await RK.runReading({ next: (b) => callAssistant('impact-next', { projectId, runId: c.run_id, go: goFor, ...b }), body: {}, words: IMP.IMPACT_WORDS, stopped: () => CH.stop, tick: (s) => {
+    CH.run = s; drawChangeRun();
+    // What has just been found can be looked at, unless a reason is being written.
+    if (s.read > seen) { seen = s.read; if (CH.id === c.id && !CH.saying) loadChangePage().then(() => { if (!CH.saying) drawChanges(); }); }
+  } });
+  await loadChangeList(); if (CH.id === c.id) await loadChangePage(); drawChanges();
+}
+function drawChangeRun(){
+  const box = $('#ch-run'); if (!box || !CH.run) return;
+  box.innerHTML = `${esc(CH.run.line)}${CH.run.running ? `<div class="rd-acts"><button class="btn" id="ch-pause">Pause</button><span class="status">${CH.run.left !== null ? `${RK.plural(CH.run.left, 'thing')} left · ` : ''}keep this page open</span></div>` : ''}`;
+  const b = $('#ch-pause'); if (b) b.onclick = () => { CH.stop = true; b.disabled = true; b.textContent = 'Pausing…'; };
+}
+
 syncAssistantTabs();
 
 /* ====================================================================== routing */
@@ -3891,6 +4069,7 @@ async function go(next, opts = {}){
   if (tab === 'write' && next !== 'write' && !(await flushWrite()) && !confirm('A chapter could not be saved — it was changed somewhere else. Leave the Writer anyway?')) return;
   if (tab === 'reading' && RD.scene && !leaveRecord()) return;
   if (tab === 'arcs' && !leaveArcs()) return;
+  if (tab === 'changes' && CH.saying && CH.saying.why.trim() && !confirm('The reason you were writing is not saved. Leave it?')) return;
   tab = next;
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   history.replaceState(null, '', journalOnly ? '?tab=journal' : `?project=${projectId}&tab=${tab}`);
@@ -3905,7 +4084,8 @@ async function go(next, opts = {}){
     else if (tab === 'decisions') await renderDecisions(opts);
     else if (tab === 'assistant') await renderAssistant(opts);
     else if (tab === 'reading') await renderReading();
-    else if (tab === 'arcs') await renderArcs();
+    else if (tab === 'arcs') { await renderArcs(); if (opts.arc) await openArc(opts.arc); }
+    else if (tab === 'changes') await renderChanges(opts);
     else if (tab === 'proposals') await renderProposals(opts);
     else await renderDocuments(opts);
   } catch (e) {

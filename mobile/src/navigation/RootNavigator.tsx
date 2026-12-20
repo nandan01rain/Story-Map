@@ -35,6 +35,8 @@ import ReadingScreen from '../screens/ReadingScreen';
 import SceneRecordScreen from '../screens/SceneRecordScreen';
 import ArcScreen from '../screens/ArcScreen';
 import ArcsScreen from '../screens/ArcsScreen';
+import ChangeScreen from '../screens/ChangeScreen';
+import ChangesScreen from '../screens/ChangesScreen';
 import RulingsScreen from '../screens/RulingsScreen';
 import RulingNewScreen from '../screens/RulingNewScreen';
 import RulingImpactScreen from '../screens/RulingImpactScreen';
@@ -118,6 +120,8 @@ export default function RootNavigator() {
           <Stack.Screen name="SceneRecord" component={SceneRecordScreen} options={{ title: 'What was taken' }} />
           <Stack.Screen name="Arcs" component={ArcsScreen} options={{ title: 'Arcs' }} />
           <Stack.Screen name="Arc" component={ArcScreen} options={{ title: 'Arc' }} />
+          <Stack.Screen name="Changes" component={ChangesScreen} options={{ title: 'Check a change' }} />
+          <Stack.Screen name="Change" component={ChangeScreen} options={{ title: 'What it touches' }} />
           <Stack.Screen name="Pages" component={PagesScreen} options={{ title: 'Pages' }} />
           <Stack.Screen name="Page" component={PageScreen} options={{ headerShown: false }} />
           <Stack.Screen name="Treatments" component={TreatmentsScreen} options={{ title: 'Scenes' }} />

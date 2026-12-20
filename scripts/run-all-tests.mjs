@@ -38,6 +38,7 @@ const suites = [
   ['supabase/tests', process.execPath, ['--experimental-transform-types', '--no-warnings', 'r5_screens.mjs']],
   ['supabase/tests', process.execPath, ['--no-warnings', 'r6_changes.mjs']],
   ['supabase/tests', process.execPath, ['--experimental-transform-types', '--no-warnings', 'r6_check.mjs']],
+  ['supabase/tests', process.execPath, ['--experimental-transform-types', '--no-warnings', 'r6_screens.mjs']],
   ['supabase/tests', deno, [...DENO, 'stage1_guard.ts']],
   ['supabase/tests', deno, [...DENO, 'stage3_tool.ts']],
   ['supabase/tests', deno, [...DENO, 'stage7_authorship.ts']],

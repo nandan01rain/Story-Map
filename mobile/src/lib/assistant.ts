@@ -1,4 +1,5 @@
 import type { ArcPlan } from './arcRecord';
+import type { ImpactPlan } from './impactRecord';
 import type { Plan } from './readingRecord';
 import { supabase } from './supabase';
 
@@ -184,6 +185,21 @@ export async function readingPlan(projectId: string) {
 /** Read one scene, or hear how long to wait. lib/readingRecord.ts runReading calls it in turn. */
 export async function readingNext(body: Record<string, unknown>) {
   return callFunction<unknown>('reading-next', body);
+}
+
+// ---------------------------------------------------------------- checking a change (impact build R6)
+
+/** Looks it up in what is already there. Calls no model; with the assistant on, it also searches by meaning. */
+export async function impactStart(projectId: string, changeId: string, assistant: boolean) {
+  return callFunction<{ runId: string; flags: number; pieces: number }>('impact-start', { projectId, changeId, assistant });
+}
+/** What asking a model about the rest of a check would take. Calls no model. */
+export async function impactPlan(projectId: string, runId: string) {
+  return callFunction<ImpactPlan>('impact-plan', { projectId, runId });
+}
+/** Ask about the next thing, or hear how long to wait. */
+export async function impactNext(body: Record<string, unknown>) {
+  return callFunction<unknown>('impact-next', body);
 }
 
 // ---------------------------------------------------------------- proposing arcs (impact build R5)
