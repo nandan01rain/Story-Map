@@ -6908,7 +6908,7 @@ pre-check to the trial: `audits/R3_WRITER_CHECKLIST.md`.
 ## 69. IMPACT BUILD R4: EXACT LOOKUPS OVER THE RECORD (2026-12-20, database, and one field in both apps)
 
 Started ahead of the R2 and R3 re-reviews on the writer's word, on synthetic data only. `20261220_query_layer.sql`,
-**unrun**. No model anywhere in it. `audits/R4_AUDIT.md` has the proof and timings.
+**applied 2026-12-20**. No model anywhere in it. `audits/R4_AUDIT.md` has the proof and timings.
 
 | Function | Answers |
 |---|---|
