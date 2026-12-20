@@ -52,7 +52,7 @@ const DOCS_MIRRORED_KEY = 'backup-docs-mirrored:';
 const PICTURES_MIRRORED_KEY = 'backup-pictures-mirrored:';
 const DEBOUNCE_MS = 20_000;
 /** Bumped when the snapshot's shape changes, so a restore can tell what it is reading. */
-export const SNAPSHOT_VERSION = 8;
+export const SNAPSHOT_VERSION = 9;
 
 export type Snapshot = {
   snapshotVersion: number;
@@ -104,6 +104,12 @@ export type Snapshot = {
   assistantProposals?: unknown[];
   /** Since version 8 (impact build R3): which scene texts have been read, so a restore does not pay to read them again. */
   sceneReads?: unknown[];
+  /** Since version 9 (impact build R5): arcs, their lines and links, what the writer says things are for, and which texts were asked about. */
+  arcs?: unknown[];
+  arcBeats?: unknown[];
+  arcLinks?: unknown[];
+  intentNotes?: unknown[];
+  arcPasses?: unknown[];
   graphNodes: unknown[];
   graphEdges: unknown[];
   trash: unknown[];
@@ -308,6 +314,11 @@ export async function collectSnapshot(projectId: string, opts: { pictures?: bool
     assistantOutputHashes,
     assistantProposals,
     sceneReads,
+    arcs,
+    arcBeats,
+    arcLinks,
+    intentNotes,
+    arcPasses,
   ] =
     await Promise.all([
       documentsIncremental(projectId, incomplete),
@@ -333,6 +344,11 @@ export async function collectSnapshot(projectId: string, opts: { pictures?: bool
       table('assistant_output_hashes', projectId, incomplete),
       table('assistant_proposals', projectId, incomplete),
       table('scene_reads', projectId, incomplete),
+      table('arcs', projectId, incomplete),
+      table('arc_beats', projectId, incomplete),
+      table('arc_links', projectId, incomplete),
+      table('intent_notes', projectId, incomplete),
+      table('arc_passes', projectId, incomplete),
     ]);
 
   let characterImages: CharacterImage[] | undefined;
@@ -383,6 +399,11 @@ export async function collectSnapshot(projectId: string, opts: { pictures?: bool
     assistantOutputHashes,
     assistantProposals,
     sceneReads,
+    arcs,
+    arcBeats,
+    arcLinks,
+    intentNotes,
+    arcPasses,
     graphNodes,
     graphEdges,
     trash,

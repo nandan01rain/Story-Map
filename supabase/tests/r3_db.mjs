@@ -68,8 +68,10 @@ export async function actAs(db, uid) {
 
 /**
  * The part of supabase-js the reading code uses, over PGlite: rpc(), and from().select/insert/update/upsert with
- * eq, is, in, gte, order, limit. Errors come back as { error }, as PostgREST's do.
+ * eq, is, in, gte, order, limit. Errors come back as { error }, as PostgREST's do. And as there, a list of more than
+ * 1,000 rows comes back cut to 1,000 with nothing said.
  */
+const API_ROWS = 1000;
 export function fakeSupabase(db, log = []) {
   const lit = (v) => (v !== null && typeof v === 'object' && !Array.isArray(v) ? JSON.stringify(v) : v);
   return {
@@ -81,7 +83,7 @@ export function fakeSupabase(db, log = []) {
         const r = await db.query(`select * from public.${name}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')})`, keys.map((k) => (args[k] !== null && typeof args[k] === 'object' ? JSON.stringify(args[k]) : args[k])));
         // A function returning one value comes back bare; one returning rows comes back as a list.
         const cols = r.fields.map((f) => f.name);
-        return { data: cols.length === 1 && cols[0] === name ? r.rows[0]?.[name] : r.rows, error: null };
+        return { data: cols.length === 1 && cols[0] === name ? r.rows[0]?.[name] : r.rows.slice(0, API_ROWS), error: null };
       } catch (e) { return { data: null, error: { message: e.message, code: e.code } }; }
     },
     from(table) {
@@ -115,7 +117,7 @@ export function fakeSupabase(db, log = []) {
             sql = `update public.${table} set ${cols.map((c, j) => `${c} = $${q.params.length + j + 1}`).join(', ')}${where}`;
           }
           const r = await db.query(sql, params);
-          return { data: q.single ? r.rows[0] ?? null : r.rows, error: null };
+          return { data: q.single ? r.rows[0] ?? null : r.rows.slice(0, API_ROWS), error: null };
         } catch (e) { return { data: null, error: { message: e.message, code: e.code } }; }
       }
       return b;
