@@ -9,7 +9,7 @@ export type SnapshotKey =
   | 'characterFields' | 'storyboardCast' | 'storyboardEvents' | 'storyboardThreads' | 'storyboardLinks'
   | 'graphNodes' | 'graphEdges' | 'documentProgressions' | 'retiredTerms' | 'sweepDismissals' | 'trash'
   | 'projectSettings' | 'healthMarks' | 'textProvenance' | 'assistantOutputHashes' | 'assistantProposals' | 'sceneReads'
-  | 'arcs' | 'arcBeats' | 'arcLinks' | 'intentNotes' | 'arcPasses';
+  | 'arcs' | 'arcBeats' | 'arcLinks' | 'intentNotes' | 'arcPasses' | 'changes' | 'impactRuns' | 'impactHits';
 
 /** Every table a snapshot carries, parents before children (the foreign keys are real). */
 export const TABLES: readonly (readonly [table: string, key: SnapshotKey])[] = [
@@ -56,6 +56,10 @@ export const TABLES: readonly (readonly [table: string, key: SnapshotKey])[] = [
   ['arc_links', 'arcLinks'],
   ['intent_notes', 'intentNotes'],
   ['arc_passes', 'arcPasses'],
+  // Since snapshot version 10 (impact build R6). A flag points at its check, and both at their change.
+  ['changes', 'changes'],
+  ['impact_runs', 'impactRuns'],
+  ['impact_hits', 'impactHits'],
 ];
 
 /**
@@ -81,11 +85,12 @@ export const CONFLICT: Readonly<Record<string, string>> = {
  * count must never go down to an older backup's figure; an assistant fingerprint is add-only; and a
  * proposal the writer decided after the backup must not go back to "pending"; a scene read since the backup
  * must not go back to unread (it would be paid for twice); an arc kept, renamed or folded away since must not go
- * back to waiting; and what the writer said a scene is for never changes. Only matters when a
+ * back to waiting; what the writer said a scene is for never changes; and a flag closed or opened since must not
+ * go back to how it stood. Only matters when a
  * project is restored into itself -- anywhere else every row has a fresh id and nothing conflicts.
  */
 export const KEEP_EXISTING: ReadonlySet<string> = new Set(['decisions', 'text_provenance', 'assistant_output_hashes', 'assistant_proposals', 'scene_reads',
-  'arcs', 'arc_beats', 'arc_links', 'intent_notes', 'arc_passes']);
+  'arcs', 'arc_beats', 'arc_links', 'intent_notes', 'arc_passes', 'changes', 'impact_runs', 'impact_hits']);
 
 /** The columns that identify a row, for reading a table in a steady order. */
 export function keyOf(table: string): string[] {

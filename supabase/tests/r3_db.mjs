@@ -18,8 +18,8 @@ export const PY = '33333333-3333-3333-3333-333333333333';
 export const PX = '44444444-4444-4444-4444-444444444444'; // another account's
 
 /** Everything up to, and not including, R3's migration. */
-export async function freshDb() {
-  const db = new PGlite();
+export async function freshDb(options = {}) {
+  const db = new PGlite(options);
   await db.exec(`
     create schema auth;
     create table auth.users (id uuid primary key);

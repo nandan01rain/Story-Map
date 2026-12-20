@@ -52,7 +52,7 @@ const DOCS_MIRRORED_KEY = 'backup-docs-mirrored:';
 const PICTURES_MIRRORED_KEY = 'backup-pictures-mirrored:';
 const DEBOUNCE_MS = 20_000;
 /** Bumped when the snapshot's shape changes, so a restore can tell what it is reading. */
-export const SNAPSHOT_VERSION = 9;
+export const SNAPSHOT_VERSION = 10;
 
 export type Snapshot = {
   snapshotVersion: number;
@@ -110,6 +110,10 @@ export type Snapshot = {
   arcLinks?: unknown[];
   intentNotes?: unknown[];
   arcPasses?: unknown[];
+  /** Since version 10 (impact build R6): the changes the writer has checked, each check, and its flags with how they were closed. */
+  changes?: unknown[];
+  impactRuns?: unknown[];
+  impactHits?: unknown[];
   graphNodes: unknown[];
   graphEdges: unknown[];
   trash: unknown[];
@@ -319,6 +323,9 @@ export async function collectSnapshot(projectId: string, opts: { pictures?: bool
     arcLinks,
     intentNotes,
     arcPasses,
+    changes,
+    impactRuns,
+    impactHits,
   ] =
     await Promise.all([
       documentsIncremental(projectId, incomplete),
@@ -349,6 +356,9 @@ export async function collectSnapshot(projectId: string, opts: { pictures?: bool
       table('arc_links', projectId, incomplete),
       table('intent_notes', projectId, incomplete),
       table('arc_passes', projectId, incomplete),
+      table('changes', projectId, incomplete),
+      table('impact_runs', projectId, incomplete),
+      table('impact_hits', projectId, incomplete),
     ]);
 
   let characterImages: CharacterImage[] | undefined;
@@ -404,6 +414,9 @@ export async function collectSnapshot(projectId: string, opts: { pictures?: bool
     arcLinks,
     intentNotes,
     arcPasses,
+    changes,
+    impactRuns,
+    impactHits,
     graphNodes,
     graphEdges,
     trash,
