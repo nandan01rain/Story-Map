@@ -27,6 +27,10 @@ node r4_queries.mjs
 node r5_arcs.mjs
 node --experimental-transform-types --no-warnings r5_pass.mjs
 node --experimental-transform-types --no-warnings r5_screens.mjs
+node --experimental-transform-types --no-warnings r6_changes.mjs
+node --experimental-transform-types --no-warnings r6_check.mjs
+node --experimental-transform-types --no-warnings r6_screens.mjs
+npx deno@2.9.6 run --sloppy-imports --allow-read --allow-env --allow-net --no-lock --node-modules-dir=none r6_chat.ts
 npx deno@2.9.6 run --sloppy-imports --allow-read --allow-env --allow-net --no-lock --node-modules-dir=none r3_old_app.ts
 ```
 
@@ -51,6 +55,14 @@ suite many times at once, looking for one that passes and then ends badly.
   faults in every answer.
 - `r5_screens.mjs`: what both Arcs screens share, and that `arc-kit.js` is built from the phone's file.
   `node scripts/r5-planted-faults.mjs` (repo root) takes out 23 rules; `scripts/r5-timings.mjs` times the lookups.
+- `r6_changes.mjs` (impact build R6): what `20261220c_change_check.sql` holds whoever calls it: words that are not there are
+  refused, a flag closes only with a reason and comes back when its words change, what the coverage counts, branches,
+  projects, accounts, past 1,000 rows, backup and restore, the reverse script.
+- `r6_check.mjs`: the whole check against the planted change, with a stand-in model (`r6_standin.mjs`) that also plants bad
+  answers: what is found, what is flagged wrongly, what is refused, and that "be gentle" changes nothing.
+- `r6_screens.mjs`: what both Check a change screens share, that every open flag is drawn, and that no empty answer says all is well.
+- `r6_chat.ts`: every open flag goes with every turn, through the real request handler; no reply closes one.
+  `node scripts/r6-planted-faults.mjs` (repo root) takes out 32 rules; `scripts/r6-timings.mjs` times a check.
 - `r3_old_app.ts`: an app from before R3 calls the old route; through the real request handler, nothing is sent without
   the writer's go-ahead, and with it the same call is seen to leave.
 - `node scripts/r3-planted-faults.mjs` (repo root) takes out thirteen rules one at a time and checks the suites notice.

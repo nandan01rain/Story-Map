@@ -23,8 +23,9 @@ the key-status function, and the numbers-only run log).
 Then, for Reading (impact build R3): run `checks/20261219_precheck.sql`, which only reads; if every `ok` is true, paste
 `migrations/20261219_reading_record.sql`, and deploy the function (section 3) in the same sitting. To undo it:
 `reverse/20261219_reading_record_reverse.sql`.
-Then `migrations/20261220_query_layer.sql` (R4), and for Arcs (R5) `migrations/20261220b_arcs.sql`; after each, run the
-file of the same date in `checks/`, which only reads. Deploy the function again after the second.
+Then `migrations/20261220_query_layer.sql` (R4), and for Arcs (R5) `migrations/20261220b_arcs.sql`, and for Check a change (R6)
+`migrations/20261220c_change_check.sql`; after each, run the file of the same date in `checks/`, which only reads. Deploy the
+function again after the second and the third.
 
 You need DDL rights, which the app's anon key does not have and never should. Two ways to
 get them, both using access you already own as the project's owner:
@@ -171,6 +172,16 @@ ready, and an estimate per tested model. Calls no model.
 
 `{ projectId, part, retry? }`. Asks about one piece of one book (`part` is `B1`, `Backstory`...) and stores what it
 proposes, unconfirmed, or answers `{ waitMs }`. Wants the writer's go-ahead for that book, model and number of scenes.
+
+### `POST /assistant/impact-start`
+
+`{ projectId, changeId, assistant? }`. Checks a saved change: exact lookups, then the search by meaning (not with
+`assistant: false`, or without a Voyage key and its terms). Saves the flags and what is left to ask. Asks no model.
+
+### `POST /assistant/impact-plan`, `POST /assistant/impact-next`
+
+`{ projectId, runId }`: what asking a model about the rest would take. Then `{ projectId, runId, go: { model, pieces } }`
+asks about one piece at a time, or answers `{ waitMs }`. `go` is the writer's go-ahead for that model and that many.
 
 ### `POST /assistant/ask`
 

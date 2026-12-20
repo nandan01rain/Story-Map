@@ -164,6 +164,7 @@ const [A, B] = f;
 const decide = (id, to, reason = '', p = P) => db.query('select decide_flag($1, $2, $3, $4)', [p, id, to, reason]);
 const log = () => q("select * from decisions where source_kind = 'flag' order by created_at, kind");
 ok(/Say why/.test(await says(decide(A.id, 'dismiss', '  '))) && /Say why/.test(await says(decide(A.id, 'go_ahead'))), 'no reason, no closing, and no going ahead');
+ok(/Say why/.test(await says(db.query("update impact_hits set status = 'dismissed', reason = ' ' where id = $1", [A.id]))), 'not even straight on the table');
 ok((await says(db.query("update impact_hits set status = 'dismissed' where id = $1", [A.id]))) !== '', 'not even by writing to the table');
 ok(/not changed/.test(await says(db.query("update impact_hits set question = 'All is well.' where id = $1", [A.id]))) && (await db.query('delete from impact_hits where id = $1', [A.id])).affectedRows === 0, 'what it says cannot be changed, and it cannot be deleted');
 await decide(A.id, 'go_ahead', 'I want them both there.');

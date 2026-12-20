@@ -6970,3 +6970,41 @@ synthetic text with a stand-in model. No real model has been asked. `audits/R5_A
 Traps: timings in the in-memory Postgres mean nothing until `analyze` has run (14 times slower without). Folding one arc
 into another cannot be undone in the apps; its lines move. `r5_arcs.mjs`, `r5_pass.mjs`, `r5_screens.mjs` are in
 `run-all-tests.mjs`; `scripts/r5-planted-faults.mjs` takes out 23 rules; `scripts/r5-timings.mjs` prints the timings.
+
+## 71. IMPACT BUILD R6: CHECK A CHANGE (2026-12-20, database, function, both apps)
+
+`20261220c_change_check.sql`, **unrun when this was written**; the function must be deployed again after it. (R5's
+`20261220b_arcs.sql` was applied on 2026-12-20 and the function deployed.) Built and tested on synthetic text with a
+stand-in model. `audits/R6_AUDIT.md` has the proof, the timings and what is not known.
+
+| Table | Holds |
+|---|---|
+| `changes` | what the writer is thinking of changing, in their words: who (`gone` or `changed`), which words no longer hold, from when. Never a ruling, never edited afterwards |
+| `impact_runs` | one check: what each net did (`nets`), what it stood on (`coverage`), what it reached and could not judge (`touched`), what a model is still to be asked (`work`) |
+| `impact_hits` | the flags: net, layer, kind, places and evidence with their words, a question, and what the writer decided |
+
+- **Three nets.** Net 1 (`exactNet` in `change-check.ts`): the record's scenes, who learnt what from whom, the words
+  themselves, confirmed arcs. It flags by itself only where somebody is marked **gone**, or retired words still stand.
+  Net 2: the meaning index (`assistant_config.impact` = `{cutoff, top_k}`, default 0.35 and 20). It never flags; it hands
+  places to net 3. Net 3: the "Questions and checks" model, a piece at a time, after an estimate and a go-ahead.
+- **Routes:** `impact-start` (nets 1 and 2; works with the assistant off, then net 1 only), `impact-plan`, `impact-next`.
+- **What a model says is held to the text** (`buildHits`): each quote in its scene, at least one line from another, earlier
+  scene as evidence, a question, no verdict or praise. What fails is left out and asked for once more; twice, and the
+  writer reads that the check failed.
+- **An empty answer is about the nets, never the story.** `emptyLine` and `coverageLines` in `impactRecord.ts` are the only
+  words for it, and `r6_screens.mjs` fails on "nothing breaks" and its cousins. Any gap (arcs not kept, scenes with
+  nothing kept, a book no model has been asked for arcs in, story time that cannot tell before from after, a net that did
+  not run) puts "There may be more" in the line at the top.
+- **A flag is closed only by the writer, with a reason** (a trigger, whoever calls; it also writes `decisions`). "I am doing it
+  anyway" keeps it open. A closed one is open again when the words it rests on change (`flags_back`). There is no
+  tool that closes one, and the check is given no chat and no preference, so neither can change what is flagged.
+- **The chat** gets every open flag with every turn (`flags.ts`); a list that cannot be read stops the question. The old
+  `verdict` field is gone from the cited answer.
+- **One source for both apps:** `mobile/src/lib/impactRecord.ts` -> `impact-kit.js`. Phone: Discover -> Check a change. Web: the
+  tab of that name. Both chats have a bar with the number of open flags, read from the database.
+- **Known answers:** `impact-tests/live.mjs` runs cases through the real check. The writer has given none yet.
+
+Traps: a flag dealt with is logged as `flag_dismissed` with `detail.to = 'resolved'`, because the installed phone app stops on a
+decision kind it does not know. A scene is counted as indexed only while every stored piece is still in its text. Two
+devices asking at once: the second finds the piece's `tries` changed and puts it back untouched. R7 has the same three
+tables to teach about branches; their `branch_id` is there and every lookup already filters on it.

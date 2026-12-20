@@ -18,7 +18,7 @@ await setKey({ put: (_u, _s, x) => { sealed = x; return Promise.resolve(); }, ge
 const LINE = 'Character-017 opens the gate at Place-002.', ASKED = 'Who opens the gate now?';
 const flag = (i: number, stands = 'open') => ({ id: `f${i}`, stands, says: 'This line has them in it.', question: ASKED, places: [{ title: `Event-00${i}`, quote: LINE }], evidence: [], total: 2 });
 const change = { id: 'c1', words: 'Character-017 is gone.', retired_at: null, open_flags: 1, total: 1 };
-let changes: unknown = [change], flagsNow: unknown = [flag(1), flag(2, 'dismissed')], flagsStatus = 200, meta: Record<string, unknown> = {};
+let changes: unknown = [change], flagsNow: unknown = [flag(1), flag(2, 'dismissed')], flagsStatus = 200, changesStatus = 200, meta: Record<string, unknown> = {};
 let answers: (() => unknown)[] = [];
 type Sent = { messages: { role: string; content: string }[]; tools?: { function: { name: string } }[] };
 const sent: Sent[] = [], writes: string[] = [];
@@ -32,7 +32,7 @@ globalThis.fetch = (async (input: Request | URL | string, init?: RequestInit) =>
     return say({ choices: [{ message, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5 } });
   }
   if (url.pathname === '/auth/v1/user') return say({ id: U, aud: 'authenticated', email: 'placeholder@example.invalid', user_metadata: meta, app_metadata: {} });
-  if (url.pathname.endsWith('/rpc/changes_list')) return say(changes);
+  if (url.pathname.endsWith('/rpc/changes_list')) return changesStatus === 200 ? say(changes) : say({ message: 'canceling statement due to timeout', code: '57014' }, changesStatus);
   if (url.pathname.endsWith('/rpc/impact_flags')) return flagsStatus === 200 ? say(flagsNow) : say({ message: 'canceling statement due to timeout', code: '57014' }, flagsStatus);
   if (url.pathname.endsWith('/assistant_keys')) return say(r.headers.get('accept')?.includes('vnd.pgrst.object') ? sealed : [sealed]);
   if (r.method !== 'GET' && !/\/rpc\//.test(url.pathname)) writes.push(`${r.method} ${url.pathname}`);
@@ -76,6 +76,11 @@ answers = [() => ({ tool: 'list_flags' }), () => cited('It is still open.')];
 r = await ask('List them.');
 ok(sent.length === 2 && JSON.stringify(sent[1]).includes('Event-001') && !JSON.stringify(sent[1].messages.at(-1)).includes('Event-002'), 'which shows the open ones');
 
+flagsNow = [{ ...flag(1), going_ahead_at: '2026-12-20T10:00:00Z' }, flag(2, 'dismissed')];
+r = await ask('What is open?');
+ok(r.body.openFlags === 1 && lastOf(sent[0]).includes(LINE) && /going ahead with it\. It is still open/.test(lastOf(sent[0])), 'one the writer is going ahead with is still sent, and still called open');
+flagsNow = [flag(1), flag(2, 'dismissed')];
+
 console.log('\nLong chats');
 const long = Array.from({ length: 40 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: `turn ${i}` }));
 answers = [() => cited('It is still open.')];
@@ -99,7 +104,10 @@ console.log('\nWhen the flags cannot be read');
 flagsStatus = 500;
 r = await ask('What is open?');
 ok(r.status === 502 && sent.length === 0 && /could not be read/.test(String(r.body.error)), 'nothing is asked, and it says why: unknown is not the same as none', JSON.stringify(r.body));
-flagsStatus = 200; changes = [];
+flagsStatus = 200; changesStatus = 500;
+r = await ask('What is open?');
+ok(r.status === 502 && sent.length === 0 && /could not be read/.test(String(r.body.error)), 'the same when it is the list of changes that cannot be read', JSON.stringify(r.body));
+changesStatus = 200; changes = [];
 r = await ask('What is open?');
 ok(r.status === 200 && r.body.openFlags === 0 && !lastOf(sent[0]).includes('Flags still open'), 'with none open, nothing is said of flags');
 

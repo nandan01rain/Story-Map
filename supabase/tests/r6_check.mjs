@@ -213,6 +213,9 @@ console.log('E. the meaning search');
   const looked = w.work.flatMap((x) => x.ask);
   ok(holds.some((id) => looked.some((a) => a.id === id && a.net === 2)), 'a change that names nobody still finds places, to ask about');
   ok((await V.flags(c)).length === 0, 'and by itself raises no flag');
+  // With a key saved, so that only the missing terms can stop it.
+  const heard = embedded.length, shut = await V.run((await V.start(c, { over: { provider_terms: {} } })).body.runId);
+  ok(heard > 0 && embedded.length === heard && !shut.nets.meaning.ran && /^nothing is sent to Voyage/.test(shut.nets.meaning.why), 'a key is there but no terms are recorded: nothing is sent, and the check says so', J(shut.nets.meaning));
   ok(looked.every((a) => byId.get(a.id).story_time >= T), 'nothing from before the change is asked about');
   const strict = await V.run((await V.start(c, { over: { impact: { cutoff: 0.999, top_k: 10 } } })).body.runId);
   ok(strict.nets.meaning.places === 0 && strict.work.length === 0, 'a higher cut-off finds fewer');
