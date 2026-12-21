@@ -43,7 +43,7 @@ export async function engineFor(
 
 export type RunRow = {
   project_id?: string | null;
-  job: Job | 'test';
+  job: Job | 'test' | 'search';
   route: string;
   provider: string;
   model: string;

@@ -100,6 +100,7 @@ export function fakeSupabase(db, log = []) {
         not(c, op, v) { q.where.push(`${c} is not ${v === null ? 'null' : v}`); return b; },
         order(c, o = {}) { q.order += `${q.order ? ', ' : ' order by '}"${c}"${o.ascending === false ? ' desc' : ''}`; return b; },
         limit(n) { q.limit = ` limit ${n}`; return b; },
+        range(a, z) { q.limit = ` limit ${z - a + 1} offset ${a}`; return b; },
         maybeSingle() { q.single = true; return b; },
         then(res, rej) { return run().then(res, rej); },
       };

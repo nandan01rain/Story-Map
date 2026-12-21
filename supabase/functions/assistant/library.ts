@@ -8,6 +8,7 @@
 // truncated says so.
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { everyRow, Stop } from './arcs.ts';
 import { flagsBlock, openFlags } from './flags.ts';
 
 export type ToolContext = {
@@ -470,6 +471,45 @@ export async function listFlags(ctx: ToolContext) {
   return flags.length ? flagsBlock(flags, 40_000) : 'No flag is open. That says only that the checks which ran found nothing still open.';
 }
 
+type ArcListRow = { id: string; kind: string; title: string; owner_label: string | null; status: string; parts: string[]; confirmed: boolean; retired_at: string | null; merged_into: string | null; kept: number; waiting: number; total: number };
+type ArcLine = { role: string; quote: string; note: string; confirmed: boolean; retired_at: string | null; title: string; part: string; source_type: string; source_id: string; left_out: string | null; quote_there: boolean; total: number };
+/** As many whole lines as fit, and how many did not. */
+function fitting(lines: string[], room = 40_000): string {
+  let size = 0;
+  const n = lines.findIndex((l) => (size += l.length + 1) > room);
+  return n < 0 ? lines.join('\n') : `${lines.slice(0, n).join('\n')}\n[${lines.length - n} more did not fit]`;
+}
+
+/** The arcs the writer keeps: every one, closed and set aside among them, or those of one part. */
+export async function listArcs(ctx: ToolContext, input: Row) {
+  const rows = await everyRow<ArcListRow>(ctx.supabase, 'arcs_list', { p_project_id: ctx.projectId, p_branch_id: null });
+  const part = str(input.part).trim().toLowerCase(), kept = rows.filter((a) => !a.merged_into && (!part || a.parts.some((p) => p.toLowerCase() === part)));
+  if (!kept.length) return rows.length ? 'No arc has a line in that part.' : 'No arcs are kept yet.';
+  const line = (a: ArcListRow) => `- "${a.title}", ${a.kind.replaceAll('_', ' ')}${a.owner_label ? ` of ${a.owner_label}` : ''}; ${a.retired_at ? 'set aside' : a.status}${a.confirmed ? '' : '; PROPOSED by a model, not kept by the writer'}; ${a.parts.join(', ') || 'no part'}; ${a.kept} kept ${a.kept === 1 ? 'line' : 'lines'}${a.waiting ? `, ${a.waiting} waiting` : ''} [arc ${a.id}]`;
+  return `${kept.length} arcs. read_arc gives the lines of one.\n${fitting(kept.map(line))}`;
+}
+
+/** One arc's lines in story order, each with the scene it is in. The lines are the evidence, never the arc's title. */
+export async function readArc(ctx: ToolContext, input: Row) {
+  const id = str(input.arc).trim();
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return 'Give the arc id, as list_arcs shows it.';
+  const rows = (await everyRow<ArcLine>(ctx.supabase, 'arc_timeline', { p_project_id: ctx.projectId, p_branch_id: null, p_arc: id })).filter((b) => !b.retired_at && !b.left_out);
+  if (!rows.length) return 'No arc of this project has that id, or it has no lines yet.';
+  return `${rows.length} lines, in story order. Cite the scene and the line.\n` + fitting(rows.map((b) => `- ${b.part} "${b.title}" [${b.source_type === 'chapter' ? 'chapter' : 'scene'} ${b.source_id}] ${b.role}${b.confirmed ? '' : ' (PROPOSED by a model, not kept by the writer)'}: ${b.quote_there ? `"${b.quote}"` : '(its line is no longer in the scene)'}${b.note ? ` -- ${b.note}` : ''}`));
+}
+
+/** What a model says the story is about, where that still fits the words. For finding the way: never evidence. */
+export async function storySummary(ctx: ToolContext, input: Row) {
+  type N = { level: string; part: string; title: string; source_id: string | null; state: string; text: string | null; total: number };
+  let rows: N[];
+  try { rows = await everyRow<N>(ctx.supabase, 'summary_tree', { p_project_id: ctx.projectId }, { what: 'Summaries need', file: '20261222_summaries.sql' }); } catch (e) { if (e instanceof Stop && e.out.body.needsMigration) return 'There are no summaries yet.'; throw e; }
+  const part = str(input.part).trim().toLowerCase();
+  const want = rows.filter((n) => (part ? n.part.toLowerCase() === part : n.level === 'saga' || n.level === 'book')), fits = want.filter((n) => n.state === 'current');
+  if (!want.length) return part ? `There is no part called that. Parts: ${rows.filter((n) => n.level === 'book').map((n) => n.part).join(', ')}.` : 'There are no summaries yet.';
+  const what = (n: N) => (n.level === 'book' ? n.part : n.level === 'saga' ? 'The whole story' : n.level === 'stretch' ? `Scenes from "${n.title}" on` : `"${n.title}" [${n.level} ${n.source_id}]`);
+  return `Notes a model made, for finding your way. They are not the story and not the writer's word: never cite one, read the scene.${want.length - fits.length ? ` ${want.length - fits.length} are missing or out of date and are not shown.` : ''}\n${fitting(fits.map((n) => `- ${what(n)}: ${n.text}`))}`;
+}
+
 export async function listDecisions(ctx: ToolContext, input: Row) {
   const { data, error } = await ctx.supabase
     .from('decisions')
@@ -509,7 +549,9 @@ export async function listDecisions(ctx: ToolContext, input: Row) {
     const det = (d.detail ?? {}) as Row;
     if (d.kind === 'ruling_status') parts.push(`  (${str(det.from)} → ${str(det.to)})`);
     if (d.kind === 'ruling_wording') parts.push(`  (was: "${str((det.from as Row | undefined)?.statement)}")`);
-    if (d.source_kind) parts.push(`  [about ${d.source_kind} ${d.source_id}]`);
+    // A branch adopted, shelved or reopened is kept as a ruling, but it is a move of a branch, not a ruling on the story.
+    if (d.source_kind === 'branch') parts.push('  [a branch was moved: this decides which version is the main story, and is not a fact of it]');
+    else if (d.source_kind) parts.push(`  [about ${d.source_kind} ${d.source_id}]`);
     const settled = d.settled_by ? byId.get(str(d.settled_by)) : null;
     if (settled) parts.push(`\n    settled ${settled.decided_on}: "${settled.reason}"`);
     for (const c of [...(fixes.get(str(d.id)) ?? []), ...(settled ? fixes.get(str(settled.id)) ?? [] : [])]) parts.push(`\n    correction ${c.decided_on}: "${c.reason}"`);

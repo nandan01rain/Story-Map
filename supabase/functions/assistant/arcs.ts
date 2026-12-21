@@ -4,8 +4,9 @@
 //   POST /assistant/arcs-next  -- asks about the next few scenes of ONE part, or says how long to wait. The app calls
 //                                 it in a loop, as for reading; closing the app stops it, and it carries on later.
 //
-// Only a scene with something the writer has confirmed in it is ever sent. Scenes already asked about on this model,
-// at their present text, are not sent again (arc_passes). Nothing is sent until the writer gave the go-ahead for this
+// Only a scene with something the writer has confirmed in it is ever sent. Scenes already asked about at their
+// present text are not sent again, whichever model was asked (arc_passes); what one model was asked can be asked again
+// when the writer says so (`again`). Nothing is sent until the writer gave the go-ahead for this
 // part, on this model, for this many scenes; until the privacy gate passes on everything the request carries; and
 // until the provider's limits have room. Which model: the writer's choice for "Questions and checks".
 import { ARC_ANSWER, ARC_SCHEMA, ARC_SYSTEM, type ArcReply, buildArcs, type Card, cardText, type KnownArc, knownText, pack, PIECE_CHARS, pieceChars } from './arc-pass.ts';
@@ -14,14 +15,17 @@ import { scrub } from './keys.ts';
 import { type PresetId, PRESETS, resolveJob } from './models.ts';
 import { estimate, type Limits, limitsFor, type Measured, pace, type Price, priceFor, textTokens } from './pace.ts';
 import { type Out, pastCalls, type ReadCtx, type ReadDeps } from './reading.ts';
+import { overCap } from './spend.ts';
 
 const MIGRATION = '20261220b_arcs.sql';
 const MAX_TRIES = 3;
+/** Raise it when ARC_SYSTEM or ARC_SCHEMA changes (supabase/tests/r8_server.mjs holds them to it). */
+export const ARC_PROMPT = 1;
 /** What an answer comes to before any has been measured: a guess, and said to be one. */
 const ASSUMED_ANSWER = 2_500;
 
-type Source = { source_type: 'chapter' | 'treatment'; source_id: string; title: string; part: string; chars: number; source_hash: string; state: 'due' | 'changed' | 'read' | 'not_ready'; tries: number; total: number };
-export type ArcGo = { model: string; part: string; scenes: number; at: string };
+type Source = { source_type: 'chapter' | 'treatment'; source_id: string; title: string; part: string; chars: number; source_hash: string; state: 'due' | 'changed' | 'read' | 'not_ready' | 'again'; tries: number; total: number; mine?: boolean; read_by?: string[] };
+export type ArcGo = { model: string; part: string; scenes: number; at: string; again?: string | null };
 type Config = { capabilities?: Record<string, { ok?: boolean }>; arcs_go?: Record<string, ArcGo>; reading_limits?: Record<string, Limits & { price?: Price }> };
 const cfg = (ctx: ReadCtx) => ((ctx.meta?.assistant_config ?? {}) as Config);
 
@@ -48,8 +52,19 @@ export async function everyRow<T extends { total: number }>(supabase: any, fn: s
   }
 }
 
-const sourcesOf = (ctx: ReadCtx, projectId: string, branchId: string | null, model: string) => everyRow<Source>(ctx.supabase, 'arc_sources', { p_project_id: projectId, p_branch_id: branchId, p_model: model });
-const due = (s: Source[]) => s.filter((x) => (x.state === 'due' || x.state === 'changed') && x.tries < MAX_TRIES);
+const againOf = (body: Record<string, unknown>) => (typeof body.again === 'string' && body.again ? body.again : null);
+async function sourcesOf(ctx: ReadCtx, projectId: string, branchId: string | null, model: string, again: string | null): Promise<Source[]> {
+  const args = { p_project_id: projectId, p_branch_id: branchId, p_model: model };
+  let rows: Source[];
+  try { rows = await everyRow<Source>(ctx.supabase, 'arc_sources', { ...args, p_prompt: ARC_PROMPT }); } catch (e) {
+    if (!(e instanceof Stop && e.out.body.needsMigration)) throw e;
+    rows = await everyRow<Source>(ctx.supabase, 'arc_sources', args); // deployed before R8's migration was pasted
+  }
+  if (!again) return rows;
+  if (rows.length && !rows[0].read_by) throw new Stop(bad('Asking again needs its database tables. Paste 20261222_summaries.sql into the SQL Editor first.', { needsMigration: '20261222_summaries.sql' }));
+  return rows.map((s) => (s.state === 'read' && !s.mine && s.read_by!.includes(again) ? { ...s, state: 'again' as const } : s));
+}
+const due = (s: Source[], again: string | null) => s.filter((x) => (again ? x.state === 'again' : x.state === 'due' || x.state === 'changed') && x.tries < MAX_TRIES);
 
 async function knownArcs(ctx: ReadCtx, projectId: string, branchId: string | null): Promise<KnownArc[]> {
   const rows = await everyRow<{ id: string; kind: string; title: string; owner_label: string | null; retired_at: string | null; merged_into: string | null; total: number }>(ctx.supabase, 'arcs_list', { p_project_id: projectId, p_branch_id: branchId });
@@ -68,9 +83,9 @@ export function roomFor(limits: Limits, provider: PresetId, fixed: number, tries
 const FIXED = ARC_SYSTEM.length + JSON.stringify(ARC_SCHEMA).length;
 const SMALLEST = 2_000;
 
-function goAheadProblem(ctx: ReadCtx, projectId: string, model: string, part: string, scenes: number): string | null {
+function goAheadProblem(ctx: ReadCtx, projectId: string, model: string, part: string, scenes: number, again: string | null): string | null {
   const go = cfg(ctx).arcs_go?.[projectId];
-  if (!go || go.model !== model || go.part !== part) return 'Asking about this part waits for your go-ahead.';
+  if (!go || go.model !== model || go.part !== part || (go.again ?? null) !== again) return 'Asking about this part waits for your go-ahead.';
   if (scenes > go.scenes) return `You gave the go-ahead for ${go.scenes} scenes and ${scenes} are now due. Look at the estimate and give it again.`;
   return null;
 }
@@ -79,11 +94,11 @@ function goAheadProblem(ctx: ReadCtx, projectId: string, model: string, part: st
 
 export async function arcsPlan(body: Record<string, unknown>, ctx: ReadCtx): Promise<Out> {
   try {
-    const projectId = String(body.projectId ?? ''), branchId = body.branchId ? String(body.branchId) : null;
+    const projectId = String(body.projectId ?? ''), branchId = body.branchId ? String(body.branchId) : null, again = againOf(body);
     if (!projectId) return bad('projectId is required.');
     const m = resolveJob(ctx.meta, 'questions');
     const current = 'error' in m ? null : capabilityKey(m.provider, m.id);
-    const scenes = await sourcesOf(ctx, projectId, branchId, current ?? '');
+    const scenes = await sourcesOf(ctx, projectId, branchId, current ?? '', again);
     const fixed = FIXED + knownText(await knownArcs(ctx, projectId, branchId)).text.length;
     const { data: reads, error } = await ctx.supabase.rpc('arc_totals', { p_project_id: projectId, p_branch_id: branchId });
     if (error) return bad(error.message);
@@ -103,9 +118,9 @@ export async function arcsPlan(body: Record<string, unknown>, ctx: ReadCtx): Pro
       const room = roomFor(limits, provider, fixed, 0);
       return [{
         key, provider, label: PRESETS[provider].label, model, current: key === current, limits, limitsAreYours: yours, priceNote: note, tooSmall: room < SMALLEST,
-        // Another model has been asked nothing here that counts for it, so it would start from the beginning.
+        // (Before R8's migration, another model would start from the beginning.)
         parts: parts.map((part) => {
-          const mineHere = (key === current ? due(scenes) : scenes.filter((s) => s.state !== 'not_ready')).filter((s) => s.part === part);
+          const mineHere = (key === current || scenes[0]?.read_by ? due(scenes, again) : scenes.filter((s) => s.state !== 'not_ready')).filter((s) => s.part === part);
           return { part, ...estimate(pack(mineHere, Math.max(room, SMALLEST)).map(pieceChars), fixed, provider, limits, price, measured, ASSUMED_ANSWER), pieces: pack(mineHere, Math.max(room, SMALLEST)).length, scenes: mineHere.length };
         }),
       }];
@@ -116,9 +131,10 @@ export async function arcsPlan(body: Record<string, unknown>, ctx: ReadCtx): Pro
       body: {
         model: current, modelProblem: 'error' in m ? m.error : null,
         parts: parts.map((part) => ({
-          part, scenes: count(part, () => true), due: due(scenes).filter((s) => s.part === part).length, changed: count(part, (s) => s.state === 'changed'),
+          part, scenes: count(part, () => true), due: due(scenes, again).filter((s) => s.part === part).length, changed: count(part, (s) => s.state === 'changed'),
           read: count(part, (s) => s.state === 'read'), failed: count(part, (s) => s.state !== 'read' && s.tries >= MAX_TRIES), notReady: count(part, (s) => s.state === 'not_ready'),
         })),
+        again, readers: [...new Set(scenes.flatMap((s) => s.read_by ?? []))].sort().map((x) => ({ model: x, scenes: scenes.filter((s) => s.read_by?.includes(x) && !s.mine && s.state !== 'not_ready').length })).filter((x) => x.scenes),
         estimates, go: config.arcs_go?.[projectId] ?? null,
         quality: [...totals.values()].map((t) => ({ model: String(t.model), scenes: Number(t.scenes), found: Number(t.found), kept: Number(t.kept), discarded: Number(t.discarded), rate: Number(t.found) ? Number(t.discarded) / Number(t.found) : 0, reasons: t.reasons ?? {} })),
       },
@@ -133,7 +149,7 @@ export async function arcsNext(body: Record<string, unknown>, ctx: ReadCtx, deps
 }
 
 async function next(body: Record<string, unknown>, ctx: ReadCtx, deps: ReadDeps): Promise<Out> {
-  const projectId = String(body.projectId ?? ''), branchId = body.branchId ? String(body.branchId) : null, part = String(body.part ?? '');
+  const projectId = String(body.projectId ?? ''), branchId = body.branchId ? String(body.branchId) : null, part = String(body.part ?? ''), again = againOf(body);
   if (!projectId || !part) return bad('projectId and part are required.');
   const now = deps.now ?? Date.now;
   const m = resolveJob(ctx.meta, 'questions');
@@ -147,10 +163,10 @@ async function next(body: Record<string, unknown>, ctx: ReadCtx, deps: ReadDeps)
     const { error } = await u;
     if (error) return bad(error.message);
   }
-  const here = (await sourcesOf(ctx, projectId, branchId, model)).filter((s) => s.part === part);
-  const waiting = due(here);
+  const sources = await sourcesOf(ctx, projectId, branchId, model, again), here = sources.filter((s) => s.part === part);
+  const waiting = due(here, again);
   if (!waiting.length) return { status: 200, body: { done: true, left: 0, notReady: here.filter((s) => s.state === 'not_ready').length } };
-  const problem = goAheadProblem(ctx, projectId, model, part, waiting.length);
+  const problem = goAheadProblem(ctx, projectId, model, part, waiting.length, again);
   if (problem) return bad(problem, { needsGoAhead: true });
 
   // Those that have failed least first, in story order; a failed lot goes again in smaller pieces.
@@ -178,11 +194,13 @@ async function next(body: Record<string, unknown>, ctx: ReadCtx, deps: ReadDeps)
 
   const content = cards.map((c, i) => cardText(c, `S${i + 1}`)).join('\n\n---\n\n');
   const tokens = textTokens(FIXED + known.text.length + content.length, m.provider) + ARC_ANSWER;
+  const over = await overCap(ctx, m.provider, m.id, tokens, now());
+  if (over) return bad(over, { stop: true, overCap: true });
   const when = pace(limits, await pastCalls(ctx, m.provider, m.id, now()), tokens, now());
   if (!when.go && !('tooBig' in when)) return { status: 200, body: { left, waitMs: when.waitMs, why: when.why, next: name } };
 
   const scenes = cards.map((c) => ({ type: c.type, id: c.id, hash: c.hash }));
-  const { data: pass, error: claimError } = await ctx.supabase.rpc('claim_arc_pass', { p_project_id: projectId, p_branch_id: branchId, p_part: part, p_model: model, p_scenes: scenes, p_chars: pieceChars(piece) });
+  const { data: pass, error: claimError } = await ctx.supabase.rpc('claim_arc_pass', { p_project_id: projectId, p_branch_id: branchId, p_part: part, p_model: model, p_scenes: scenes, p_chars: pieceChars(piece), ...(sources[0].read_by ? { p_prompt: ARC_PROMPT } : {}) });
   if (claimError) return bad(claimError.message);
   if (!pass) return { status: 200, body: { left, waitMs: 5_000, busy: 1, next: name } }; // another device is at it
   const end = async (status: 'failed' | 'waiting', why: string, run?: RunRow) => {

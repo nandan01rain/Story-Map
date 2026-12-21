@@ -11,7 +11,9 @@ import { matchChunks, searchWords, wordsQuery } from './library.ts';
 const EMBEDDING_URL = 'https://api.voyageai.com/v1/embeddings';
 
 /** One Voyage embeddings request. Errors never carry the key. */
-export async function voyage(key: string, input: string[], inputType: 'document' | 'query', f: typeof fetch = fetch): Promise<number[][]> {
+export const voyage = async (key: string, input: string[], inputType: 'document' | 'query', f: typeof fetch = fetch): Promise<number[][]> => (await voyageCounted(key, input, inputType, f)).vectors;
+/** The same, with the tokens Voyage says it took. */
+export async function voyageCounted(key: string, input: string[], inputType: 'document' | 'query', f: typeof fetch = fetch): Promise<{ vectors: number[][]; tokens: number | null }> {
   const response = await f(EMBEDDING_URL, {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
@@ -21,7 +23,7 @@ export async function voyage(key: string, input: string[], inputType: 'document'
   });
   if (!response.ok) throw new Error(`Embedding failed (${response.status}): ${scrub(await response.text(), [key], 300)}`);
   const body = await response.json();
-  return body.data.map((d: { embedding: number[] }) => d.embedding);
+  return { vectors: body.data.map((d: { embedding: number[] }) => d.embedding), tokens: Number.isFinite(body.usage?.total_tokens) ? body.usage.total_tokens : null };
 }
 
 export type Retrieval = { mode: 'meaning' | 'words' | 'none'; note: string };

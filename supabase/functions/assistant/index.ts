@@ -16,6 +16,9 @@
 //   POST /assistant/impact-start   -- check a change: exact lookups and meaning search; no model is asked
 //   POST /assistant/impact-plan    -- what asking a model about the rest of a check would take
 //   POST /assistant/impact-next    -- ask about the next piece of a check
+//   POST /assistant/summaries-plan -- which summaries are out of date, and what making them would take
+//   POST /assistant/summaries-next -- make the next few
+//   POST /assistant/memory         -- what goes with every question, and its size; no model is asked
 //   POST /assistant/model-test     -- the synthetic test set, for a saved model
 //
 // WHO MAY CALL IT: a signed-in account (the gateway checks the JWT, and so does this), AND only an
@@ -42,11 +45,15 @@ import { adminStore, allowed, getKey, type KeyStore, scrub, setKey } from './key
 import { resolveConfig, SLOT_LABEL } from './models.ts';
 import { probeModel } from './probe.ts';
 import { arcsNext, arcsPlan } from './arcs.ts';
-import { flagsBlock, openFlags, replyJudges, SAY_PLAINLY, trimTurns } from './flags.ts';
+import { replyJudges, SAY_PLAINLY, trimTurns } from './flags.ts';
 import { impactNext, impactPlan, impactStart } from './impact.ts';
 import { readingNext, readingPlan } from './reading.ts';
 import { isRetiredDoc, type ToolContext } from './library.ts';
-import { retrieve, voyage } from './retrieval.ts';
+import { retrieve } from './retrieval.ts';
+import { budgetFor, loadAlways, writeAlways } from './always.ts';
+import { embedCounted, overCap } from './spend.ts';
+import { summariesNext, summariesPlan } from './summaries.ts';
+import { textTokens } from './pace.ts';
 import { manuscriptGate, type PrivacyConfig } from './privacy.ts';
 import { runTool, toolSpecs } from './tools.ts';
 import { runTestSet, SENT_TEXTS } from './test-set.ts';
@@ -121,6 +128,12 @@ Deno.serve(async (req) => {
       const r = route === 'impact-start' ? await impactStart(body, ctx) : route === 'impact-plan' ? await impactPlan(body, ctx) : await impactNext(body, ctx, { call: callModel });
       return json(r.body, r.status);
     }
+    if (route === 'summaries-plan' || route === 'summaries-next') {
+      const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+      const r = route === 'summaries-plan' ? await summariesPlan(body, ctx) : await summariesNext(body, ctx, { call: callModel });
+      return json(r.body, r.status);
+    }
+    if (route === 'memory') return await handleMemory(req, ctx);
     if (route === 'model-test') return await handleModelTest(req, ctx);
     return json({ error: `Unknown route: ${route}` }, 404);
   } catch (e) {
@@ -217,7 +230,8 @@ async function handleIndex(req: Request, ctx: Ctx) {
     return json({ indexed: 0, total: chunks.length, unchanged: true });
   }
 
-  const embeddings = await embed(changed.map((c) => c.content), key);
+  let embeddings: number[][];
+  try { embeddings = await embed(ctx, projectId, changed.map((c) => c.content), key); } catch (e) { return json({ error: e instanceof Error ? e.message : 'The meaning index could not be made.' }, 502); }
 
   const rows = changed.map((chunk, i) => ({
     user_id: userId,
@@ -240,9 +254,9 @@ async function handleIndex(req: Request, ctx: Ctx) {
   return json({ indexed: rows.length, total: chunks.length, unchanged: false });
 }
 
-async function embed(texts: string[], key: string): Promise<number[][]> {
+async function embed(ctx: Ctx, projectId: string, texts: string[], key: string): Promise<number[][]> {
   const out: number[][] = [];
-  for (let i = 0; i < texts.length; i += EMBED_BATCH) out.push(...await voyage(key, texts.slice(i, i + EMBED_BATCH), 'document'));
+  for (let i = 0; i < texts.length; i += EMBED_BATCH) out.push(...await embedCounted(ctx, projectId, 'index', key, texts.slice(i, i + EMBED_BATCH), 'document'));
   return out;
 }
 
@@ -267,7 +281,7 @@ async function handleAsk(req: Request, ctx: Ctx) {
   const t0 = Date.now();
   const vGate = voyageGate(ctx, sent, false);
   const vKey = vGate.ok ? await voyageKey(ctx) : null;
-  const embedQuery = vKey ? async (text: string) => (await voyage(vKey, [text], 'query'))[0] : null;
+  const embedQuery = vKey ? async (text: string) => (await embedCounted(ctx, projectId, 'ask', vKey, [text], 'query'))[0] : null;
   const offNote = vGate.ok
     ? undefined
     : `Found by exact words: nothing is sent to ${SLOT_LABEL.voyage}, because ${vGate.reason}.`;
@@ -285,12 +299,14 @@ ${m.content}`,
 
 `);
 
-  // The flags as they stand now, with every question: nothing said earlier in the chat changes them.
-  let flags: Awaited<ReturnType<typeof openFlags>>;
-  try { flags = await openFlags(supabase, projectId); } catch { return json({ error: 'The open flags could not be read, so nothing was asked. Try again.' }, 502); }
-  const open = flagsBlock(flags ?? []);
+  // What goes with every question, read again each time (always.ts): nothing said earlier in the chat changes it.
+  let set: Awaited<ReturnType<typeof loadAlways>>;
+  try { set = await loadAlways(supabase, projectId); } catch { return json({ error: 'The rulings and open flags could not be read, so nothing was asked. Try again.' }, 502); }
+  const always = writeAlways(set, budgetFor(ctx.meta, projectId), engine.model.provider), flags = set.flags, open = always.flags;
 
-  const stableContext: string[] = [];
+  const stableContext: string[] = always.text ? [`What always goes with a question about this project, as the writer has it now:
+
+${always.text}`] : [];
   if (config.useDigest) {
     const digest = await buildDigest(supabase, projectId);
     if (digest) stableContext.push(`Project overview:
@@ -318,6 +334,11 @@ ${question}`
 ---
 
 ${userContent}` : userContent }];
+
+  // The day's limit, on what this sends at least once. (What a tool then adds is counted once it has been sent.)
+  const sending = [config.system, ...stableContext, ...messages.map((m) => m.content), JSON.stringify(toolSpecs(name))].reduce((n, t) => n + t.length, 0);
+  const over = await overCap(ctx, engine.model.provider, engine.model.id, textTokens(sending, engine.model.provider) + 1_000, t0);
+  if (over) return json({ error: over, overCap: true }, 400);
 
   // Everything a tool needs, and the place proposals made this turn are collected for the reply.
   const toolCtx: ToolContext = { supabase, projectId, userId, agent: name, embedQuery, proposals: [] };
@@ -401,6 +422,16 @@ ${userContent}` : userContent }];
   });
 }
 
+// ---------------------------------------------------------------- what goes with every question (impact build R8)
+
+async function handleMemory(req: Request, ctx: Ctx) {
+  const { projectId } = await req.json();
+  if (!projectId) return json({ error: 'projectId is required.' }, 400);
+  const jobs = ((ctx.meta?.assistant_config ?? {}) as { jobs?: Record<string, { provider?: string }> }).jobs;
+  const set = await loadAlways(ctx.supabase, projectId);
+  return json(writeAlways(set, budgetFor(ctx.meta, projectId), jobs?.questions?.provider ?? 'anthropic'));
+}
+
 // ---------------------------------------------------------------- the model test set (impact build R2)
 
 // The same five synthetic scenes and questions for any saved model, scored in code (test-set.ts). Only
@@ -412,6 +443,8 @@ async function handleModelTest(req: Request, ctx: Ctx) {
   const engine = await engineFor(ctx.meta, job, ctx.store, ctx.secret, ctx.userId, SENT_TEXTS, true);
   if ('error' in engine) return json({ error: engine.error }, 400);
   const t0 = Date.now();
+  const over = await overCap(ctx, engine.model.provider, engine.model.id, textTokens(SENT_TEXTS.join('').length, engine.model.provider), t0);
+  if (over) return json({ error: over, overCap: true }, 400);
   const base: RunRow = {
     job: 'test', route: 'model-test', provider: engine.model.provider, model: engine.model.id,
     ms: 0, requests: 0, rate_limited: 0, input_tokens: 0, output_tokens: 0, outcome: 'ok',

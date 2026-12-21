@@ -16,7 +16,7 @@ import { EMBEDDING_MODEL, type PresetId, PRESETS, resolveJob, SLOT_LABEL } from 
 import { estimate, type Limits, limitsFor, pace, type Price, priceFor, textTokens } from './pace.ts';
 import { manuscriptGate, type PrivacyConfig } from './privacy.ts';
 import { type Out, pastCalls, type ReadCtx, type ReadDeps } from './reading.ts';
-import { voyage } from './retrieval.ts';
+import { embedCounted, overCap } from './spend.ts';
 import { PIECE_CHARS } from './arc-pass.ts';
 
 const NEEDS = { what: 'Checking a change needs', file: '20261220c_change_check.sql' };
@@ -105,7 +105,7 @@ async function begin(body: Row, ctx: ReadCtx, f: typeof fetch): Promise<Out> {
     const voyageKey = await getKey(ctx.store, ctx.secret, ctx.userId, 'voyage');
     if (!voyageKey) return { ran: false, why: 'no key for meaning search is set' };
     try {
-      const vectors = await voyage(voyageKey, said, 'query', f);
+      const vectors = await embedCounted(ctx, s.projectId, 'impact-start', voyageKey, said, 'query', f);
       const open = lessons.map((l, i) => ({ l, i })).filter((x) => !x.l.known_otherwise);
       let alike = 0;
       for (let i = 0; i < vectors.length; i++) {
@@ -226,6 +226,8 @@ async function next(body: Row, ctx: ReadCtx, deps: ReadDeps): Promise<Out> {
   if ('error' in engine) return bad(engine.error, { stop: true });
   const { limits } = limitsFor(m.provider, cfg(ctx).reading_limits?.[model]);
   const tokens = textTokens(FIXED + text.length, m.provider) + CHECK_ANSWER;
+  const over = await overCap(ctx, m.provider, m.id, tokens, now());
+  if (over) return bad(over, { stop: true, overCap: true });
   const when = pace(limits, await pastCalls(ctx, m.provider, m.id, now()), tokens, now());
   if (!when.go && !('tooBig' in when)) return { status: 200, body: { left: waiting.length, waitMs: when.waitMs, why: when.why, next: name } };
 

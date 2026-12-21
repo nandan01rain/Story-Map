@@ -102,9 +102,10 @@ drop function if exists public.claim_arc_pass(uuid, uuid, text, text, jsonb, int
 
 -- state is about the scene: read once any model has read these words. mine is about this model with these instructions:
 -- null, reading, waiting, read or failed; attempts and error are its own. read_by: every model that has read these words.
+-- tried: this model has read this scene, whatever it said then (for the trial).
 create or replace function public.reading_queue(p_project_id uuid, p_branch_id uuid, p_model text, p_offset int default 0, p_prompt int default 1)
 returns table (source_type text, source_id uuid, title text, chars int, source_hash text, place int, seq numeric, other_live int, why_not text,
-               state text, attempts int, error text, found int, kept int, discarded int, mine text, read_by text[])
+               state text, attempts int, error text, found int, kept int, discarded int, mine text, read_by text[], tried boolean)
 language sql stable set search_path = public as $$
   with reads as materialized (select r.* from scene_reads r where r.project_id = p_project_id and r.branch_id is not distinct from p_branch_id),
   stands as (
@@ -112,7 +113,7 @@ language sql stable set search_path = public as $$
       from reads r where r.status = 'read' order by r.source_type, r.source_id, r.source_hash, (r.model = p_model and r.prompt_version = p_prompt) desc, r.finished_at desc nulls last
   ),
   who as (select r.source_type, r.source_id, r.source_hash, array_agg(distinct r.model order by r.model) as models from reads r where r.status = 'read' group by 1, 2, 3),
-  before as (select distinct r.source_type, r.source_id from reads r where r.status = 'read')
+  before as (select r.source_type, r.source_id, bool_or(r.model = p_model) as tried from reads r where r.status = 'read' group by 1, 2)
   select s.source_type, s.source_id, s.title, length(s.body), s.source_hash, s.place, s.seq, s.other_live, s.why_not,
          case when s.why_not is not null then 'not_read'
               when t.source_id is not null then 'read'
@@ -121,7 +122,7 @@ language sql stable set search_path = public as $$
               when b.source_id is not null then 'changed'
               else 'unread' end,
          coalesce(m.attempts, 0), m.error, coalesce(t.found, 0), coalesce(t.kept, 0), coalesce(t.discarded, 0),
-         case when m.status = 'reading' and m.started_at <= now() - interval '5 minutes' then 'waiting' else m.status end, coalesce(w.models, '{}')
+         case when m.status = 'reading' and m.started_at <= now() - interval '5 minutes' then 'waiting' else m.status end, coalesce(w.models, '{}'), coalesce(b.tried, false)
     from reading_sources(p_project_id) s
     left join reads m on m.source_type = s.source_type and m.source_id = s.source_id and m.source_hash = s.source_hash and m.model = p_model and m.prompt_version = p_prompt
     left join stands t on t.source_type = s.source_type and t.source_id = s.source_id and t.source_hash = s.source_hash

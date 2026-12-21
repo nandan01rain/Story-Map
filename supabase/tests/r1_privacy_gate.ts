@@ -121,7 +121,7 @@ const idx = await Deno.readTextFile(new URL('../functions/assistant/index.ts', i
 const fn = (name: string) => { const i = idx.indexOf(`async function ${name}(`); return idx.slice(i, idx.indexOf('\nasync function ', i + 10)); };
 const ask = fn('handleAsk'), index = fn('handleIndex');
 ok(/engineFor\([^)]*sent, false\)/.test(ask), 'ask: engineFor gets what is sent, not exemptable');
-ok(ask.indexOf('voyageGate(') > -1 && ask.indexOf('voyageGate(') < ask.indexOf('voyage(vKey'), 'ask: the Voyage gate comes before any query embedding');
+ok(ask.indexOf('voyageGate(') > -1 && ask.indexOf('embedCounted(') > ask.indexOf('voyageGate('), 'ask: the Voyage gate comes before any query embedding');
 ok(/vGate\.ok \? await voyageKey/.test(ask), 'ask: a refused Voyage gate means no key, so exact-word search');
 ok(ask.indexOf('engineFor(') < ask.indexOf('retrieve('), 'ask: the model gate comes before retrieval');
 ok(index.indexOf('voyageGate(') > -1 && index.indexOf('voyageGate(') < index.indexOf('embed('), 'index: the Voyage gate comes before embedding');

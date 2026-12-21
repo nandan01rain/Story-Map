@@ -67,6 +67,18 @@ const TOOLS: Record<string, { spec: ToolSpec; run: Run }> = {
     spec: { name: 'list_flags', description: 'The flags still open from the change check: the change, the line, and what was asked. Only the writer can close one, in the app.', input_schema: obj({}) },
     run: lib.listFlags,
   },
+  list_arcs: {
+    spec: { name: 'list_arcs', description: 'The arcs, threads, themes, symbols and myths the writer keeps, closed ones too, with how many lines each has and its id.', input_schema: obj({ part: s('Optional: only those with a line in this part, e.g. B2.') }) },
+    run: lib.listArcs,
+  },
+  read_arc: {
+    spec: { name: 'read_arc', description: "One arc's lines in story order: setup, development, payoff, each quoted with its scene. Read it before saying anything about an arc.", input_schema: obj({ arc: s('Arc id, from the list that comes with each question or from list_arcs.') }, ['arc']) },
+    run: lib.readArc,
+  },
+  story_summary: {
+    spec: { name: 'story_summary', description: 'Short notes a model made on what each book is about, or with a part, on each scene in it. For finding where to look; never evidence. Read the scene for that.', input_schema: obj({ part: s('Optional: one part, e.g. B2, scene by scene.') }) },
+    run: lib.storySummary,
+  },
   read_scene: {
     spec: { name: 'read_scene', description: "Read a scene's text (its live version).", input_schema: obj({ scene: s('Scene id or title.'), offset: n('Character offset to continue from.'), include_history: HISTORY }, ['scene']) },
     run: lib.readScene,
@@ -121,7 +133,7 @@ const TOOLS: Record<string, { spec: ToolSpec; run: Run }> = {
   },
 };
 
-const READ = ['search_library', 'keyword_search', 'outline', 'list_documents', 'read_document', 'read_chapter', 'list_scenes', 'read_scene', 'list_pages', 'read_page', 'read_storyboard', 'read_character', 'list_decisions', 'list_flags'];
+const READ = ['search_library', 'keyword_search', 'outline', 'list_documents', 'read_document', 'read_chapter', 'list_scenes', 'read_scene', 'list_pages', 'read_page', 'read_storyboard', 'read_character', 'list_decisions', 'list_flags', 'list_arcs', 'read_arc', 'story_summary'];
 const CHECKS = ['check_open_plants', 'check_unmet_requirements', 'check_idle_threads', 'check_pov_gaps', 'check_unused_pages', 'check_unplaced_scenes'];
 // No storyboard-note proposal (2026-12-11, handoff §64): a note on the wall is the writer's own words.
 const ORGANISE = ['propose_new_scene', 'propose_scene_chapter_link', 'propose_character_fields'];
