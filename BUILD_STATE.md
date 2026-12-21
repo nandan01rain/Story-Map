@@ -4,7 +4,7 @@ Impact build (STORYMAP_IMPACT_BUILD_PROMPT.md). Updated after every numbered ste
 step's own commit; the commit that updates this file follows it.
 
 - **stage:** R7 (branches), on synthetic data. R2 and R3 stay open, re-review yes, until the writer's real-data steps are done
-- **step:** R7.1: the go recorded; the migration is next
+- **step:** R7.2: the migration, its reverse, its after-check, backup and restore are done and proved; next the server and shared rules, then the screens
 - **status:** building R7. R6 is closed. R5's `20261220b_arcs.sql` and R6's `20261220c_change_check.sql` were both **applied on 2026-12-21**, after-checks true, and the function redeployed (the writer). *Correction:* this file said R5's was applied on 2026-12-20. It was not: R6's own guard refused to run without it (`reviews/R6_AFTER_CHECK.md`)
 - **branch:** `impact-build`. Local `main` fast-forwarded to `6b825bb` (R1 with fixes) on 2026-12-18; `origin/main` still `63d859e`, never pushed.
 - **last_commit:** `8dd497b` R6 review fix 1

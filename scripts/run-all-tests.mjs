@@ -4,17 +4,27 @@
 // Run from the repo root: node scripts/run-all-tests.mjs   (exit 1 if anything fails)
 //   --repeat 20    the whole thing that many times, then how many were clean
 //   --only r3_     only the suites whose name contains this
+//   --jobs 1       how many at a time (three, unless the computer has little memory free: they share nothing)
 // Whatever a bad suite printed, and how it ended, is kept in test-output/ (git-ignored), so a failure that does not
 // come back can still be read (R3 review fix 2).
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 
 const arg = (name) => { const i = process.argv.indexOf(name); return i < 0 ? null : process.argv[i + 1]; };
 const repeat = Number(arg('--repeat') ?? 1), only = arg('--only');
+const jobs = Number(arg('--jobs') ?? Math.max(1, Math.min(3, os.cpus().length - 1, Math.floor(os.freemem() / 2 ** 30))));
 
 // r4_queries.mjs at 2x and 10x takes another seven minutes: run it on its own for those (its header says how).
 process.env.R4_SIZES ??= 'current';
 const run = (cwd, cmd, args, shell = false) => spawnSync(cmd, args, { cwd, encoding: 'utf8', shell, maxBuffer: 64 << 20 });
+const start = ([cwd, cmd, args, env = {}]) => new Promise((resolve) => {
+  const p = spawn(cmd, args, { cwd, env: { ...process.env, ...env } }), r = { stdout: '', stderr: '', status: null, signal: null };
+  p.stdout.setEncoding('utf8').on('data', (d) => { r.stdout += d; });
+  p.stderr.setEncoding('utf8').on('data', (d) => { r.stderr += d; });
+  p.on('error', (error) => resolve({ ...r, error }));
+  p.on('close', (status, signal) => resolve({ ...r, status, signal }));
+});
 // npx finds (or fetches) this Deno once; after that it is started directly. Through npx, every Deno suite's ending was
 // also npx's ending, and one bad ending could not be told from the other (R3 review fix 2).
 const found = run('.', 'npx', ['-y', 'deno@2.9.6', 'eval', '"console.log(Deno.execPath())"'], true);
@@ -39,6 +49,12 @@ const suites = [
   ['supabase/tests', process.execPath, ['--no-warnings', 'r6_changes.mjs']],
   ['supabase/tests', process.execPath, ['--experimental-transform-types', '--no-warnings', 'r6_check.mjs']],
   ['supabase/tests', process.execPath, ['--experimental-transform-types', '--no-warnings', 'r6_screens.mjs']],
+  ['supabase/tests', process.execPath, ['--no-warnings', 'r7_main.mjs']],
+  ['supabase/tests', process.execPath, ['--no-warnings', 'r7_branches.mjs']],
+  ['supabase/tests', process.execPath, ['--no-warnings', 'r7_adopt.mjs']],
+  // R6's own proofs again, on top of R7's migration.
+  ['supabase/tests', process.execPath, ['--no-warnings', 'r6_changes.mjs'], { R7: '1' }],
+  ['supabase/tests', process.execPath, ['--experimental-transform-types', '--no-warnings', 'r6_check.mjs'], { R7: '1' }],
   ['supabase/tests', deno, [...DENO, 'stage1_guard.ts']],
   ['supabase/tests', deno, [...DENO, 'stage3_tool.ts']],
   ['supabase/tests', deno, [...DENO, 'stage7_authorship.ts']],
@@ -65,13 +81,23 @@ function keep(n, name, r) {
   return file;
 }
 
-function once(n) {
+async function once(n) {
   let total = 0, failed = 0, bad = false;
-  for (const [cwd, cmd, args] of suites) {
-    const name = args.at(-1);
-    if (only && !name.includes(only)) continue;
-    if (!fs.existsSync(`${cwd}/${name}`)) { console.log(`${name}: (not present yet)`); continue; }
-    const r = run(cwd, cmd, args);
+  const todo = [...suites, ...(only ? [] : checks)].filter(([, , args]) => !only || args.at(-1).includes(only));
+  const long = ['r7_adopt', 'r6_check', 'r7_branches', 'r4_queries', 'r5_arcs', 'r6_changes', 'r7_main']; // begun first, so none is left running alone
+  todo.sort((a, b) => Number(long.some((l) => b[2].at(-1).startsWith(l))) - Number(long.some((l) => a[2].at(-1).startsWith(l))));
+  await Promise.all(Array.from({ length: jobs }, async () => { for (let t = todo.shift(); t; t = todo.shift()) await one(t); }));
+  async function one(t) {
+    const [cwd, , args, env] = t;
+    if (checks.includes(t)) {
+      const r = await start(t), name = `${cwd} ${args.slice(-2).join(' ')}`;
+      if (r.status !== 0) bad = true;
+      if (r.status !== 0 || repeat === 1) console.log(`${name}: ${ending(r)}${r.status === 0 ? '' : ` -- see ${keep(n, name, r)}`}`);
+      return;
+    }
+    const name = args.at(-1) + (env ? ` with ${Object.entries(env).map((e) => e.join('=')).join(' ')}` : '');
+    if (!fs.existsSync(`${cwd}/${args.at(-1)}`)) { console.log(`${name}: (not present yet)`); return; }
+    const r = await start(t);
     const m = [...`${r.stdout}\n${r.stderr}`.matchAll(/(\d+) passed, (\d+) failed/g)].at(-1);
     if (m) { total += +m[1]; failed += +m[2]; }
     const wrong = !m || +m[2] > 0 || r.status !== 0;
@@ -79,15 +105,10 @@ function once(n) {
     const line = m ? `${m[1]} passed, ${m[2]} failed` : 'no result line';
     if (wrong || repeat === 1) console.log(`${name}: ${line}${r.status === 0 ? '' : ` -- but ended badly (${ending(r)})`}${wrong ? ` -- see ${keep(n, name, r)}` : ''}`);
   }
-  for (const [cwd, cmd, args] of only ? [] : checks) {
-    const r = run(cwd, cmd, args), name = `${cwd} ${args.slice(-2).join(' ')}`;
-    if (r.status !== 0) bad = true;
-    if (r.status !== 0 || repeat === 1) console.log(`${name}: ${ending(r)}${r.status === 0 ? '' : ` -- see ${keep(n, name, r)}`}`);
-  }
   console.log(`${repeat === 1 ? '\n' : `run ${n}: `}TOTAL ${total} passed, ${failed} failed${bad ? ' -- SOMETHING FAILED' : ''}`);
   return !bad;
 }
 let clean = 0;
-for (let n = 1; n <= repeat; n++) if (once(n)) clean++;
+for (let n = 1; n <= repeat; n++) if (await once(n)) clean++;
 if (repeat > 1) console.log(`\n${clean} of ${repeat} runs clean`);
 process.exit(clean === repeat ? 0 : 1);

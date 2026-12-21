@@ -52,7 +52,7 @@ const DOCS_MIRRORED_KEY = 'backup-docs-mirrored:';
 const PICTURES_MIRRORED_KEY = 'backup-pictures-mirrored:';
 const DEBOUNCE_MS = 20_000;
 /** Bumped when the snapshot's shape changes, so a restore can tell what it is reading. */
-export const SNAPSHOT_VERSION = 10;
+export const SNAPSHOT_VERSION = 11;
 
 export type Snapshot = {
   snapshotVersion: number;
@@ -114,6 +114,8 @@ export type Snapshot = {
   changes?: unknown[];
   impactRuns?: unknown[];
   impactHits?: unknown[];
+  /** Since version 11 (impact build R7): the branches. What each holds is in the lists above, marked with its branch. */
+  branches?: unknown[];
   graphNodes: unknown[];
   graphEdges: unknown[];
   trash: unknown[];
@@ -326,6 +328,7 @@ export async function collectSnapshot(projectId: string, opts: { pictures?: bool
     changes,
     impactRuns,
     impactHits,
+    branches,
   ] =
     await Promise.all([
       documentsIncremental(projectId, incomplete),
@@ -359,6 +362,7 @@ export async function collectSnapshot(projectId: string, opts: { pictures?: bool
       table('changes', projectId, incomplete),
       table('impact_runs', projectId, incomplete),
       table('impact_hits', projectId, incomplete),
+      table('branches', projectId, incomplete),
     ]);
 
   let characterImages: CharacterImage[] | undefined;
@@ -417,6 +421,7 @@ export async function collectSnapshot(projectId: string, opts: { pictures?: bool
     changes,
     impactRuns,
     impactHits,
+    branches,
     graphNodes,
     graphEdges,
     trash,

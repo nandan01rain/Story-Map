@@ -11,7 +11,7 @@ import { impactNext, impactPlan, impactStart } from '../functions/assistant/impa
 import { callModel } from '../functions/assistant/call-model.ts';
 import { setKey } from '../functions/assistant/keys.ts';
 import { actAs, fakeSupabase, P, PY, tally, U } from './r3_db.mjs';
-import { all, one, readyDb, storyIn } from './r6_db.mjs';
+import { asBranch, all, one, readyDb, storyIn } from './r6_db.mjs';
 import { checkLikeAModel, INVENTED } from './r6_standin.mjs';
 
 const { ok, done } = tally();
@@ -300,7 +300,7 @@ console.log('H. the other ways in');
   const later = can.affected.layer1_scenes.filter((id) => byId.get(id).story_time > T || id === anchor.id);
   ok(later.every((id) => got.has(id)) && [...got].every((id) => byId.get(id).story_time >= T), 'from one scene on, the same as from its time');
   // A branch.
-  const branch = '77777777-7777-4777-8777-777777777777', cb = await K.save(planted(story, { branch_id: branch }));
+  const branch = await asBranch(db, '77777777-7777-4777-8777-777777777777'), cb = await K.save(planted(story, { branch_id: branch }));
   ok((await K.start(cb)).status === 400, "a branch's change is not checked as the main story's");
   const sb = await K.start(cb, { branch }); await K.ask(sb.body.runId, { branch });
   ok((await K.flags(cb)).length === 0 && (await K.flags(cb, { branch })).length > 0, "a branch's check keeps its flags in the branch");

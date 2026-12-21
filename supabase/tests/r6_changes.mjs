@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { chunkText } from '../functions/assistant/chunk.ts';
 import { TABLES, upsertOptions } from '../../mobile/src/lib/restoreTables.ts';
 import { actAs, P, PX, PY, sqlFile, tally, U, U2 } from './r3_db.mjs';
-import { all, changesDb, one, R6, read, readyDb, storyIn } from './r6_db.mjs';
+import { all, asBranch, changesDb, one, R6, read, readyDb, storyIn } from './r6_db.mjs';
 
 const { ok, done } = tally();
 const says = async (p) => { try { await p; return ''; } catch (e) { return e.message; } };
@@ -23,6 +23,7 @@ const db = await readyDb();
 const q = (sql, params) => all(db, sql, params), row = (sql, params) => one(db, sql, params);
 await db.exec('reset role');
 ok((await says(db.exec(sqlFile(R6)))) === '', 'a second run changes nothing and does not fail');
+if (process.env.R7) await db.exec(sqlFile('20261221_branches.sql')); // an older one pasted again puts older functions back: its header says so
 const after = await q(read('checks/20261220c_after.sql'));
 ok(after.length === 6 && after.every((r) => r.ok), 'the after-paste check says true on every row', J(after));
 await actAs(db, U);
@@ -215,7 +216,7 @@ console.log("G. past the API's 1,000 rows");
 
 // ---------------------------------------------------------------- H. other projects, other branches, other accounts
 console.log('H. nothing from anywhere else');
-const branch = randomUUID();
+const branch = await asBranch(db, randomUUID());
 ok((await flags(change, PY)).length === 0 && (await flags(change, P, branch)).length === 0, "another project, or another branch, does not see this one's flags");
 ok((await q('select * from changes_list($1, null)', [PY])).length === 0 && (await q('select * from changes_list($1, $2)', [P, branch])).length === 0, 'nor its changes');
 ok(/not in this project/.test(await says(start({}, PY))) && /not in this project/.test(await says(start({ branch_id: branch }))), 'nor can a check be begun there');

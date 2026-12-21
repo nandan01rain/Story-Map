@@ -43,7 +43,7 @@ ok(notFetched.length === 0, 'every restored table is read by the backup', notFet
 const ret = backupSrc.slice(backupSrc.indexOf('snapshotVersion: SNAPSHOT_VERSION'));
 const notReturned = TABLES.map(([, k]) => k).filter((k) => !new RegExp(`\\b${k},`).test(ret));
 ok(notReturned.length === 0, 'every snapshot key is in the returned snapshot', notReturned.join(', '));
-ok(/SNAPSHOT_VERSION = 10;/.test(backupSrc), 'snapshot version is 10');
+ok(/SNAPSHOT_VERSION = 11;/.test(backupSrc), 'snapshot version is 11');
 const restoreSrc = fs.readFileSync(ROOT + 'mobile/src/lib/restore.ts', 'utf8');
 ok(/from '\.\/restoreTables'/.test(restoreSrc) && !/onConflict: 'id'/.test(restoreSrc), 'restore.ts uses the shared rules, no inline onConflict left');
 
