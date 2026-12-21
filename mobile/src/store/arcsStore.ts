@@ -11,13 +11,15 @@ import { supabase } from '../lib/supabase';
 
 type ArcsState = {
   projectId: string | null;
+  /** Which branch the list is of; null is the main story. Asking a model is for the main story only. */
+  branch: string | null;
   arcs: Arc[] | null;
   counts: Counts | null;
   error: string;
   plan: ArcPlan | null;
   planError: string;
   run: RunState | null;
-  load: (projectId: string) => Promise<void>;
+  load: (projectId: string, branch: string | null) => Promise<void>;
   loadPlan: (projectId: string) => Promise<void>;
   start: (projectId: string, part: string, retry: boolean) => Promise<void>;
   pause: () => void;
@@ -26,13 +28,14 @@ type ArcsState = {
 let stop = false;
 
 export const useArcsStore = create<ArcsState>((set, get) => ({
-  projectId: null, arcs: null, counts: null, error: '', plan: null, planError: '', run: null,
+  projectId: null, branch: null, arcs: null, counts: null, error: '', plan: null, planError: '', run: null,
 
-  load: async (projectId) => {
+  load: async (projectId, branch) => {
     // Another project's arcs are never shown while this one's are fetched, and a run belongs to its project.
-    if (get().projectId !== projectId) { stop = true; set({ projectId, arcs: null, counts: null, error: '', plan: null, planError: '', run: null }); }
-    const r = await loadArcs(supabase, projectId);
-    if (get().projectId !== projectId) return;
+    if (get().projectId !== projectId) { stop = true; set({ projectId, branch, arcs: null, counts: null, error: '', plan: null, planError: '', run: null }); }
+    if (get().branch !== branch) set({ branch, arcs: null, counts: null, error: '' });
+    const r = await loadArcs(supabase, projectId, branch);
+    if (get().projectId !== projectId || get().branch !== branch) return;
     set(r.error ? { error: r.error } : { arcs: r.arcs, counts: r.counts, error: '' });
   },
 
@@ -52,10 +55,10 @@ export const useArcsStore = create<ArcsState>((set, get) => ({
       tick: (run) => {
         if (get().projectId !== projectId) return;
         set({ run });
-        if (run.read > seen) { seen = run.read; void get().load(projectId); } // what has just been proposed can be looked at
+        if (run.read > seen) { seen = run.read; void get().load(projectId, get().branch); } // what has just been proposed can be looked at
       },
     });
-    if (get().projectId === projectId) await Promise.all([get().load(projectId), get().loadPlan(projectId)]);
+    if (get().projectId === projectId) await Promise.all([get().load(projectId, get().branch), get().loadPlan(projectId)]);
   },
 
   pause: () => { stop = true; },

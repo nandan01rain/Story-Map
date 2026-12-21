@@ -49,6 +49,7 @@ const suites = [
   ['supabase/tests', process.execPath, ['--no-warnings', 'r6_changes.mjs']],
   ['supabase/tests', process.execPath, ['--experimental-transform-types', '--no-warnings', 'r6_check.mjs']],
   ['supabase/tests', process.execPath, ['--experimental-transform-types', '--no-warnings', 'r6_screens.mjs']],
+  ['supabase/tests', process.execPath, ['--experimental-transform-types', '--no-warnings', 'r7_screens.mjs']],
   ['supabase/tests', process.execPath, ['--no-warnings', 'r7_main.mjs']],
   ['supabase/tests', process.execPath, ['--no-warnings', 'r7_branches.mjs']],
   ['supabase/tests', process.execPath, ['--no-warnings', 'r7_adopt.mjs']],

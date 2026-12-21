@@ -1,4 +1,4 @@
-// The web studio's Reading, Arcs and Check a change tabs, for real, with nothing real behind them (impact build R3 to R6): the page as committed,
+// The web studio's Reading, Arcs, Check a change and Branches tabs, for real, with nothing real behind them (impact build R3 to R7): the page as committed,
 // the real migrations in an in-memory Postgres, the real reading code, synthetic scenes, and a stand-in model.
 // Nothing here can reach the live project or a provider.
 //   node --experimental-transform-types --no-warnings scripts/reading-harness.mjs     (from the repo root)
@@ -12,7 +12,7 @@ import { arcsNext, arcsPlan } from '../supabase/functions/assistant/arcs.ts';
 import { setKey } from '../supabase/functions/assistant/keys.ts';
 import { readingNext, readingPlan } from '../supabase/functions/assistant/reading.ts';
 import { impactNext, impactPlan, impactStart } from '../supabase/functions/assistant/impact.ts';
-import { actAs, fakeSupabase, grantAll, P, PY, U } from '../supabase/tests/r3_db.mjs';
+import { actAs, fakeSupabase, grantAll, P, PY, sqlFile, U } from '../supabase/tests/r3_db.mjs';
 import { readLikeAModel } from '../supabase/tests/r3_standin.mjs';
 import { proposeLikeAModel } from '../supabase/tests/r5_standin.mjs';
 import { changesDb, storyIn } from '../supabase/tests/r6_db.mjs';
@@ -22,7 +22,9 @@ import { makeSaga } from './make-synthetic-saga.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const PORT = Number(process.env.PORT) || 4180;
-const db = await changesDb(), PZ = '55555555-5555-5555-5555-555555555555';
+const db = await changesDb();
+await db.exec(sqlFile('20261221_branches.sql'));
+const PZ = '55555555-5555-5555-5555-555555555555';
 await db.query("insert into projects values ($1, $2, 'A change')", [PZ, U]);
 const { saga } = makeSaga({ words: 5200, seed: 'r3-harness', books: 2 });
 for (const [i, s] of saga.scenes.entries()) {

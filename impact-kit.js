@@ -14,7 +14,7 @@ const { plural } = root.ReadingKit;
 const NEEDS = 'Checking a change needs its database tables. Paste supabase/migrations/20261220c_change_check.sql into the SQL Editor first.';
 
 const say = (m        ) => (/could not find the (function|table)|does not exist|schema cache|arcs need their/i.test(m) ? NEEDS : m);
-const at = (projectId        ) => ({ p_project_id: projectId, p_branch_id: null });
+const at = (projectId        , branch               ) => ({ p_project_id: projectId, p_branch_id: branch });
 const rows = async    (sb    , fn        , args                         ) => { const r = await everyRow   (sb, fn, args); return { rows: r.rows, error: r.error ? say(r.error) : null }; };
 
 // ---------------------------------------------------------------- writing one down
@@ -24,8 +24,8 @@ const HOWS                  = [['gone', 'No longer there'], ['changed', 'There, 
 const FROMS                            = [['always', 'The whole story'], ['time', 'From a story time'], ['scene', 'From a scene']];
 
 /** The writer's own names that stand in these words, or every one of them when there are no words. */
-async function findNames(sb    , projectId        , words               )                                                   {
-  const r = await rows      (sb, 'change_names', { ...at(projectId), p_words: words });
+async function findNames(sb    , projectId        , branch               , words               )                                                   {
+  const r = await rows      (sb, 'change_names', { ...at(projectId, branch), p_words: words });
   return { names: r.rows, error: r.error };
 }
 /** What was found goes in as "different", the milder of the two: only the writer says that somebody is gone. */
@@ -42,9 +42,9 @@ function draftProblem(d       )                {
 }
 /** Said before it is checked, not held against the writer: a change that names nobody can be looked for by meaning only. */
 const draftNote = (d       ) => (d.names.length || termsOf(d).length ? null : 'Nobody and no words are named, so the exact lookups will have nothing to look for.');
-async function saveChange(sb    , projectId        , d       )                                                       {
+async function saveChange(sb    , projectId        , branch               , d       )                                                       {
   const { data, error } = await sb.rpc('save_change', { p: {
-    project_id: projectId, branch_id: null, words: d.words.trim(), names: d.names, terms: termsOf(d), applies_from: d.from,
+    project_id: projectId, branch_id: branch, words: d.words.trim(), names: d.names, terms: termsOf(d), applies_from: d.from,
     ...(d.from === 'time' ? { applies_from_story_time: Number(d.time) } : {}), ...(d.from === 'scene' && d.scene ? { applies_source_type: d.scene.type, applies_source_id: d.scene.id } : {}),
   } });
   return { id: data ?? null, error: error ? say(error.message) : null };
@@ -52,17 +52,22 @@ async function saveChange(sb    , projectId        , d       )                  
 
 // ---------------------------------------------------------------- reading
 
-async function loadChanges(sb    , projectId        )                                                       {
-  const r = await rows        (sb, 'changes_list', at(projectId));
+async function loadChanges(sb    , projectId        , branch               )                                                       {
+  const r = await rows        (sb, 'changes_list', at(projectId, branch));
   return { changes: r.rows, error: r.error };
 }
 
-async function loadCheck(sb    , projectId        , c                                       )                     {
+async function loadCheck(sb    , projectId        , branch               , c                                       )                     {
   const [flags, run] = await Promise.all([
-    rows      (sb, 'impact_flags', { ...at(projectId), p_change: c.id }),
+    rows      (sb, 'impact_flags', { ...at(projectId, branch), p_change: c.id }),
     c.run_id ? sb.from('impact_runs').select('id, status, started_at, models, touched, work, nets, coverage').eq('id', c.run_id).eq('project_id', projectId).maybeSingle() : { data: null, error: null },
   ]);
   return { flags: flags.rows, check: run.data ?? null, error: flags.error ?? (run.error ? say(run.error.message) : null) };
+}
+/** Which branch a change is in now, for a door that only knows the change. */
+async function whereIs(sb    , projectId        , id        )                                                     {
+  const { data } = await sb.from('changes').select('branch_id').eq('id', id).eq('project_id', projectId).maybeSingle();
+  return { there: !!data, branch: data?.branch_id ?? null };
 }
 async function decideFlag(sb    , projectId        , id        , to                 , reason        )                         {
   const { error } = await sb.rpc('decide_flag', { p_project_id: projectId, p_flag: id, p_to: to, p_reason: reason });
@@ -105,10 +110,15 @@ function shownProblem(flags        )                {
   const drawn = LAYERS.reduce((n, [l]) => n + layer(flags, l).length, 0), open = flags[0]?.open_total ?? 0;
   return drawn === open ? null : `${open} flags are open and ${drawn} are shown here. Load this again before relying on it.`;
 }
-function touchLine(flags        , c       )         {
+/** How much the open flags of a check are about: what "too big" is measured against. */
+function touched(flags        )                                                 {
   const open = flags.filter((f) => f.stands === 'open'), places = new Map(open.flatMap((f) => f.places).map((p) => [`${p.type}:${p.id}`, p.type]));
   const docs = [...places.values()].filter((t) => t === 'document').length;
-  return `Touches ${plural(new Set(open.map((f) => f.arc_id).filter(Boolean)).size, 'arc')} and ${plural(places.size - docs, 'scene')}${docs ? `, and ${plural(docs, 'document')}` : ''}${flags.length > open.length ? `, leaving out ${plural(flags.length - open.length, 'flag')} you closed` : ''}.${gaps(c) ? ' There may be more: what this check could not see is at the end.' : ''}`;
+  return { arcs: new Set(open.map((f) => f.arc_id).filter(Boolean)).size, scenes: places.size - docs, docs };
+}
+function touchLine(flags        , c       )         {
+  const { arcs, scenes, docs } = touched(flags), shut = closed(flags).length;
+  return `Touches ${plural(arcs, 'arc')} and ${plural(scenes, 'scene')}${docs ? `, and ${plural(docs, 'document')}` : ''}${shut ? `, leaving out ${plural(shut, 'flag')} you closed` : ''}.${gaps(c) ? ' There may be more: what this check could not see is at the end.' : ''}`;
 }
 /** Something the nets stand on was missing, so what they found may not be all of it. */
 const gaps = (c       ) => notRun(c).length > 0 || c.coverage.scenes.kept < c.coverage.scenes.total || c.coverage.scenes.cannot_tell > 0 || c.coverage.arcs.unconfirmed > 0 || c.coverage.parts.some((p) => p.asked < p.scenes);
@@ -183,5 +193,5 @@ const IMPACT_WORDS           = {
   item: 'flag', paused: 'Paused. What has been found is kept.', stuck: 'could not be checked', none: 'Nothing is left to ask about.',
   end: (s) => `Done.${s.failed ? ` ${plural(s.failed, 'thing')} could not be checked; the reason is below.` : ''}`,
 };
-root.ImpactKit = { emptyDraft, HOWS, FROMS, findNames, withNames, setHow, termsOf, draftProblem, draftNote, saveChange, loadChanges, loadCheck, decideFlag, setAside, fromWords, aboutWords, changeLine, openLine, kindOf, LAYERS, layer, closed, shownProblem, touchLine, modelName, flagNotes, placeLine, VERBS, closedLine, emptyLine, notRun, coverageLines, lookYourself, failures, GUESS, ASKS, IMPACT_WORDS };
+root.ImpactKit = { emptyDraft, HOWS, FROMS, findNames, withNames, setHow, termsOf, draftProblem, draftNote, saveChange, loadChanges, loadCheck, whereIs, decideFlag, setAside, fromWords, aboutWords, changeLine, openLine, kindOf, LAYERS, layer, closed, shownProblem, touched, touchLine, modelName, flagNotes, placeLine, VERBS, closedLine, emptyLine, notRun, coverageLines, lookYourself, failures, GUESS, ASKS, IMPACT_WORDS };
 })(typeof window !== 'undefined' ? window : globalThis);

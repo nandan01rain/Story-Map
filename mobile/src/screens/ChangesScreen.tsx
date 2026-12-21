@@ -2,6 +2,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import BranchBar from '../components/BranchBar';
 import { Button, Chip } from '../components/Controls';
 import PickSheet from '../components/PickSheet';
 import { loadScenes, partWord, type ScenePick } from '../lib/arcRecord';
@@ -12,6 +13,7 @@ import {
 import { supabase } from '../lib/supabase';
 import type { SignedInStackParamList } from '../navigation/types';
 import { useAssistantStore } from '../store/assistantStore';
+import { useHere } from '../store/branchStore';
 import { useImpactStore } from '../store/impactStore';
 import { FONTS, type ThemeColors, useTheme } from '../theme';
 
@@ -26,7 +28,8 @@ export default function ChangesScreen({ route, navigation }: Props) {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const enabled = useAssistantStore((s) => s.enabled);
   const store = useImpactStore();
-  const changes = store.projectId === projectId ? store.changes : null;
+  const branch = useHere(projectId);
+  const changes = store.projectId === projectId && store.branch === branch ? store.changes : null;
   const { load } = store;
 
   const [draft, setDraft] = useState<Draft>(emptyDraft());
@@ -38,14 +41,16 @@ export default function ChangesScreen({ route, navigation }: Props) {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    void load(projectId);
-    return navigation.addListener('focus', () => { void useImpactStore.getState().load(projectId); });
-  }, [projectId, load, navigation]);
+    void load(projectId, branch);
+    return navigation.addListener('focus', () => { void useImpactStore.getState().load(projectId, branch); });
+  }, [projectId, branch, load, navigation]);
+  // Another branch may know other names: the words are looked up again there.
+  useEffect(() => { setLooked(''); setNames(null); setScenes(null); }, [branch]);
 
   /** Who is named in the words: looked up once for each wording, so a name taken out stays out. Null when it failed. */
   async function lookUp(d: Draft): Promise<Draft | null> {
     if (!d.words.trim() || d.words === looked) return d;
-    const r = await findNames(supabase, projectId, d.words);
+    const r = await findNames(supabase, projectId, branch, d.words);
     if (r.error) { setError(r.error); return null; }
     setLooked(d.words);
     setDraft((now) => (now.words === d.words ? withNames(now, r.names) : now));
@@ -59,22 +64,23 @@ export default function ChangesScreen({ route, navigation }: Props) {
     const before = draft.names.length, d = await lookUp(draft);
     // Somebody has only just been found: the writer says what becomes of them before anything is checked.
     if (!d || d.names.length > before) return setBusy('');
-    const saved = await saveChange(supabase, projectId, d);
+    const saved = await saveChange(supabase, projectId, branch, d);
     if (!saved.id) { setError(saved.error ?? 'Not saved.'); return setBusy(''); }
-    const r = await impactStart(projectId, saved.id, enabled);
+    const r = await impactStart(projectId, branch, saved.id, enabled);
     setBusy(''); setDraft(emptyDraft()); setLooked('');
-    await load(projectId);
+    await load(projectId, branch);
     navigation.navigate('Change', { projectId, changeId: saved.id, problem: r.error ?? undefined });
   }
-  async function pickName() { const r = await findNames(supabase, projectId, null); setError(r.error ?? ''); if (!r.error) setNames(r.names); }
-  async function pickScene() { const r = await loadScenes(supabase, projectId); setError(r.error ?? ''); if (!r.error) setScenes(r.scenes); }
+  async function pickName() { const r = await findNames(supabase, projectId, branch, null); setError(r.error ?? ''); if (!r.error) setNames(r.names); }
+  async function pickScene() { const r = await loadScenes(supabase, projectId, branch); setError(r.error ?? ''); if (!r.error) setScenes(r.scenes); }
 
-  if (!changes) return <View style={styles.screen}>{store.error ? <Text style={styles.empty}>{store.error}</Text> : <ActivityIndicator color={colors.gold} style={{ marginTop: 60 }} />}</View>;
+  if (!changes) return <View style={styles.screen}><View style={styles.inner}><BranchBar projectId={projectId} /></View>{store.error ? <Text style={styles.empty}>{store.error}</Text> : <ActivityIndicator color={colors.gold} style={{ marginTop: 60 }} />}</View>;
   const list = changes.filter((c) => !!c.retired_at === aside), nAside = changes.filter((c) => c.retired_at).length;
   const note = draft.words.trim() && draft.words === looked ? draftNote(draft) : null;
 
   const header = (
     <View>
+      <BranchBar projectId={projectId} />
       <Text style={styles.lede}>Say what you are thinking of changing. The check finds the lines and arcs it touches and asks you about them. Nothing in the story changes.</Text>
       <TextInput
         style={[styles.input, styles.words]} multiline value={draft.words} onChangeText={(words) => setDraft({ ...draft, words })} onBlur={() => void lookUp(draft)}
@@ -95,7 +101,6 @@ export default function ChangesScreen({ route, navigation }: Props) {
       <View style={styles.chips}>{FROMS.map(([k, l]) => <Chip key={k} label={l} on={draft.from === k} onPress={() => { setDraft({ ...draft, from: k }); if (k === 'scene') void pickScene(); }} />)}</View>
       {draft.from === 'time' && <TextInput style={[styles.input, { marginTop: 8 }]} value={draft.time} onChangeText={(time) => setDraft({ ...draft, time })} keyboardType="numbers-and-punctuation" placeholder="Story time" placeholderTextColor={colors.textFaint} accessibilityLabel="Story time" />}
       {draft.from === 'scene' && <Pressable onPress={() => void pickScene()} hitSlop={8}><Text style={styles.link}>{draft.scene ? `From “${draft.scene.title}” on` : 'Choose the scene…'}</Text></Pressable>}
-      <Text style={styles.small}>In the main story. Branches are not built yet.</Text>
       {!!note && <Text style={styles.small}>{note}</Text>}
       {!enabled && <Text style={styles.small}>The assistant is off, so only exact lookups will run: no search by meaning, and no model.</Text>}
       {!!(error || store.error) && <Text style={styles.error}>{error || store.error}</Text>}

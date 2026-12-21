@@ -14,7 +14,7 @@ export type DecisionKind =
   | 'undecided' | 'settled' | 'correction' | 'flag_dismissed' | 'flag_overridden';
 
 /** What an open question (or anything else) can be about. */
-export type DecisionSourceKind = 'ruling' | 'chapter' | 'scene' | 'sketch' | 'character' | 'document' | 'page' | 'storyboard' | 'flag';
+export type DecisionSourceKind = 'ruling' | 'chapter' | 'scene' | 'sketch' | 'character' | 'document' | 'page' | 'storyboard' | 'flag' | 'branch';
 
 export type Decision = {
   id: string;

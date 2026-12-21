@@ -20,6 +20,9 @@ const flag = (i: number, stands = 'open') => ({ id: `f${i}`, stands, says: 'This
 const change = { id: 'c1', words: 'Character-017 is gone.', retired_at: null, open_flags: 1, total: 1 };
 let changes: unknown = [change], flagsNow: unknown = [flag(1), flag(2, 'dismissed')], flagsStatus = 200, changesStatus = 200, meta: Record<string, unknown> = {};
 let answers: (() => unknown)[] = [];
+// Impact build R7: flags in a branch. Nothing until a test puts a branch there.
+let branches: unknown = [], branchesStatus = 200;
+const inBranch = { id: 'c2', words: 'Character-018 is gone.', retired_at: null, open_flags: 1, total: 1 }, B1 = '00000000-0000-0000-0000-0000000000c1', B2 = '00000000-0000-0000-0000-0000000000c2';
 type Sent = { messages: { role: string; content: string }[]; tools?: { function: { name: string } }[] };
 const sent: Sent[] = [], writes: string[] = [];
 globalThis.fetch = (async (input: Request | URL | string, init?: RequestInit) => {
@@ -32,6 +35,8 @@ globalThis.fetch = (async (input: Request | URL | string, init?: RequestInit) =>
     return say({ choices: [{ message, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5 } });
   }
   if (url.pathname === '/auth/v1/user') return say({ id: U, aud: 'authenticated', email: 'placeholder@example.invalid', user_metadata: meta, app_metadata: {} });
+  if (url.pathname.endsWith('/rpc/branches_list')) return branchesStatus === 200 ? say(branches) : say({ message: 'canceling statement due to timeout', code: '57014' }, branchesStatus);
+  if (url.pathname.endsWith('/rpc/changes_list') && (await r.clone().json()).p_branch_id) return say([inBranch]);
   if (url.pathname.endsWith('/rpc/changes_list')) return changesStatus === 200 ? say(changes) : say({ message: 'canceling statement due to timeout', code: '57014' }, changesStatus);
   if (url.pathname.endsWith('/rpc/impact_flags')) return flagsStatus === 200 ? say(flagsNow) : say({ message: 'canceling statement due to timeout', code: '57014' }, flagsStatus);
   if (url.pathname.endsWith('/assistant_keys')) return say(r.headers.get('accept')?.includes('vnd.pgrst.object') ? sealed : [sealed]);
@@ -110,6 +115,18 @@ ok(r.status === 502 && sent.length === 0 && /could not be read/.test(String(r.bo
 changesStatus = 200; changes = [];
 r = await ask('What is open?');
 ok(r.status === 200 && r.body.openFlags === 0 && !lastOf(sent[0]).includes('Flags still open'), 'with none open, nothing is said of flags');
+
+console.log('Flags in a branch (R7)');
+changes = [change]; flagsNow = [flag(1), flag(2, 'dismissed')];
+branches = [{ id: B1, name: 'Without them', status: 'active', total: 2 }, { id: B2, name: 'Put away', status: 'shelved', total: 2 }];
+answers = [() => cited('Both are open.')];
+r = await ask('What is open?');
+ok(r.status === 200 && r.body.openFlags === 2 && lastOf(sent[0]).includes('The change: In the branch "Without them", which is not the main story: Character-018 is gone.'), 'a branch\'s open flag goes with the question too, and says which branch it is in', JSON.stringify(r.body));
+ok(/The change: Character-017 is gone\./.test(lastOf(sent[0])) && !lastOf(sent[0]).includes('Put away'), 'the main story\'s own is not said to be in a branch, and a shelved branch says nothing');
+branchesStatus = 500; sent.length = 0;
+r = await ask('What is open?');
+ok(r.status !== 200 && sent.length === 0, 'when the branches cannot be read the question stops: it is not taken for there being none', JSON.stringify(r.body));
+branchesStatus = 200; branches = [];
 
 console.log(`\n${pass} passed, ${fail} failed`);
 Deno.exit(fail ? 1 : 0);

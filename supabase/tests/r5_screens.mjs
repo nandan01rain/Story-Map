@@ -19,19 +19,19 @@ ok(same, 'arc-kit.js and reading-kit.js (the web) are exactly what the phone\'s 
 
 // ---------------------------------------------------------------- before the migration is pasted
 const bare = await arcsDb({ r5: false }); await grantAll(bare); await actAs(bare, U);
-const without = await A.loadArcs(fakeSupabase(bare), P), noPurpose = await A.loadIntent(fakeSupabase(bare), P, 'treatment', P);
+const without = await A.loadArcs(fakeSupabase(bare), P, null), noPurpose = await A.loadIntent(fakeSupabase(bare), P, null, 'treatment', P);
 ok(/20261220b_arcs\.sql/.test(without.error) && without.arcs.length === 0 && /20261220b_arcs\.sql/.test(noPurpose.error), 'without the migration the screens say what to paste, and show nothing made up');
 
 const db = await arcsDb(); await grantAll(db); await actAs(db, U);
 const sb = fakeSupabase(db);
 const { saga, answers } = makeSaga({ words: 9_000, seed: 'r5-screens', books: 2 });
 await loadSaga(db, saga, { project: P, user: U, as: 'treatment' });
-const names = new Map((await A.loadOwners(sb, P)).owners.map((o) => [o.name, o.id]));
+const names = new Map((await A.loadOwners(sb, P, null)).owners.map((o) => [o.name, o.id]));
 const strip = (q) => q.replace(/\.$/, '');
 await propose(db, { project: P, scenes: saga.scenes.map((s) => ({ type: 'treatment', id: s.id })), arcs: answers.arcs.map((a) => ({ arc_id: null, kind: a.kind, title: a.title, owner_id: names.get(a.owner) ?? null, beats: a.beats.map((b) => ({ role: b.role, source_type: 'treatment', source_id: b.scene_id, quote: strip(b.quote), note: '' })) })) });
 
 console.log('A. the list');
-let l = await A.loadArcs(sb, P);
+let l = await A.loadArcs(sb, P, null);
 const none = { show: 'all', kind: '', part: '', find: '' };
 ok(!l.error && l.arcs.length === answers.arcs.length && l.arcs.every(A.toLookAt), `${l.arcs.length} planted arcs are listed, all still to look at`);
 ok(A.countLines(l.counts)[0].startsWith('No arcs kept yet. ') && /nothing uses them until you keep them/.test(A.countLines(l.counts)[0]), 'and the screen says that nothing uses them yet');
@@ -41,7 +41,7 @@ ok(A.shownArcs(l.arcs, { ...none, kind: 'symbol' }).every((a) => a.kind === 'sym
 ok(A.shownArcs(l.arcs, { ...none, show: 'kept' }).length === 0 && A.shownArcs(l.arcs, { ...none, show: 'aside' }).length === 0, 'none kept, none set aside');
 
 console.log('B. marks, sent together');
-let page = await A.loadArc(sb, P, big.id);
+let page = await A.loadArc(sb, P, null, big.id);
 const [b1, b2, b3] = page.beats;
 ok(page.beats.every((b) => b.quote_there && !b.confirmed) && J(page.beats.map((b) => b.story_time)) === J([...page.beats.map((b) => b.story_time)].sort((x, y) => x - y)), 'the timeline is in story order, each line in its scene');
 let m = A.marked({}, 'beat', b2.id, 'retire');
@@ -50,8 +50,8 @@ m = A.marked(m, 'arc', big.id, 'confirm'); m = A.changed(m, 'beat', b3.id, { not
 const items = A.decisionsOf(m);
 ok(items[0].table === 'arc' && items.length === 4 && !J(items).includes('never sent') && J(items.find((x) => x.id === b1.id).edit) === J({ role: 'echo', note: 'placeholder note' }), 'the arc goes first; a change is a yes; what is dropped takes its changes with it', J(items));
 ok(J(A.marked(A.marked({}, 'arc', big.id, 'confirm'), 'arc', big.id, 'confirm')) === '{}', 'the same press twice takes the mark off');
-ok((await A.saveArcs(sb, P, items)).error === null, 'saved in one go');
-page = await A.loadArc(sb, P, big.id); l = await A.loadArcs(sb, P);
+ok((await A.saveArcs(sb, P, null, items)).error === null, 'saved in one go');
+page = await A.loadArc(sb, P, null, big.id); l = await A.loadArcs(sb, P, null);
 const now = (id) => page.beats.find((b) => b.id === id), arc = (id) => l.arcs.find((a) => a.id === id);
 ok(now(b1.id).confirmed && now(b1.id).role === 'echo' && now(b2.id).retired_at && now(b3.id).retired_at && page.beats.length === big.waiting, 'what was set aside is still on the arc\'s page, under Set aside');
 ok(arc(big.id).confirmed && arc(big.id).kept === 1 && / · 1 line kept/.test(A.arcLine(arc(big.id), l.arcs)), 'and the list says what is kept');
@@ -63,26 +63,26 @@ ok(strict.length === 1 && strict[0].beat_id === b1.id && strict[0].arc_confirmed
 ok(hints.length > 1 && hints.every((r) => r.beat_id !== b2.id) && hints.filter((r) => r.arc_id !== big.id).every((r) => !r.arc_confirmed), 'asked for hints, the rest come marked unconfirmed; what was set aside never does');
 
 console.log('D. set aside, bring back, fold together, join');
-await A.saveArcs(sb, P, A.decisionsOf(A.marked({}, 'arc', sym.id, 'retire')));
-l = await A.loadArcs(sb, P);
+await A.saveArcs(sb, P, null, A.decisionsOf(A.marked({}, 'arc', sym.id, 'retire')));
+l = await A.loadArcs(sb, P, null);
 ok(A.shownArcs(l.arcs, { ...none, show: 'aside' }).map((a) => a.id).join() === sym.id && /set aside$/.test(A.arcLine(arc(sym.id), l.arcs)), 'an arc set aside is listed under Set aside, not gone');
-await A.saveArcs(sb, P, [A.restore('arc', sym.id)]); await A.saveArcs(sb, P, [A.restore('beat', b2.id)]);
-l = await A.loadArcs(sb, P);
-ok(!arc(sym.id).retired_at && !arc(sym.id).confirmed && (await A.loadArc(sb, P, big.id)).beats.find((b) => b.id === b2.id).retired_at === null, 'brought back as it was, still to be looked at');
-const made = await A.saveArcs(sb, P, [A.newArc('theme', 'Placeholder theme', null)]);
-const join = await A.saveArcs(sb, P, [A.newLink(big.id, 'threatens', made.made[0])]), tooSoon = await A.saveArcs(sb, P, [A.newLink(big.id, 'threatens', sym.id)]);
-l = await A.loadArcs(sb, P); page = await A.loadArc(sb, P, big.id);
+await A.saveArcs(sb, P, null, [A.restore('arc', sym.id)]); await A.saveArcs(sb, P, null, [A.restore('beat', b2.id)]);
+l = await A.loadArcs(sb, P, null);
+ok(!arc(sym.id).retired_at && !arc(sym.id).confirmed && (await A.loadArc(sb, P, null, big.id)).beats.find((b) => b.id === b2.id).retired_at === null, 'brought back as it was, still to be looked at');
+const made = await A.saveArcs(sb, P, null, [A.newArc('theme', 'Placeholder theme', null)]);
+const join = await A.saveArcs(sb, P, null, [A.newLink(big.id, 'threatens', made.made[0])]), tooSoon = await A.saveArcs(sb, P, null, [A.newLink(big.id, 'threatens', sym.id)]);
+l = await A.loadArcs(sb, P, null); page = await A.loadArc(sb, P, null, big.id);
 ok(!join.error && A.linkWords(page.links[0], big.id, l.arcs) === 'Threatens “Placeholder theme”' && A.linkWords(page.links[0], made.made[0], l.arcs) === `Threatened by “${big.title}”`, 'a join reads right from both ends');
 ok(/two arcs you have kept/.test(tooSoon.error), 'an arc that is not kept cannot be joined to');
-ok((await A.saveArcs(sb, P, [A.unlink(page.links[0].id)])).error === null && (await A.loadArc(sb, P, big.id)).links.length === 0, 'and it comes off');
-const scene = (await A.loadScenes(sb, P)).scenes.find((s) => s.id === saga.scenes[2].id), text = (await A.loadText(sb, P, scene.id)).text, cut = A.sentences(text);
+ok((await A.saveArcs(sb, P, null, [A.unlink(page.links[0].id)])).error === null && (await A.loadArc(sb, P, null, big.id)).links.length === 0, 'and it comes off');
+const scene = (await A.loadScenes(sb, P, null)).scenes.find((s) => s.id === saga.scenes[2].id), text = (await A.loadText(sb, P, scene.id)).text, cut = A.sentences(text);
 ok(cut.length > 2 && cut.every((s) => text.includes(s)), 'a scene is cut into sentences that are in it, word for word');
 ok(J(A.sentences('“Is it shut?” said Character-001. Wait… yes!\n\nNo full stop')) === J(['“Is it shut?”', 'said Character-001.', 'Wait…', 'yes!', 'No full stop']), 'with speech, dots and a line that has no full stop');
-const add = await A.saveArcs(sb, P, [A.newLine(made.made[0], scene, 'setup', cut[1], '')]), lie = await A.saveArcs(sb, P, [A.newLine(made.made[0], scene, 'setup', 'words nobody wrote', '')]);
+const add = await A.saveArcs(sb, P, null, [A.newLine(made.made[0], scene, 'setup', cut[1], '')]), lie = await A.saveArcs(sb, P, null, [A.newLine(made.made[0], scene, 'setup', 'words nobody wrote', '')]);
 ok(!add.error && /not in that scene/.test(lie.error), 'a line the writer adds is held to its scene too');
-ok(await A.mergeArcs(sb, P, made.made[0], big.id) === null, 'one folded into the other');
-l = await A.loadArcs(sb, P);
-ok(A.arcLine(arc(made.made[0]), l.arcs).endsWith(`folded into “${big.title}”`) && !A.toLookAt(arc(made.made[0])) && (await A.loadArc(sb, P, big.id)).beats.some((b) => b.quote === cut[1] && b.confirmed), 'its line is on the other, still kept, and it says where it went');
+ok(await A.mergeArcs(sb, P, null, made.made[0], big.id) === null, 'one folded into the other');
+l = await A.loadArcs(sb, P, null);
+ok(A.arcLine(arc(made.made[0]), l.arcs).endsWith(`folded into “${big.title}”`) && !A.toLookAt(arc(made.made[0])) && (await A.loadArc(sb, P, null, big.id)).beats.some((b) => b.quote === cut[1] && b.confirmed), 'its line is on the other, still kept, and it says where it went');
 
 console.log('E. how sure the order is');
 const at = (time_basis, over = {}) => ({ time_basis, story_time: 12, part: 'B1', flashback: false, left_out: null, retired_at: null, ...over });
@@ -92,10 +92,10 @@ ok(A.whenWords(at('carried', { flashback: true })) === 'Book 1 · story time 12,
 ok(/^Story time: you have given it to 3 of 10 scenes\. 5 take it from the scene before\. 2 have none, so whether/.test(A.countLines({ arcs: { confirmed: 1, unconfirmed: 0, set_aside: 0 }, beats: { confirmed: 2, unconfirmed: 0 }, scenes: { total: 10, marked: 3, carried: 5, unknown: 2, flashbacks: 0 } })[1]), 'the list says it for the whole story');
 
 console.log('F. what it is for');
-const tell = (text, keep) => A.saveIntent(sb, P, 'arc', big.id, text, keep), notes = async () => (await A.loadIntent(sb, P, 'arc', big.id)).notes;
+const tell = (text, keep) => A.saveIntent(sb, P, null, 'arc', big.id, text, keep), notes = async () => (await A.loadIntent(sb, P, null, 'arc', big.id)).notes;
 ok(A.shouldAsk(await notes()), 'never asked: it asks');
-await A.saveIntent(sb, P, 'arc', sym.id, '');
-ok(!A.shouldAsk((await A.loadIntent(sb, P, 'arc', sym.id)).notes), '"not now" is an answer: it is not asked again');
+await A.saveIntent(sb, P, null, 'arc', sym.id, '');
+ok(!A.shouldAsk((await A.loadIntent(sb, P, null, 'arc', sym.id)).notes), '"not now" is an answer: it is not asked again');
 ok((await tell('Purpose one')).ask === null && !A.shouldAsk(await notes()), 'answered: not asked again');
 const clash = await tell('Purpose two');
 ok(clash.ask?.length === 1 && clash.ask[0].text === 'Purpose one' && (await notes()).length === 1, 'something else said later: it asks which is current, and has saved nothing');
@@ -104,7 +104,7 @@ const after = await notes();
 ok(after.map((n) => `${n.text}:${n.status}`).join() === 'Purpose two:current,Purpose one:superseded' && / · no longer current$/.test(A.noteWhen(after[1])) && !/current/.test(A.noteWhen(after[0])), 'the new one stands, the old one is kept and marked');
 await tell('Purpose three', 'both'); await tell('Purpose four', 'old');
 ok((await notes()).filter((n) => n.status === 'current').map((n) => n.text).sort().join() === 'Purpose three,Purpose two', '"both" keeps both; "the earlier one" keeps what stood');
-ok((await A.loadIntent(sb, P, 'treatment', saga.scenes[0].id)).notes.length === 0 && (await A.saveIntent(sb, PY, 'arc', big.id, 'x')).error, 'a scene has its own; an arc of another project is refused');
+ok((await A.loadIntent(sb, P, null, 'treatment', saga.scenes[0].id)).notes.length === 0 && (await A.saveIntent(sb, PY, null, 'arc', big.id, 'x')).error, 'a scene has its own; an arc of another project is refused');
 
 console.log('G. asking a model');
 const part = { scenes: 29, input: 15_000, output: 5_000, days: null, minutes: 2, usd: 0.42, basis: 'assumed', part: 'B1', pieces: 2 };
@@ -124,6 +124,6 @@ const web = file('studio.html'), phone = ['screens/ArcsScreen.tsx', 'screens/Arc
 const USED = ['loadArcs', 'loadArc', 'shownArcs', 'arcLine', 'countLines', 'orderLine', 'whenWords', 'marked', 'changed', 'decisionsOf', 'askBulk', 'askMerge', 'mergeArcs', 'newArc', 'newLine', 'newLink', 'unlink', 'restore', 'linkWords', 'sentences', 'shouldAsk', 'saveIntent', 'KEEPS', 'partEstimate', 'partWords', 'arcQualityLine', 'ARC_WORDS', 'GUESS'];
 const missing = USED.filter((n) => !web.includes(`ARC.${n}`) || !new RegExp(`\\b${n}\\b`).test(phone));
 ok(missing.length === 0, `both apps use the same ${USED.length} rules and words`, missing.join());
-ok(/drawPurpose\(\$\('#rs-purpose'\), RD\.src\.type, RD\.src\.id/.test(web) && /<Purpose projectId=\{projectId\} about=\{source\.type\}/.test(phone), 'what a scene is for is asked on the scene\'s own page, in both');
+ok(/drawPurpose\(\$\('#rs-purpose'\), RD\.src\.type, RD\.src\.id/.test(web) && /<Purpose projectId=\{projectId\} branch=\{null\} about=\{source\.type\}/.test(phone), 'what a scene is for is asked on the scene\'s own page, in both');
 ok(!/acct\.assistant_enabled[^\n]*note-msg/.test(web.slice(web.indexOf('async function renderArcs'), web.indexOf('async function loadArcPlan'))) && /if \(acct\.assistant_enabled !== true\) return '';/.test(web) && /const ask = !enabled \? null/.test(phone), 'with the assistant off the arcs are still there, and asking a model is not');
 done();

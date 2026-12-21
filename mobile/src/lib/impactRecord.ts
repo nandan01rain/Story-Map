@@ -35,7 +35,7 @@ export type Check = {
 const NEEDS = 'Checking a change needs its database tables. Paste supabase/migrations/20261220c_change_check.sql into the SQL Editor first.';
 type Sb = any;
 const say = (m: string) => (/could not find the (function|table)|does not exist|schema cache|arcs need their/i.test(m) ? NEEDS : m);
-const at = (projectId: string) => ({ p_project_id: projectId, p_branch_id: null });
+const at = (projectId: string, branch: string | null) => ({ p_project_id: projectId, p_branch_id: branch });
 const rows = async <T>(sb: Sb, fn: string, args: Record<string, unknown>) => { const r = await everyRow<T>(sb, fn, args); return { rows: r.rows, error: r.error ? say(r.error) : null }; };
 
 // ---------------------------------------------------------------- writing one down
@@ -47,8 +47,8 @@ export const HOWS: [How, string][] = [['gone', 'No longer there'], ['changed', '
 export const FROMS: [Draft['from'], string][] = [['always', 'The whole story'], ['time', 'From a story time'], ['scene', 'From a scene']];
 
 /** The writer's own names that stand in these words, or every one of them when there are no words. */
-export async function findNames(sb: Sb, projectId: string, words: string | null): Promise<{ names: Name[]; error: string | null }> {
-  const r = await rows<Name>(sb, 'change_names', { ...at(projectId), p_words: words });
+export async function findNames(sb: Sb, projectId: string, branch: string | null, words: string | null): Promise<{ names: Name[]; error: string | null }> {
+  const r = await rows<Name>(sb, 'change_names', { ...at(projectId, branch), p_words: words });
   return { names: r.rows, error: r.error };
 }
 /** What was found goes in as "different", the milder of the two: only the writer says that somebody is gone. */
@@ -65,9 +65,9 @@ export function draftProblem(d: Draft): string | null {
 }
 /** Said before it is checked, not held against the writer: a change that names nobody can be looked for by meaning only. */
 export const draftNote = (d: Draft) => (d.names.length || termsOf(d).length ? null : 'Nobody and no words are named, so the exact lookups will have nothing to look for.');
-export async function saveChange(sb: Sb, projectId: string, d: Draft): Promise<{ id: string | null; error: string | null }> {
+export async function saveChange(sb: Sb, projectId: string, branch: string | null, d: Draft): Promise<{ id: string | null; error: string | null }> {
   const { data, error } = await sb.rpc('save_change', { p: {
-    project_id: projectId, branch_id: null, words: d.words.trim(), names: d.names, terms: termsOf(d), applies_from: d.from,
+    project_id: projectId, branch_id: branch, words: d.words.trim(), names: d.names, terms: termsOf(d), applies_from: d.from,
     ...(d.from === 'time' ? { applies_from_story_time: Number(d.time) } : {}), ...(d.from === 'scene' && d.scene ? { applies_source_type: d.scene.type, applies_source_id: d.scene.id } : {}),
   } });
   return { id: data ?? null, error: error ? say(error.message) : null };
@@ -75,17 +75,22 @@ export async function saveChange(sb: Sb, projectId: string, d: Draft): Promise<{
 
 // ---------------------------------------------------------------- reading
 
-export async function loadChanges(sb: Sb, projectId: string): Promise<{ changes: Change[]; error: string | null }> {
-  const r = await rows<Change>(sb, 'changes_list', at(projectId));
+export async function loadChanges(sb: Sb, projectId: string, branch: string | null): Promise<{ changes: Change[]; error: string | null }> {
+  const r = await rows<Change>(sb, 'changes_list', at(projectId, branch));
   return { changes: r.rows, error: r.error };
 }
 export type CheckPage = { flags: Flag[]; check: Check | null; error: string | null };
-export async function loadCheck(sb: Sb, projectId: string, c: { id: string; run_id: string | null }): Promise<CheckPage> {
+export async function loadCheck(sb: Sb, projectId: string, branch: string | null, c: { id: string; run_id: string | null }): Promise<CheckPage> {
   const [flags, run] = await Promise.all([
-    rows<Flag>(sb, 'impact_flags', { ...at(projectId), p_change: c.id }),
+    rows<Flag>(sb, 'impact_flags', { ...at(projectId, branch), p_change: c.id }),
     c.run_id ? sb.from('impact_runs').select('id, status, started_at, models, touched, work, nets, coverage').eq('id', c.run_id).eq('project_id', projectId).maybeSingle() : { data: null, error: null },
   ]);
   return { flags: flags.rows, check: run.data ?? null, error: flags.error ?? (run.error ? say(run.error.message) : null) };
+}
+/** Which branch a change is in now, for a door that only knows the change. */
+export async function whereIs(sb: Sb, projectId: string, id: string): Promise<{ there: boolean; branch: string | null }> {
+  const { data } = await sb.from('changes').select('branch_id').eq('id', id).eq('project_id', projectId).maybeSingle();
+  return { there: !!data, branch: data?.branch_id ?? null };
 }
 export async function decideFlag(sb: Sb, projectId: string, id: string, to: Verb | 'reopen', reason: string): Promise<string | null> {
   const { error } = await sb.rpc('decide_flag', { p_project_id: projectId, p_flag: id, p_to: to, p_reason: reason });
@@ -128,10 +133,15 @@ export function shownProblem(flags: Flag[]): string | null {
   const drawn = LAYERS.reduce((n, [l]) => n + layer(flags, l).length, 0), open = flags[0]?.open_total ?? 0;
   return drawn === open ? null : `${open} flags are open and ${drawn} are shown here. Load this again before relying on it.`;
 }
-export function touchLine(flags: Flag[], c: Check): string {
+/** How much the open flags of a check are about: what "too big" is measured against. */
+export function touched(flags: Flag[]): { arcs: number; scenes: number; docs: number } {
   const open = flags.filter((f) => f.stands === 'open'), places = new Map(open.flatMap((f) => f.places).map((p) => [`${p.type}:${p.id}`, p.type]));
   const docs = [...places.values()].filter((t) => t === 'document').length;
-  return `Touches ${plural(new Set(open.map((f) => f.arc_id).filter(Boolean)).size, 'arc')} and ${plural(places.size - docs, 'scene')}${docs ? `, and ${plural(docs, 'document')}` : ''}${flags.length > open.length ? `, leaving out ${plural(flags.length - open.length, 'flag')} you closed` : ''}.${gaps(c) ? ' There may be more: what this check could not see is at the end.' : ''}`;
+  return { arcs: new Set(open.map((f) => f.arc_id).filter(Boolean)).size, scenes: places.size - docs, docs };
+}
+export function touchLine(flags: Flag[], c: Check): string {
+  const { arcs, scenes, docs } = touched(flags), shut = closed(flags).length;
+  return `Touches ${plural(arcs, 'arc')} and ${plural(scenes, 'scene')}${docs ? `, and ${plural(docs, 'document')}` : ''}${shut ? `, leaving out ${plural(shut, 'flag')} you closed` : ''}.${gaps(c) ? ' There may be more: what this check could not see is at the end.' : ''}`;
 }
 /** Something the nets stand on was missing, so what they found may not be all of it. */
 const gaps = (c: Check) => notRun(c).length > 0 || c.coverage.scenes.kept < c.coverage.scenes.total || c.coverage.scenes.cannot_tell > 0 || c.coverage.arcs.unconfirmed > 0 || c.coverage.parts.some((p) => p.asked < p.scenes);

@@ -9,17 +9,25 @@ type Db = any;
 type Place = { title: string; quote: string };
 export type OpenFlag = { id: string; change: string; says: string; question: string; places: Place[]; evidence: Place[]; going_ahead_at?: string | null };
 
-/** Every open flag of the main story, change by change, as the database has them now. Null before the migration. A list that cannot be
+/** Every open flag, of the main story and of each branch being tried, change by change, as the database has them now. Null before the migration. A list that cannot be
  * read is an error, never an empty one: no flags and unknown flags are not the same thing. */
 export async function openFlags(supabase: Db, projectId: string): Promise<OpenFlag[] | null> {
-  const args = { p_project_id: projectId, p_branch_id: null };
+  let branches: { id: string; name: string; status: string; total: number }[] = [];
+  try { branches = await everyRow(supabase, 'branches_list', { p_project_id: projectId }); } catch (e) { if (!(e instanceof Stop && e.out.body.needsMigration)) throw e; } // before R7 there are none
+  const main = await flagsIn(supabase, projectId, null, '');
+  if (!main) return null;
+  for (const b of branches) if (b.status === 'active') main.push(...(await flagsIn(supabase, projectId, b.id, `In the branch "${b.name}", which is not the main story: `)) ?? []);
+  return main;
+}
+async function flagsIn(supabase: Db, projectId: string, branch: string | null, where: string): Promise<OpenFlag[] | null> {
+  const args = { p_project_id: projectId, p_branch_id: branch };
   let changes: { id: string; words: string; retired_at: string | null; open_flags: number; total: number }[];
   try { changes = await everyRow(supabase, 'changes_list', args); } catch (e) { if (e instanceof Stop && e.out.body.needsMigration) return null; throw e; }
   const out: OpenFlag[] = [];
   for (const c of changes) {
     if (c.retired_at || !c.open_flags) continue;
     const rows = await everyRow<OpenFlag & { stands: string; total: number }>(supabase, 'impact_flags', { ...args, p_change: c.id });
-    out.push(...rows.filter((r) => r.stands === 'open').map((r) => ({ ...r, change: c.words })));
+    out.push(...rows.filter((r) => r.stands === 'open').map((r) => ({ ...r, change: where + c.words })));
   }
   return out;
 }

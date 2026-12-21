@@ -15,9 +15,11 @@ import {
 import Icon from '../components/Icon';
 import { type AgentName, type AssistantSource, type ChatTurn, type ProposalRef, askAssistant } from '../lib/assistant';
 import { PRESETS } from '../lib/assistantModels';
+import { branchFlagLine } from '../lib/branchRecord';
 import { openLine } from '../lib/impactRecord';
 import type { SignedInStackParamList } from '../navigation/types';
 import { indexStatus, useAssistantStore } from '../store/assistantStore';
+import { useBranchStore } from '../store/branchStore';
 import { useChapterStore } from '../store/chapterStore';
 import { useImpactStore } from '../store/impactStore';
 import { FONTS, type ThemeColors, useTheme, withOpacity } from '../theme';
@@ -105,12 +107,14 @@ export default function AssistantScreen({ route, navigation }: Props) {
   // What is open, from the database and not from any reply (impact build R6).
   const impact = useImpactStore();
   const { load: loadFlags } = impact;
-  const flagsOpen = impact.projectId === projectId && impact.changes ? openLine(impact.changes) : null;
+  const loadBranches = useBranchStore((s) => s.load), branches = useBranchStore((s) => (s.projectId === projectId ? s.branches : null));
+  const goTo = useBranchStore((s) => s.goTo), mainOpen = impact.projectId === projectId && impact.branch === null && impact.changes ? openLine(impact.changes) : null;
+  const flagsOpen = [mainOpen, branchFlagLine(branches ?? [])].filter(Boolean).join(' ') || null;
   useEffect(() => {
     if (!enabled) return;
-    void loadFlags(projectId);
-    return navigation.addListener('focus', () => { void loadFlags(projectId); });
-  }, [enabled, projectId, loadFlags, navigation]);
+    void loadFlags(projectId, null); void loadBranches(projectId);
+    return navigation.addListener('focus', () => { void loadFlags(projectId, null); void loadBranches(projectId); });
+  }, [enabled, projectId, loadFlags, loadBranches, navigation]);
 
   // Proposals wait in their own queue; the header leads to it from any conversation.
   useEffect(() => {
@@ -248,7 +252,7 @@ export default function AssistantScreen({ route, navigation }: Props) {
       )}
 
       {!!flagsOpen && (
-        <Pressable style={styles.indexBar} onPress={() => navigation.navigate('Changes', { projectId })} accessibilityRole="button">
+        <Pressable style={styles.indexBar} onPress={() => { if (!mainOpen) return navigation.navigate('Branches', { projectId }); goTo(projectId, null); return navigation.navigate('Changes', { projectId }); }} accessibilityRole="button">
           <Text style={styles.indexText}>{flagsOpen}</Text>
           <Text style={styles.indexBtn}>See them</Text>
         </Pressable>

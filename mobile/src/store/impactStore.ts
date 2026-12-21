@@ -11,35 +11,38 @@ import { supabase } from '../lib/supabase';
 
 type ImpactState = {
   projectId: string | null;
+  /** Which branch the changes are of; null is the main story. */
+  branch: string | null;
   changes: Change[] | null;
   error: string;
   /** The change being asked about, and how it is going. */
   runFor: string | null;
   run: RunState | null;
-  load: (projectId: string) => Promise<void>;
-  ask: (projectId: string, change: string, runId: string, go: { model: string; pieces: number }, onFlag: () => void) => Promise<void>;
+  load: (projectId: string, branch: string | null) => Promise<void>;
+  ask: (projectId: string, branch: string | null, change: string, runId: string, go: { model: string; pieces: number }, onFlag: () => void) => Promise<void>;
   pause: () => void;
 };
 
 let stop = false;
 
 export const useImpactStore = create<ImpactState>((set, get) => ({
-  projectId: null, changes: null, error: '', runFor: null, run: null,
+  projectId: null, branch: null, changes: null, error: '', runFor: null, run: null,
 
-  load: async (projectId) => {
+  load: async (projectId, branch) => {
     // Another project's changes are never shown while this one's are fetched, and a run belongs to its project.
-    if (get().projectId !== projectId) { stop = true; set({ projectId, changes: null, error: '', runFor: null, run: null }); }
-    const r = await loadChanges(supabase, projectId);
-    if (get().projectId === projectId) set(r.error ? { error: r.error } : { changes: r.changes, error: '' });
+    if (get().projectId !== projectId) { stop = true; set({ projectId, branch, changes: null, error: '', runFor: null, run: null }); }
+    if (get().branch !== branch) set({ branch, changes: null, error: '' });
+    const r = await loadChanges(supabase, projectId, branch);
+    if (get().projectId === projectId && get().branch === branch) set(r.error ? { error: r.error } : { changes: r.changes, error: '' });
   },
 
-  ask: async (projectId, change, runId, go, onFlag) => {
+  ask: async (projectId, branch, change, runId, go, onFlag) => {
     if (get().run?.running) return;
     stop = false;
     let seen = 0;
     set({ runFor: change, run: { running: true, read: 0, failed: 0, left: null, line: 'Starting…', scene: null } });
     await runReading({
-      next: (b) => impactNext({ projectId, runId, go, ...b }), body: {}, words: IMPACT_WORDS,
+      next: (b) => impactNext({ projectId, branchId: branch, runId, go, ...b }), body: {}, words: IMPACT_WORDS,
       stopped: () => stop || get().projectId !== projectId,
       tick: (run) => {
         if (get().projectId !== projectId) return;
@@ -47,7 +50,7 @@ export const useImpactStore = create<ImpactState>((set, get) => ({
         if (run.read > seen) { seen = run.read; onFlag(); }
       },
     });
-    if (get().projectId === projectId) { onFlag(); await get().load(projectId); }
+    if (get().projectId === projectId) { onFlag(); await get().load(projectId, get().branch); }
   },
 
   pause: () => { stop = true; },

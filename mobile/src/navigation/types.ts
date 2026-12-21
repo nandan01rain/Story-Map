@@ -78,6 +78,11 @@ export type SignedInStackParamList = {
   /** Check a change: say it, and see what it touches (R6). `problem`: why the check just asked for did not run. */
   Changes: { projectId: string };
   Change: { projectId: string; changeId: string; problem?: string };
+  /** Trying a change without touching the main story (R7). */
+  Branches: { projectId: string };
+  Branch: { projectId: string; branchId: string };
+  /** a and b: a branch each, or the main story when left out. */
+  Compare: { projectId: string; a?: string; b?: string };
   AssistantSettings: undefined;
   /**
    * `focusNodeId` opens the web on one thing rather than on the saga.

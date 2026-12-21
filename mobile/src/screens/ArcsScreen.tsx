@@ -3,16 +3,19 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import BranchBar from '../components/BranchBar';
 import PickSheet from '../components/PickSheet';
 import {
   type Arc, type ArcKind, type ArcMarks, GUESS, KINDS, type Owner, SHOWS, type Show, arcLine, arcQualityLine, askBulk, countLines, decisionsOf, loadOwners,
   marked, newArc, partEstimate, partWord, partWords, restore, saveArcs, shownArcs, toLookAt,
 } from '../lib/arcRecord';
+import { MAIN_ONLY } from '../lib/branchRecord';
 import { estimateLines, plural } from '../lib/readingRecord';
 import { supabase } from '../lib/supabase';
 import type { SignedInStackParamList } from '../navigation/types';
 import { useArcsStore } from '../store/arcsStore';
 import { useAssistantStore } from '../store/assistantStore';
+import { useHere } from '../store/branchStore';
 import { FONTS, type ThemeColors, useTheme, withOpacity } from '../theme';
 
 type Props = NativeStackScreenProps<SignedInStackParamList, 'Arcs'>;
@@ -29,7 +32,7 @@ export default function ArcsScreen({ route, navigation }: Props) {
   const config = useAssistantStore((s) => s.config);
   const saveConfig = useAssistantStore((s) => s.saveConfig);
   const store = useArcsStore();
-  const mine = store.projectId === projectId;
+  const branch = useHere(projectId), mine = store.projectId === projectId && store.branch === branch;
   const arcs = mine ? store.arcs : null, plan = mine ? store.plan : null, run = mine ? store.run : null;
   const { load, loadPlan, start, pause } = store;
   const running = !!run?.running;
@@ -48,12 +51,13 @@ export default function ArcsScreen({ route, navigation }: Props) {
   const [owners, setOwners] = useState<Owner[] | null>(null);
 
   useEffect(() => {
-    void load(projectId);
-    return navigation.addListener('focus', () => { void useArcsStore.getState().load(projectId); });
-  }, [projectId, load, navigation]);
+    setMarks({}); setMaking(null);
+    void load(projectId, branch);
+    return navigation.addListener('focus', () => { void useArcsStore.getState().load(projectId, branch); });
+  }, [projectId, branch, load, navigation]);
   useEffect(() => { if (asking && enabled) void loadPlan(projectId); }, [asking, enabled, projectId, loadPlan]);
 
-  if (!arcs) return <View style={styles.screen}>{store.error && mine ? <Text style={styles.empty}>{store.error}</Text> : <ActivityIndicator color={colors.gold} style={{ marginTop: 60 }} />}</View>;
+  if (!arcs) return <View style={styles.screen}><View style={styles.inner}><BranchBar projectId={projectId} /></View>{store.error && mine ? <Text style={styles.empty}>{store.error}</Text> : <ActivityIndicator color={colors.gold} style={{ marginTop: 60 }} />}</View>;
 
   const shown: Show = show ?? (arcs.some(toLookAt) ? 'look' : 'all');
   const list = shownArcs(arcs, { show: shown, kind, part, find });
@@ -63,9 +67,9 @@ export default function ArcsScreen({ route, navigation }: Props) {
 
   async function send(items: Record<string, unknown>[], then?: (made: string[]) => void) {
     setBusy(true);
-    const r = await saveArcs(supabase, projectId, items);
+    const r = await saveArcs(supabase, projectId, branch, items);
     setError(r.error ?? '');
-    if (!r.error) { await load(projectId); then?.(r.made); }
+    if (!r.error) { await load(projectId, branch); then?.(r.made); }
     setBusy(false);
   }
   function keepRest() {
@@ -73,7 +77,7 @@ export default function ArcsScreen({ route, navigation }: Props) {
     Alert.alert(w.ask, w.why, [{ text: 'Cancel', style: 'cancel' }, { text: w.yes, onPress: () => setMarks((m) => open.reduce((x, a) => marked(x, 'arc', a.id, 'confirm'), m)) }]);
   }
   async function pickOwner() {
-    const r = await loadOwners(supabase, projectId);
+    const r = await loadOwners(supabase, projectId, branch);
     setError(r.error ?? '');
     setOwners(r.error ? null : r.owners);
   }
@@ -97,7 +101,7 @@ export default function ArcsScreen({ route, navigation }: Props) {
     ]);
   }
 
-  const ask = !enabled ? null : !asking ? (
+  const ask = !enabled ? null : branch ? <Text style={styles.small}>{MAIN_ONLY}</Text> : !asking ? (
     <Pressable onPress={() => setAsking(true)} hitSlop={8}><Text style={styles.link}>Ask a model to point some out ▾</Text></Pressable>
   ) : (
     <View style={styles.card}>
@@ -134,6 +138,7 @@ export default function ArcsScreen({ route, navigation }: Props) {
 
   const header = (
     <View>
+      <BranchBar projectId={projectId} />
       <Text style={styles.lede}>What runs through the story: arcs, threads, themes, symbols and myths, each with the lines that carry it.</Text>
       {store.counts && countLines(store.counts).map((l) => <Text key={l} style={styles.small}>{l}</Text>)}
       {!!(error || store.error) && <Text style={styles.error}>{error || store.error}</Text>}

@@ -8,7 +8,7 @@ import { FONTS, type ThemeColors, useTheme } from '../theme';
 // What a scene or an arc is for, in the writer's words (impact build R5). Asked once: an answer, or "Not now", and it
 // is never asked again here; the writer can always add more. If something they said before still stands, they say
 // which is current, and nothing is saved until they do. The web's version is drawPurpose() in studio.html.
-export default function Purpose({ projectId, about, id, quiet }: { projectId: string; about: About; id: string; quiet?: boolean }) {
+export default function Purpose({ projectId, branch, about, id, quiet }: { projectId: string; branch: string | null; about: About; id: string; quiet?: boolean }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const [notes, setNotes] = useState<IntentNote[] | null>(null);
@@ -20,14 +20,14 @@ export default function Purpose({ projectId, about, id, quiet }: { projectId: st
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const r = await loadIntent(supabase, projectId, about, id);
+    const r = await loadIntent(supabase, projectId, branch, about, id);
     if (r.error) setError(r.error); else setNotes(r.notes);
-  }, [projectId, about, id]);
+  }, [projectId, branch, about, id]);
   useEffect(() => { void load(); }, [load]);
 
   async function save(words: string, keep: 'new' | 'old' | 'both' | null = null) {
     setBusy(true);
-    const r = await saveIntent(supabase, projectId, about, id, words, keep);
+    const r = await saveIntent(supabase, projectId, branch, about, id, words, keep);
     setError(r.error ?? '');
     setAsk(r.ask);
     if (!r.error && !r.ask) { setText(''); setWriting(false); await load(); }

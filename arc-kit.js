@@ -44,29 +44,31 @@ async function everyRow   (sb    , fn        , args                         )   
   }
 }
 
-async function loadArcs(sb    , projectId        )                   {
-  const at = { p_project_id: projectId, p_branch_id: null };
+// branch: null is the main story. It is asked for every time, so that nothing reads the main story by forgetting to say.
+
+async function loadArcs(sb    , projectId        , branch               )                   {
+  const at = { p_project_id: projectId, p_branch_id: branch };
   const [list, counts] = await Promise.all([everyRow     (sb, 'arcs_list', at), sb.rpc('arc_counts', at)]);
   const error = list.error ?? (counts.error ? say(counts.error.message) : null);
   return { arcs: list.rows, counts: counts.data ?? null, error };
 }
 
-async function loadArc(sb    , projectId        , arcId        )                   {
-  const at = { p_project_id: projectId, p_branch_id: null };
-  const [beats, links, intent] = await Promise.all([everyRow      (sb, 'arc_timeline', { ...at, p_arc: arcId }), sb.rpc('branch_links', at), loadIntent(sb, projectId, 'arc', arcId)]);
+async function loadArc(sb    , projectId        , branch               , arcId        )                   {
+  const at = { p_project_id: projectId, p_branch_id: branch };
+  const [beats, links, intent] = await Promise.all([everyRow      (sb, 'arc_timeline', { ...at, p_arc: arcId }), sb.rpc('branch_links', at), loadIntent(sb, projectId, branch, 'arc', arcId)]);
   return { beats: beats.rows, links: ((links.data ?? [])             ).filter((l) => l.from_arc === arcId || l.to_arc === arcId), notes: intent.notes, error: beats.error ?? (links.error ? say(links.error.message) : null) ?? intent.error };
 }
 
 /** The people an arc can belong to: the writer's own Characters and those they have kept from the scenes. */
-async function loadOwners(sb    , projectId        )                                                     {
-  const { data, error } = await sb.rpc('reading_roster', { p_project_id: projectId, p_branch_id: null });
+async function loadOwners(sb    , projectId        , branch               )                                                     {
+  const { data, error } = await sb.rpc('reading_roster', { p_project_id: projectId, p_branch_id: branch });
   return { owners: ((data ?? [])                                                                                    ).filter((n) => n.kind === 'character').map((n) => ({ id: (n.node_id ?? n.cast_id)          , name: n.name })), error: error ? say(error.message) : null };
 }
 
 /** Every scene a line can be taken from, with its group, in the order they are read. */
 
-async function loadScenes(sb    , projectId        )                                                         {
-  const r = await everyRow                                                                                    (sb, 'arc_sources', { p_project_id: projectId, p_branch_id: null, p_model: '' });
+async function loadScenes(sb    , projectId        , branch               )                                                         {
+  const r = await everyRow                                                                                    (sb, 'arc_sources', { p_project_id: projectId, p_branch_id: branch, p_model: '' });
   return { scenes: r.rows.map((s) => ({ type: s.source_type, id: s.source_id, title: s.title, part: s.part })), error: r.error };
 }
 async function loadText(sb    , projectId        , id        )                                                  {
@@ -78,13 +80,13 @@ function sentences(text        )           {
   return (text.match(/[^\n]+?(?:[.!?…]+["'”’)\]]*(?=\s|$)|(?=\n|$))/g) ?? []).map((s) => s.trim()).filter(Boolean);
 }
 
-async function saveArcs(sb    , projectId        , items            )                                                    {
-  const { data, error } = await sb.rpc('decide_arcs', { p_project_id: projectId, p_branch_id: null, p_items: items });
+async function saveArcs(sb    , projectId        , branch               , items            )                                                    {
+  const { data, error } = await sb.rpc('decide_arcs', { p_project_id: projectId, p_branch_id: branch, p_items: items });
   return { made: data?.made ?? [], error: error ? say(error.message) : null };
 }
 /** "The same as": one arc's lines, links and notes move to the other, and it stays behind saying where it went. */
-async function mergeArcs(sb    , projectId        , from        , into        )                         {
-  const { error } = await sb.rpc('merge_arcs', { p_project_id: projectId, p_branch_id: null, p_from: from, p_into: into });
+async function mergeArcs(sb    , projectId        , branch               , from        , into        )                         {
+  const { error } = await sb.rpc('merge_arcs', { p_project_id: projectId, p_branch_id: branch, p_from: from, p_into: into });
   return error ? say(error.message) : null;
 }
 
@@ -168,16 +170,16 @@ const askMerge = (from        , into        ) => ({ ask: `Is “${from}” the s
 
 const PURPOSE = 'What is this for?';
 
-async function loadIntent(sb    , projectId        , about       , id        )                                                         {
-  const { data, error } = await sb.rpc('intent_for', { p_project_id: projectId, p_branch_id: null, p_about_type: about, p_about_id: id });
+async function loadIntent(sb    , projectId        , branch               , about       , id        )                                                         {
+  const { data, error } = await sb.rpc('intent_for', { p_project_id: projectId, p_branch_id: branch, p_about_type: about, p_about_id: id });
   return { notes: (data ?? [])                , error: error ? say(error.message) : null };
 }
 /** Asked once. An answer, or "not now", is the end of it; the writer can always add more themselves. */
 const shouldAsk = (notes              , question = PURPOSE) => !notes.some((n) => n.question.trim().toLowerCase() === question.trim().toLowerCase());
 
 /** With something said before still standing, nothing is saved and `ask` says what it is: the writer chooses. */
-async function saveIntent(sb    , projectId        , about       , id        , text        , keep                                = null)                                                       {
-  const { data, error } = await sb.rpc('save_intent', { p_project_id: projectId, p_branch_id: null, p_about_type: about, p_about_id: id, p_text: text, p_keep: keep, p_question: PURPOSE });
+async function saveIntent(sb    , projectId        , branch               , about       , id        , text        , keep                                = null)                                                       {
+  const { data, error } = await sb.rpc('save_intent', { p_project_id: projectId, p_branch_id: branch, p_about_type: about, p_about_id: id, p_text: text, p_keep: keep, p_question: PURPOSE });
   return { ask: data?.ask ?? null, error: error ? say(error.message) : null };
 }
 const KEEPS                                     = [['new', 'The new one'], ['old', 'The earlier one'], ['both', 'Both are true']];

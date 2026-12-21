@@ -19,6 +19,7 @@ import { FONTS, type ThemeColors, useTheme, withOpacity } from '../theme';
 type Props = NativeStackScreenProps<SignedInStackParamList, 'Decisions'>;
 
 const SOURCE_LABEL: Record<DecisionSourceKind, string> = {
+  branch: 'Branch',
   ruling: 'Ruling', chapter: 'Chapter', scene: 'Chapter scene', sketch: 'Scene', character: 'Character', document: 'Document', page: 'Page', storyboard: 'Storyboard note', flag: 'The change it is about',
 };
 const ATTACH: { kind: DecisionSourceKind; label: string }[] = [
@@ -126,6 +127,7 @@ export default function DecisionsScreen({ route, navigation }: Props) {
     if (d.source_kind === 'page') return navigation.navigate('Page', { projectId, pageId: id });
     // A flag is closed, and opened again, on the page of the change it is about.
     if (d.source_kind === 'flag') return typeof d.detail.change_id === 'string' ? navigation.navigate('Change', { projectId, changeId: d.detail.change_id }) : undefined;
+    if (d.source_kind === 'branch') return navigation.navigate('Branch', { projectId, branchId: id });
     if (d.source_kind === 'storyboard') return navigation.navigate('Storyboard', { projectId, eventId: id });
   }
 
@@ -159,7 +161,7 @@ export default function DecisionsScreen({ route, navigation }: Props) {
     const fixes = corrections.get(d.id) ?? [];
     return (
       <View style={[styles.entry, d.kind === 'undecided' && d.status === 'open' && styles.openEntry]}>
-        <Text style={styles.kind}>{KIND_LABEL[d.kind].toUpperCase()}</Text>
+        <Text style={styles.kind}>{(d.source_kind === 'branch' ? 'Branch' : KIND_LABEL[d.kind]).toUpperCase()}</Text>
         {!!d.subject && <Text style={styles.subject}>{d.kind === 'term_retired' || d.kind === 'term_withdrawn' || d.kind === 'marked_fine' ? `“${d.subject}”` : d.subject}</Text>}
         {!!d.reason && <Text style={styles.reason}>{d.reason}</Text>}
         {!!detail && <Text style={styles.detail}>{detail}</Text>}

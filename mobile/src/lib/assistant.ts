@@ -190,12 +190,12 @@ export async function readingNext(body: Record<string, unknown>) {
 // ---------------------------------------------------------------- checking a change (impact build R6)
 
 /** Looks it up in what is already there. Calls no model; with the assistant on, it also searches by meaning. */
-export async function impactStart(projectId: string, changeId: string, assistant: boolean) {
-  return callFunction<{ runId: string; flags: number; pieces: number }>('impact-start', { projectId, changeId, assistant });
+export async function impactStart(projectId: string, branchId: string | null, changeId: string, assistant: boolean) {
+  return callFunction<{ runId: string; flags: number; pieces: number }>('impact-start', { projectId, branchId, changeId, assistant });
 }
 /** What asking a model about the rest of a check would take. Calls no model. */
-export async function impactPlan(projectId: string, runId: string) {
-  return callFunction<ImpactPlan>('impact-plan', { projectId, runId });
+export async function impactPlan(projectId: string, branchId: string | null, runId: string) {
+  return callFunction<ImpactPlan>('impact-plan', { projectId, branchId, runId });
 }
 /** Ask about the next thing, or hear how long to wait. */
 export async function impactNext(body: Record<string, unknown>) {

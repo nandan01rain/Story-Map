@@ -19,7 +19,7 @@ ok(same, 'impact-kit.js (the web) is exactly what the phone\'s file builds to');
 
 const bare = await changesDb({ without: R6 }); await grantAll(bare); await actAs(bare, U);
 const un = fakeSupabase(bare), d0 = { ...K.emptyDraft(), words: 'x' };
-ok([(await K.loadChanges(un, P)).error, (await K.findNames(un, P, 'x')).error, (await K.saveChange(un, P, d0)).error, await K.decideFlag(un, P, P, 'dismiss', 'x')].every((e) => /20261220c_change_check\.sql/.test(e)), 'without the migration every door says what to paste');
+ok([(await K.loadChanges(un, P, null)).error, (await K.findNames(un, P, null, 'x')).error, (await K.saveChange(un, P, null, d0)).error, await K.decideFlag(un, P, P, 'dismiss', 'x')].every((e) => /20261220c_change_check\.sql/.test(e)), 'without the migration every door says what to paste');
 
 const db = await readyDb(), sb = fakeSupabase(db);
 const { saga, answers } = await storyIn(db, { seed: 'r6-harness' });
@@ -27,21 +27,21 @@ const start = async (changeId) => (await impactStart({ projectId: P, changeId, a
 const NAME = 'Character-017', when = answers.change.from_story_time;
 /** Saved, checked by exact lookups alone, and read back as the screens read it. */
 async function checked(draft) {
-  const saved = await K.saveChange(sb, P, draft); if (saved.error) throw new Error(saved.error);
+  const saved = await K.saveChange(sb, P, null, draft); if (saved.error) throw new Error(saved.error);
   await start(saved.id);
-  const look = async () => { const change = (await K.loadChanges(sb, P)).changes.find((c) => c.id === saved.id); return { change, ...(await K.loadCheck(sb, P, change)) }; };
+  const look = async () => { const change = (await K.loadChanges(sb, P, null)).changes.find((c) => c.id === saved.id); return { change, ...(await K.loadCheck(sb, P, null, change)) }; };
   return { id: saved.id, look, again: async () => { await start(saved.id); return await look(); } };
 }
 
 console.log('A. writing one down');
 let d = { ...K.emptyDraft(), words: `${NAME} is gone by then.` };
-const found = await K.findNames(sb, P, d.words), everyone = await K.findNames(sb, P, null);
+const found = await K.findNames(sb, P, null, d.words), everyone = await K.findNames(sb, P, null, null);
 ok(found.names.map((n) => n.label).join() === NAME && everyone.names.length > 10, 'the name in the words is found, and every name is there to choose from');
 d = K.withNames(d, found.names);
 ok(d.names[0].how === 'changed' && K.withNames(d, found.names).names.length === 1 && K.setHow(d, d.names[0].id, 'gone').names[0].how === 'gone' && K.setHow(d, d.names[0].id, null).names.length === 0, 'it goes in once, as different; only the writer says gone, or takes it out');
 ok(K.draftProblem(K.emptyDraft()) && /story time/.test(K.draftProblem({ ...d, from: 'time', time: 'soon' })) && /scene/.test(K.draftProblem({ ...d, from: 'scene' })) && K.draftProblem(d) === null, 'nothing said, no time or no scene is asked for');
 ok(/nothing to look for/.test(K.draftNote({ ...K.emptyDraft(), words: 'A feeling.' })) && K.draftNote({ ...K.emptyDraft(), terms: 'old gate' }) === null && J(K.termsOf({ terms: ' a b, c\na b,, ' })) === '["a b","c"]', 'a change that names nobody is let through, and it is said what that costs');
-ok((await K.saveChange(sb, PY, d)).error && (await K.loadChanges(sb, PY)).changes.length === 0, 'a name of another project is refused, and the other project\'s list is empty');
+ok((await K.saveChange(sb, PY, null, d)).error && (await K.loadChanges(sb, PY, null)).changes.length === 0, 'a name of another project is refused, and the other project\'s list is empty');
 
 console.log('B. what it touches');
 d = { ...K.setHow(d, d.names[0].id, 'gone'), from: 'time', time: String(when) };
@@ -117,5 +117,5 @@ const USED = ['emptyDraft', 'findNames', 'withNames', 'setHow', 'HOWS', 'FROMS',
 const missing = USED.filter((n) => !(part.includes(`IMP.${n}`) || web.includes(`ImpactKit.${n}`)) || !new RegExp(`\\b${n}\\b`).test(phone));
 ok(missing.length === 0, `both apps use the same ${USED.length} rules and words`, missing.join());
 ok(/id="as-flags"/.test(web) && /flagsOpen/.test(phone) && /data-tab="changes">/.test(web) && /'changes'/.test(file('index.html')) && /'impact-kit\.js'/.test(file('service-worker.js')), 'the open flags are beside the chat in both, and the page is in the menus and the offline shell');
-ok(!/data-tab="changes"\]/.test(web.slice(web.indexOf('function syncAssistantTabs'), web.indexOf('async function setAssistantOn'))) && /assistant: chOn\(\)/.test(part) && /impactStart\(projectId, \w+(\.id)?, enabled\)/.test(phone), 'with the assistant off the page is still there, and asks for exact lookups only');
+ok(!/data-tab="changes"\]/.test(web.slice(web.indexOf('function syncAssistantTabs'), web.indexOf('async function setAssistantOn'))) && /assistant: chOn\(\)/.test(part) && /impactStart\(projectId, branch, \w+(\.id)?, enabled\)/.test(phone), 'with the assistant off the page is still there, and asks for exact lookups only');
 done();

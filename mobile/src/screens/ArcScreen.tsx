@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import BranchBar from '../components/BranchBar';
 import PickSheet, { type PickOption } from '../components/PickSheet';
 import Purpose from '../components/Purpose';
 import {
@@ -14,6 +15,7 @@ import { plural } from '../lib/readingRecord';
 import { supabase } from '../lib/supabase';
 import type { SignedInStackParamList } from '../navigation/types';
 import { useArcsStore } from '../store/arcsStore';
+import { useHere } from '../store/branchStore';
 import { FONTS, type ThemeColors, useTheme, withOpacity } from '../theme';
 
 type Props = NativeStackScreenProps<SignedInStackParamList, 'Arc'>;
@@ -27,7 +29,8 @@ export default function ArcScreen({ route, navigation }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
-  const all = useArcsStore((s) => (s.projectId === projectId ? s.arcs : null));
+  const branch = useHere(projectId);
+  const all = useArcsStore((s) => (s.projectId === projectId && s.branch === branch ? s.arcs : null));
   const refresh = useArcsStore((s) => s.load);
   const arc = all?.find((a) => a.id === arcId);
 
@@ -44,9 +47,9 @@ export default function ArcScreen({ route, navigation }: Props) {
   const [error, setError] = useState('');
 
   const reload = useCallback(async () => {
-    const [p] = await Promise.all([loadArc(supabase, projectId, arcId), refresh(projectId)]);
+    const [p] = await Promise.all([loadArc(supabase, projectId, branch, arcId), refresh(projectId, branch)]);
     setPage(p);
-  }, [projectId, arcId, refresh]);
+  }, [projectId, branch, arcId, refresh]);
   useEffect(() => { void reload(); }, [reload]);
 
   const nMarked = Object.keys(marks).length;
@@ -61,9 +64,9 @@ export default function ArcScreen({ route, navigation }: Props) {
     if (!err) { then?.(); await reload(); }
     setBusy(false);
   }
-  const send = (items: Record<string, unknown>[], then?: () => void) => void act(saveArcs(supabase, projectId, items).then((r) => r.error), then);
+  const send = (items: Record<string, unknown>[], then?: () => void) => void act(saveArcs(supabase, projectId, branch, items).then((r) => r.error), then);
 
-  if (!arc || !page) return <View style={styles.screen}>{all && page && !arc ? <Text style={styles.empty}>This arc is not in the project any more.</Text> : <ActivityIndicator color={colors.gold} style={{ marginTop: 60 }} />}</View>;
+  if (!arc || !page) return <View style={styles.screen}>{all && page && !arc ? <Text style={styles.empty}>This arc is not here any more.</Text> : <ActivityIndicator color={colors.gold} style={{ marginTop: 60 }} />}</View>;
 
   const live = page.beats.filter((b) => !b.retired_at), gone = page.beats.filter((b) => b.retired_at);
   const open = live.filter((b) => !b.confirmed && !marks[b.id]);
@@ -72,8 +75,8 @@ export default function ArcScreen({ route, navigation }: Props) {
 
   async function openPicker(what: Picking) {
     setError('');
-    if (what === 'owner') { const r = await loadOwners(supabase, projectId); if (r.error) return setError(r.error); setOwners(r.owners); }
-    if (what === 'scene' && !scenes.length) { const r = await loadScenes(supabase, projectId); if (r.error) return setError(r.error); setScenes(r.scenes); }
+    if (what === 'owner') { const r = await loadOwners(supabase, projectId, branch); if (r.error) return setError(r.error); setOwners(r.owners); }
+    if (what === 'scene' && !scenes.length) { const r = await loadScenes(supabase, projectId, branch); if (r.error) return setError(r.error); setScenes(r.scenes); }
     return setPicking(what);
   }
   async function picked(o: PickOption) {
@@ -83,7 +86,7 @@ export default function ArcScreen({ route, navigation }: Props) {
     if (what === 'link') return send([newLink(arcId, linkKind, o.id)]);
     if (what === 'merge') {
       const w = askMerge(arc!.title, o.label);
-      return Alert.alert(w.ask, w.why, [{ text: 'Cancel', style: 'cancel' }, { text: w.yes, onPress: () => void act(mergeArcs(supabase, projectId, arcId, o.id), () => { setMarks({}); navigation.replace('Arc', { projectId, arcId: o.id }); }) }]);
+      return Alert.alert(w.ask, w.why, [{ text: 'Cancel', style: 'cancel' }, { text: w.yes, onPress: () => void act(mergeArcs(supabase, projectId, branch, arcId, o.id), () => { setMarks({}); navigation.replace('Arc', { projectId, arcId: o.id }); }) }]);
     }
     const scene = scenes.find((s) => s.id === o.id);
     if (!scene) return undefined;
@@ -145,7 +148,7 @@ export default function ArcScreen({ route, navigation }: Props) {
           <Pressable onPress={() => void openPicker('owner')} hitSlop={8}><Text style={styles.link}>{m?.edit?.owner_id !== undefined ? `Belongs to ${owners.find((o) => o.id === m.edit?.owner_id)?.name ?? 'nobody'}` : arc.owner_label ? `Belongs to ${arc.owner_label}` : 'Belongs to… (if it has an owner)'}</Text></Pressable>
         </View>
       )}
-      <Purpose projectId={projectId} about="arc" id={arc.id} />
+      <Purpose projectId={projectId} branch={branch} about="arc" id={arc.id} />
 
       <Text style={styles.h}>Its lines</Text>
       <Text style={styles.small}>{orderLine(page.beats)}</Text>
@@ -190,6 +193,7 @@ export default function ArcScreen({ route, navigation }: Props) {
   return (
     <View style={styles.screen}>
       <ScrollView contentContainerStyle={styles.inner} keyboardShouldPersistTaps="handled">
+        <BranchBar projectId={projectId} fixed />
         <Text style={[styles.name, m?.decision === 'retire' && styles.dropped]}>{title}</Text>
         {!arc.merged_into && <Text style={styles.small}>{arcLine(arc, all ?? [])}{arc.model ? ` · proposed by ${arc.model.slice(arc.model.indexOf(':') + 1)}` : ''}</Text>}
         {!!(error || page.error) && <Text style={styles.error}>{error || page.error}</Text>}
