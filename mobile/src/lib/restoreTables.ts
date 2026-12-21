@@ -9,7 +9,7 @@ export type SnapshotKey =
   | 'characterFields' | 'storyboardCast' | 'storyboardEvents' | 'storyboardThreads' | 'storyboardLinks'
   | 'graphNodes' | 'graphEdges' | 'documentProgressions' | 'retiredTerms' | 'sweepDismissals' | 'trash'
   | 'projectSettings' | 'healthMarks' | 'textProvenance' | 'assistantOutputHashes' | 'assistantProposals' | 'sceneReads'
-  | 'arcs' | 'arcBeats' | 'arcLinks' | 'intentNotes' | 'arcPasses' | 'changes' | 'impactRuns' | 'impactHits' | 'branches';
+  | 'arcs' | 'arcBeats' | 'arcLinks' | 'intentNotes' | 'arcPasses' | 'changes' | 'impactRuns' | 'impactHits' | 'branches' | 'summaries' | 'handoffNotes';
 
 /** Every table a snapshot carries, parents before children (the foreign keys are real). */
 export const TABLES: readonly (readonly [table: string, key: SnapshotKey])[] = [
@@ -62,6 +62,9 @@ export const TABLES: readonly (readonly [table: string, key: SnapshotKey])[] = [
   ['impact_hits', 'impactHits'],
   // Since snapshot version 11 (impact build R7). Nothing points at a branch by a foreign key: the rows it holds carry its id.
   ['branches', 'branches'],
+  // Since snapshot version 12 (impact build R8). No foreign key to another backed-up table.
+  ['summaries', 'summaries'],
+  ['handoff_notes', 'handoffNotes'],
 ];
 
 /**
@@ -88,11 +91,11 @@ export const CONFLICT: Readonly<Record<string, string>> = {
  * proposal the writer decided after the backup must not go back to "pending"; a scene read since the backup
  * must not go back to unread (it would be paid for twice); an arc kept, renamed or folded away since must not go
  * back to waiting; what the writer said a scene is for never changes; and a flag closed or opened since must not
- * go back to how it stood, nor a branch adopted since to being open. Only matters when a
+ * go back to how it stood, nor a branch adopted since to being open; nor a handoff note edited or set aside since. Only matters when a
  * project is restored into itself -- anywhere else every row has a fresh id and nothing conflicts.
  */
 export const KEEP_EXISTING: ReadonlySet<string> = new Set(['decisions', 'text_provenance', 'assistant_output_hashes', 'assistant_proposals', 'scene_reads',
-  'arcs', 'arc_beats', 'arc_links', 'intent_notes', 'arc_passes', 'changes', 'impact_runs', 'impact_hits', 'branches']);
+  'arcs', 'arc_beats', 'arc_links', 'intent_notes', 'arc_passes', 'changes', 'impact_runs', 'impact_hits', 'branches', 'summaries', 'handoff_notes']);
 
 /** The columns that identify a row, for reading a table in a steady order. */
 export function keyOf(table: string): string[] {

@@ -13,7 +13,7 @@ export const read = (f) => fs.readFileSync(new URL(f, ROOT), 'utf8');
 export const one = async (db, sql, params) => (await db.query(sql, params)).rows[0];
 export const all = async (db, sql, params) => (await db.query(sql, params)).rows;
 
-/** `without` leaves one migration out. With R7=1 in the environment, R6's own proofs run on top of R7's migration too. */
+/** `without` leaves one migration out. With R7=1 (or R8=1) in the environment, R6's own proofs run on top of R7's (and R8's) migration too. */
 export async function changesDb({ without = '' } = {}) {
   const db = await freshDb({ extensions: { vector } });
   await db.exec(`create extension if not exists vector;
@@ -23,7 +23,7 @@ export async function changesDb({ without = '' } = {}) {
     create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text);
     alter table storage.objects enable row level security;
     create function storage.foldername(name text) returns text[] language sql immutable as $$ select string_to_array(name, '/') $$;`);
-  for (const f of ['20260924_storyboard.sql', '20261011b_storyboard_wall.sql', '20261011c_characters.sql', '20260821_assistant_retrieval.sql', '20261012_assistant_library.sql', '20261210_retired_versions.sql', '20261210b_rulings.sql', '20261211_decisions.sql', R3, R4, R5, R6, ...(process.env.R7 && !without ? ['20261221_branches.sql'] : [])]) if (f !== without) await db.exec(sqlFile(f));
+  for (const f of ['20260924_storyboard.sql', '20261011b_storyboard_wall.sql', '20261011c_characters.sql', '20260821_assistant_retrieval.sql', '20261012_assistant_library.sql', '20261210_retired_versions.sql', '20261210b_rulings.sql', '20261211_decisions.sql', R3, R4, R5, R6, ...((process.env.R7 || process.env.R8) && !without ? ['20261221_branches.sql'] : []), ...(process.env.R8 && !without ? ['20261222_summaries.sql'] : [])]) if (f !== without) await db.exec(sqlFile(f));
   return db;
 }
 
@@ -48,7 +48,7 @@ export async function storyIn(db, { words = 13_000, seed = 'r6', books = 2, proj
 }
 
 /** A branch by this id, where the database knows about branches (R7). */
-export const asBranch = async (db, id, project = P) => { if (process.env.R7) await db.query('insert into branches (id, project_id, name) values ($1, $2, $3)', [id, project, String(id)]); return id; };
+export const asBranch = async (db, id, project = P) => { if (process.env.R7 || process.env.R8) await db.query('insert into branches (id, project_id, name) values ($1, $2, $3)', [id, project, String(id)]); return id; };
 
 export async function readyDb() {
   const db = await changesDb();

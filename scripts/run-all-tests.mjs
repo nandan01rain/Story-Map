@@ -53,9 +53,11 @@ const suites = [
   ['supabase/tests', process.execPath, ['--no-warnings', 'r7_main.mjs']],
   ['supabase/tests', process.execPath, ['--no-warnings', 'r7_branches.mjs']],
   ['supabase/tests', process.execPath, ['--no-warnings', 'r7_adopt.mjs']],
-  // R6's own proofs again, on top of R7's migration.
+  ['supabase/tests', process.execPath, ['--no-warnings', 'r8_memory.mjs']],
+  // R6's own proofs again, on top of R7's migration, and of R8's.
   ['supabase/tests', process.execPath, ['--no-warnings', 'r6_changes.mjs'], { R7: '1' }],
   ['supabase/tests', process.execPath, ['--experimental-transform-types', '--no-warnings', 'r6_check.mjs'], { R7: '1' }],
+  ['supabase/tests', process.execPath, ['--no-warnings', 'r6_changes.mjs'], { R8: '1' }],
   ['supabase/tests', deno, [...DENO, 'stage1_guard.ts']],
   ['supabase/tests', deno, [...DENO, 'stage3_tool.ts']],
   ['supabase/tests', deno, [...DENO, 'stage7_authorship.ts']],
@@ -85,7 +87,7 @@ function keep(n, name, r) {
 async function once(n) {
   let total = 0, failed = 0, bad = false;
   const todo = [...suites, ...(only ? [] : checks)].filter(([, , args]) => !only || args.at(-1).includes(only));
-  const long = ['r7_adopt', 'r6_check', 'r7_branches', 'r4_queries', 'r5_arcs', 'r6_changes', 'r7_main']; // begun first, so none is left running alone
+  const long = ['r7_adopt', 'r6_check', 'r7_branches', 'r4_queries', 'r5_arcs', 'r6_changes', 'r7_main', 'r8_memory']; // begun first, so none is left running alone
   todo.sort((a, b) => Number(long.some((l) => b[2].at(-1).startsWith(l))) - Number(long.some((l) => a[2].at(-1).startsWith(l))));
   await Promise.all(Array.from({ length: jobs }, async () => { for (let t = todo.shift(); t; t = todo.shift()) await one(t); }));
   async function one(t) {
