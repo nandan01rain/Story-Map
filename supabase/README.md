@@ -24,7 +24,7 @@ Then, for Reading (impact build R3): run `checks/20261219_precheck.sql`, which o
 `migrations/20261219_reading_record.sql`, and deploy the function (section 3) in the same sitting. To undo it:
 `reverse/20261219_reading_record_reverse.sql`.
 Then `migrations/20261220_query_layer.sql` (R4), and for Arcs (R5) `migrations/20261220b_arcs.sql`, and for Check a change (R6)
-`migrations/20261220c_change_check.sql`; after each, run the file of the same date in `checks/`, which only reads. Deploy the
+`migrations/20261220c_change_check.sql`, and for Branches (R7) `migrations/20261221_branches.sql` (never an older one again after it); after each, run the file of the same date in `checks/`, which only reads. Deploy the
 function again after the second and the third.
 
 You need DDL rights, which the app's anon key does not have and never should. Two ways to

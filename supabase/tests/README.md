@@ -31,6 +31,10 @@ node --experimental-transform-types --no-warnings r6_changes.mjs
 node --experimental-transform-types --no-warnings r6_check.mjs
 node --experimental-transform-types --no-warnings r6_screens.mjs
 npx deno@2.9.6 run --sloppy-imports --allow-read --allow-env --allow-net --no-lock --node-modules-dir=none r6_chat.ts
+node --no-warnings r7_main.mjs
+node --no-warnings r7_branches.mjs
+node --no-warnings r7_adopt.mjs
+node --experimental-transform-types --no-warnings r7_screens.mjs
 npx deno@2.9.6 run --sloppy-imports --allow-read --allow-env --allow-net --no-lock --node-modules-dir=none r3_old_app.ts
 ```
 
@@ -62,6 +66,13 @@ suite many times at once, looking for one that passes and then ends badly.
   answers: what is found, what is flagged wrongly, what is refused, and that "be gentle" changes nothing.
 - `r6_screens.mjs`: what both Check a change screens share, that every open flag is drawn, and that no empty answer says all is well.
 - `r6_chat.ts`: every open flag goes with every turn, through the real request handler; no reply closes one.
+- `r7_main.mjs` (impact build R7): with no branch given, every reading function answers as it did before `20261221_branches.sql`,
+  letter for letter; the reverse puts the old ones back, and refuses while a branch is there.
+- `r7_branches.mjs`: a branch is the main story with its differences and nothing else, against a second database in which the same
+  differences were made to the main story itself; and nothing done in a branch shows in the main story.
+- `r7_adopt.mjs`: collisions; adopt, take back, shelve and reopen with nothing lost; projects, branches and accounts; backup.
+- `r7_screens.mjs`: what both apps' branch pages share, and that every read and write in the studio says which branch it means.
+  `r6_changes.mjs` and `r6_check.mjs` also run with `R7=1` in front, on top of the branches migration.
   `node scripts/r6-planted-faults.mjs` (repo root) takes out 32 rules; `scripts/r6-timings.mjs` times a check.
 - `r3_old_app.ts`: an app from before R3 calls the old route; through the real request handler, nothing is sent without
   the writer's go-ahead, and with it the same call is seen to leave.

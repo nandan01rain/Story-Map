@@ -75,6 +75,8 @@ ok(!inB.text.includes(raw), "the copy's own id is told to nobody: the thing has 
   const seen = await q('select with_label from entity_timeline($1, $2, $3) where edge_id = $4', [P, B, met.with_id, met.edge_id]);
   ok(seen[0]?.with_label === 'Character-950' && (await q('select with_label from entity_timeline($1, null, $2) where edge_id = $3', [P, met.with_id, met.edge_id]))[0].with_label === NAME, 'a name changed in a branch is the new one there and the old one here');
   ok((await q('select label from change_names($1, $2, $3)', [P, B, 'Then Character-951 leaves.'])).map((r) => r.label).join() === 'Character-950' && !(await q('select label from change_names($1, null, $2)', [P, 'Then Character-951 leaves.'])).length, 'and is found by what the branch calls them');
+  const once = await q('select id, count(*)::int as n, max(label) as label from record_nodes($1, $2) group by id having count(*) > 1 or id = $3', [P, B, X]);
+  ok(once.length === 1 && once[0].n === 1 && once[0].label === 'Character-950', 'it is there once, not beside what it replaced', J(once));
   const lesson = await q('select * from change_lessons($1, $2, $3::uuid[])', [P, B, [X]]);
   ok(lesson.length === 0 && (await q('select * from change_lessons($1, null, $2::uuid[])', [P, [X]])).length > 0, 'the check looks for them in the lines by the names of that branch');
   await say('branch_let_go', [P, B, 'graph_nodes', X]);

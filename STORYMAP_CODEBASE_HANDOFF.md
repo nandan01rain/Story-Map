@@ -7008,3 +7008,39 @@ Traps: a flag dealt with is logged as `flag_dismissed` with `detail.to = 'resolv
 decision kind it does not know. A scene is counted as indexed only while every stored piece is still in its text. Two
 devices asking at once: the second finds the piece's `tries` changed and puts it back untouched. R7 has the same three
 tables to teach about branches; their `branch_id` is there and every lookup already filters on it.
+
+## 72. IMPACT BUILD R7: BRANCHES (2026-12-21, database, function, both apps)
+
+`20261221_branches.sql`, **not applied until the writer pastes it after the reviewer's go**; then deploy the function again.
+Built and tested on synthetic text. `audits/R7_AUDIT.md` has the proof, the timings and what is not known.
+
+A branch is the main story with some things different. It holds the record, arcs, notes on what things are for, and
+changes. **It never holds prose:** scenes and chapters are one and the same in every branch.
+
+- **One id everywhere.** A branch's version of an arc, a line or a name goes by the main row's id. The row it is kept in has
+  an id of its own that nothing outside the database ever sees (`branch_row` finds or makes it; `branch_rows` lists them).
+- **Copied when first changed.** `base` on a branch's row keeps what the main one said at that moment, which is how a later
+  change to the main story is noticed. "As in the main story" (`branch_let_go`) unhooks the copy and keeps it.
+- **`p_branch_id` null is the main story**, and every function answers then as it did before R7, letter for letter
+  (`r7_main.mjs`). An adopted branch's id reads as the main story (`branch_here`); an unknown one sees the main record.
+- **Branching a change moves it** out of the main story with its checks and flags (`start_branch`), and the app checks it
+  again inside. A branch can also begin with no change.
+- **Too big** is `project_settings.branch_offer` = `{"arcs": n, "scenes": m}`, null until the writer sets it on the
+  Branches page. Null means never offered by itself; the button is always there.
+- **`set_branch`** adopts, takes back, shelves and reopens. Adopting swaps what the two rows say, so ids stay and what the
+  main story said is kept on the branch's row; what only the branch has moves across and is listed in `branches.moved`.
+  It wants a reason and the number of collisions the writer was shown, and refuses while both sides have something of the
+  same name. Taking back wants a reason, last adopted first. Each move is one line in `decisions`.
+- **Collisions** (`branch_clashes`): changed in both, set aside in the main story, the same name twice, the same line added
+  to both, and what has been added to the main story since about whoever the branch's change is about.
+- **One source for both apps:** `mobile/src/lib/branchRecord.ts` -> `branch-kit.js`. Where the writer is, is `branchStore`
+  (phone) and `BR.here` (studio); it always starts in the main story. The functions of `arcRecord.ts` and
+  `impactRecord.ts` take the branch as a word that cannot be left out.
+- **The chat** gets open flags of the main story and of every active branch, the latter marked as such.
+
+Traps: `decisions.kind` for a branch is `ruling` with `source_kind = 'branch'`, because the installed phone app stops on a kind it
+does not know. Do not paste an older migration (20261219 to 20261220c) after this one: it puts older functions back; if it
+happens, paste this one again. A backup made before an adoption, restored into the *same* project after it, puts the
+older wording back in the main story while the branch still says adopted: restore into a new project instead. A
+function that writes must be called before the `update`, not inside its `where`, or it runs once a row. The model still
+proposes arcs only in the main story, and record names cannot be renamed or added inside a branch.

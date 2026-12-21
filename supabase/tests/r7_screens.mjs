@@ -124,8 +124,17 @@ const log = await all(db, "select kind, source_kind, source_id, reason, subject 
 ok(log.length === 4 && log.every((x) => x.kind === 'ruling' && x.source_id === b1) && log.filter((x) => x.reason).length === 2, 'each of the four moves is in the decision record', J(log));
 
 console.log('F. another project');
-ok(!(await B.loadBranches(sb, PY)).branches.length && (await B.startBranch(sb, PY, 'x', '', c)).error && (await B.moveBranch(sb, PY, b1, 'shelved', '', null)) && !(await B.loadCompare(sb, PY, null, b1)).rows.length && !(await B.loadClashes(sb, PY, b1)).rows.length && !(await B.loadBranchScene(sb, PY, b1, scene)).rows.length && !(await K.whereIs(sb, PY, c)).there && (await B.setHappens(sb, PY, b1, B.oneThing(one1.id, false))), 'sees none of it and can do nothing to it');
+const c3 = (await K.saveChange(sb, P, null, d)).id; // one that could be branched, were it theirs
+ok(!(await B.loadBranches(sb, PY)).branches.length && /not in the main story/.test((await B.startBranch(sb, PY, 'x', '', c3)).error ?? '') && (await K.whereIs(sb, P, c3)).branch === null && (await B.moveBranch(sb, PY, b1, 'shelved', '', null)) && !(await B.loadCompare(sb, PY, null, b1)).rows.length && !(await B.loadClashes(sb, PY, b1)).rows.length && !(await B.loadBranchScene(sb, PY, b1, scene)).rows.length && !(await K.whereIs(sb, PY, c)).there && (await B.setHappens(sb, PY, b1, B.oneThing(one1.id, false))), 'sees none of it and can do nothing to it');
 ok((await one(db, 'select count(*)::int as n from branches where project_id = $1', [PY])).n === 0, 'and has none of its own by it');
+
+// The same change, checked in the main story and in a branch where that character is not in one of the scenes.
+const b3 = (await B.startBranch(sb, P, 'Third', '', null)).id;
+await B.setHappens(sb, P, b3, B.allOfThem(X, scene, false));
+const c4 = (await K.saveChange(sb, P, b3, d)).id, ran = [await start(null, c3), await start(b3, c4)];
+const flagged = async (b, id) => new Set((await all(db, 'select places from impact_flags($1, $2, $3)', [P, b, id])).flatMap((r) => r.places.map((p) => p.id)));
+const [fm, fb] = [await flagged(null, c3), await flagged(b3, c4)];
+ok(ran.every((r) => r.status === 200) && fm.has(scene.id) && !fb.has(scene.id) && fb.size === fm.size - 1 && [...fb].every((x) => fm.has(x)), `a check inside a branch goes by the branch's record: ${fm.size} scenes flagged in the main story, ${fb.size} there`);
 
 console.log('G. both apps');
 const web = file('studio.html'), part = web.slice(web.indexOf('// Impact build R7. As for arcs'), web.indexOf('\nsyncAssistantTabs();\n'));

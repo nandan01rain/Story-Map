@@ -156,8 +156,10 @@ Real scene text goes only in `audits-private/` (git-ignored; the GitHub repo is 
 R3 re-reviews; their real-data proofs stay UNVERIFIED. **R5 (§70)** arcs, themes and symbols a model proposes and the writer keeps, with
 a timeline, and "What is this for?" notes, in both apps; `20261220b_arcs.sql` applied
 2026-12-21. **R6 (§71)** Check a change: what a change touches, with quotes, flags only the writer closes, and what the check
-could not see; `20261220c_change_check.sql` applied 2026-12-21 and the function deployed. After editing
-`mobile/src/lib/readingRecord.ts`, `arcRecord.ts` or `impactRecord.ts`, run `node scripts/build-reading-kit.mjs`. Migration proofs run in
+could not see; `20261220c_change_check.sql` applied 2026-12-21 and the function deployed. **R7 (§72)** Branches: try a change
+in a version of the record beside the main story (never of the prose), put two side by side, make one the main story or shelve it, and
+take it back; needs `20261221_branches.sql` (unrun until the reviewer's go) and the function deployed again. After editing
+`mobile/src/lib/readingRecord.ts`, `arcRecord.ts`, `impactRecord.ts` or `branchRecord.ts`, run `node scripts/build-reading-kit.mjs`. Migration proofs run in
 `supabase/tests/` (PGlite, in memory), never against the live project.
 
 **Rules the writer has set, beyond the design principles below:** always commit AND push;
