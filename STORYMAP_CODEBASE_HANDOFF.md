@@ -6939,7 +6939,7 @@ crashes on a reply of 57,000 rows; count there instead. `r4_queries.mjs` runs at
 
 ## 70. IMPACT BUILD R5: ARCS, THEMES, SYMBOLS, AND WHAT THINGS ARE FOR (2026-12-20, database, function, both apps)
 
-`20261220b_arcs.sql`, **unrun when this was written**; the function must be deployed again after it. Built and tested on
+`20261220b_arcs.sql`, **applied 2026-12-21** and the function deployed. Built and tested on
 synthetic text with a stand-in model. No real model has been asked. `audits/R5_AUDIT.md` has the proof and timings.
 
 | Table | Holds |
@@ -6973,8 +6973,8 @@ into another cannot be undone in the apps; its lines move. `r5_arcs.mjs`, `r5_pa
 
 ## 71. IMPACT BUILD R6: CHECK A CHANGE (2026-12-20, database, function, both apps)
 
-`20261220c_change_check.sql`, **unrun when this was written**; the function must be deployed again after it. (R5's
-`20261220b_arcs.sql` was applied on 2026-12-20 and the function deployed.) Built and tested on synthetic text with a
+`20261220c_change_check.sql`, **applied 2026-12-21, after-check all true, and the function deployed.** (So was R5's
+`20261220b_arcs.sql`: it had been recorded as applied on 2026-12-20, wrongly; the R6 migration's own guard caught it.) Built and tested on synthetic text with a
 stand-in model. `audits/R6_AUDIT.md` has the proof, the timings and what is not known.
 
 | Table | Holds |

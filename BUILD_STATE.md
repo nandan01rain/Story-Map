@@ -3,18 +3,19 @@
 Impact build (STORYMAP_IMPACT_BUILD_PROMPT.md). Updated after every numbered step. `last_commit` names the
 step's own commit; the commit that updates this file follows it.
 
-- **stage:** R6 (the change check), on synthetic data. R2 and R3 stay open, re-review yes, until the writer's real-data steps are done
-- **step:** R6 reviewed: PASS WITH FIXES, no re-review; its one fix is done
-- **status:** R6 closed. `20261220c_change_check.sql` **may be pasted** (the reviewer's go, 2026-12-20); the writer has not said it is. R5 is PASS; the writer says `20261220b_arcs.sql` is **pasted and the function redeployed** (2026-12-20). They did not report the after-check rows
+- **stage:** R7 (branches), on synthetic data. R2 and R3 stay open, re-review yes, until the writer's real-data steps are done
+- **step:** R7.1: the go recorded; the migration is next
+- **status:** building R7. R6 is closed. R5's `20261220b_arcs.sql` and R6's `20261220c_change_check.sql` were both **applied on 2026-12-21**, after-checks true, and the function redeployed (the writer). *Correction:* this file said R5's was applied on 2026-12-20. It was not: R6's own guard refused to run without it (`reviews/R6_AFTER_CHECK.md`)
 - **branch:** `impact-build`. Local `main` fast-forwarded to `6b825bb` (R1 with fixes) on 2026-12-18; `origin/main` still `63d859e`, never pushed.
 - **last_commit:** `8dd497b` R6 review fix 1
 - **uncommitted_files:** none of mine (`reviews/R1_REVIEW.md` is committed with this file). Left untracked by the reviewer's answer (R0 review §5.3):
   `STAGE_A_AUDIT.md`, `STORYMAP_ASSISTANT_BUILD_PROMPT.md`, `STORYMAP_IMPACT_BUILD_PROMPT.md`,
   `STORYMAP_NEXT_BUILD_PROMPT.md`.
 - **tests (last run 2026-12-20):** `node scripts/run-all-tests.mjs` → TOTAL 1156 passed, 0 failed; deno check and tsc exit 0. `node scripts/r6-planted-faults.mjs` → all 32 caught; `r5-planted-faults.mjs` (at R5) → all 23; `r3-planted-faults.mjs` → all 13.
-- **next_action:** R7 (branches), only on the writer's word; R8 the same. The writer pastes R6's migration, runs `supabase/checks/20261220c_after.sql` (six rows to the reviewer) and deploys the function.
+- **next_action:** R7 step by step. When its review is PASS, or PASS WITH FIXES and they are done, go straight on to R8, then R9.
 - **when the writer says "keys are in":** `audits/R2_AUDIT_2.md` (capability reports, test-set scores, run log exactly as returned, per model three raw passing replies), then `node scripts/wait-for-review.mjs R2 9 REVIEW_2`. When the trial is done and its file is in `audits-private/`: `audits/R3_AUDIT_2.md` (counts only), then `node scripts/wait-for-review.mjs R3 9 REVIEW_2`.
 - **decisions_taken:**
+  - **The writer, 2026-12-21: continue to R7, and from now on straight to the next stage** when a stage is reviewed PASS, or PASS WITH FIXES and the fixes are applied, without waiting for them. Same rules otherwise. "The audit must have no blanks."
   - **R6 review notes.** For R9: time a change that touches about 1,300 scenes on the real server (12.4 s in memory). A verdict the wording list misses becomes a list entry with a test. The meaning search stays off until Voyage's terms are recorded.
   - R6, for later stages: the search by meaning never flags, it hands places to the model; its cut-off (0.35, 20 places) is a guess until tried with real vectors. R9 times a check on a real server (about 7 s in memory at 323,000 words, over half of it `change_coverage`) and runs the model test set, now 26 requests, on a slow tier.
   - **The writer, 2026-12-20: continue to R6** on the synthetic corpus, same rules. "R6 must page past the 1,000-row limit, and its coverage report must count unconfirmed arcs, arcs not yet proposed per book, and scenes with carried or unknown story time. An empty result must never read as nothing breaks."
@@ -58,4 +59,4 @@ step's own commit; the commit that updates this file follows it.
   - For R9 (R1 review fix 3): before any multi-user release, privacy terms and overrides move from `user_metadata` to a
     server-only table the client cannot write. Record it in R9's audit and handoff.
   - The web app has no table-level backup (only index.html's old in-memory Export); not widened in R1, reported in the R1 audit.
-- **blocked_on:** the writer's word for R7. Open with the writer: R6's paste, after-check and deploy; two or three changes whose effects they know, in `audits-private/`; the rows of `supabase/checks/20261220b_after.sql`; keys, terms and the R2 test set; the five-scene trial.
+- **blocked_on:** nothing for R7. Open with the writer: two or three changes whose effects they know, in `audits-private/`; keys, terms and the R2 test set; the five-scene trial.
