@@ -155,3 +155,22 @@ None blocks the review, and I am not waiting on them: R8 follows once this passe
 - [x] Web, seen. Phone: built on the same tested code, **not seen on a device**
 - [ ] UNVERIFIED: the live database
 - [ ] UNVERIFIED: a real change of the writer's, in a branch
+
+## Fixes after review
+
+`reviews/R7_REVIEW.md`: PASS WITH FIXES, no re-review.
+
+1. **`row_put` takes the six tables a branch can differ in, and no other.** Changed in place in `20261221_branches.sql`, which has not been
+   run; no second paste. A test calls it with four other tables' names and with none: refused each time, nothing changed. `row_says` reads
+   no table: given any other name it answers nothing, and a test holds that too. Run again after the fix: `r7_main` 12, `r7_branches`
+   43, `r7_adopt` 49 (was 47), `r7_screens` 52, none failed.
+
+**Found while doing it:** `r7_adopt` once ran for over ten minutes instead of two. It loads a whole second project at once, and the in-memory
+database had not counted the new rows, so it chose slow ways to look things up. The test now tells it to count them; two runs, 131
+seconds each. A live server counts by itself within minutes, so expect the first minutes after restoring a large project to be slow. That
+is very likely also why the reviewer's third planted fault did not finish.
+
+**Notes.** 1 (branch moves told apart from story rulings when the assistant reads decisions) is done in R8. 2 (the "moving" switch) and 3 (real
+timings) are written down for R9.
+
+**Pushes after the review:** one, with the commit that adds this section.

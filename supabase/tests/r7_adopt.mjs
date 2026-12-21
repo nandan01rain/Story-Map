@@ -138,6 +138,14 @@ console.log('C. projects, branches and accounts stay apart');
 }
 
 // ---------------------------------------------------------------- D. backup and restore
+{
+  const change = (await q('select * from changes limit 1'))[0], names = ['changes', 'branches', 'decisions', 'projects', null];
+  const was = J(await q('select * from changes order by id')), refused = [];
+  for (const t of names) refused.push(await says(say('row_put', [t, change.id, { words: 'Placeholder' }])));
+  ok(refused.every((m) => /A branch cannot differ in that/.test(m)) && J(await q('select * from changes order by id')) === was, 'the function that rewrites a row takes the six tables a branch can differ in, and no other', J(refused));
+  ok((await q("select row_says('changes', '{\"words\": \"x\"}'::jsonb) as r"))[0].r === null, 'and the one that says what a row says knows only those six');
+}
+
 console.log('D. a copy of a project, put back');
 {
   ok(TABLES.some(([t]) => t === 'branches') && upsertOptions('branches').ignoreDuplicates, 'branches are in the backup, and one already there is left as it is');
@@ -154,6 +162,8 @@ console.log('D. a copy of a project, put back');
     const cols = (await all(d, "select column_name c from information_schema.columns where table_schema = 'public' and table_name = $1 and is_generated = 'NEVER'", [t])).map((c) => `"${c.c}"`).join(', ');
     for (const r of snap[t]) await d.query(`insert into ${t} (${cols}) select ${cols} from jsonb_populate_record(null::${t}, $1::jsonb)`, [fresh(r)]);
   }
+  // A second project has just been loaded at once. A live server counts new rows by itself; this one has to be told to.
+  await d.exec('reset role'); await d.exec('analyze'); await actAs(d, U);
   const counts = async (p) => J(await Promise.all(tables.map(async ([t]) => [t, (await one(d, `select count(*)::int n from ${t} where project_id = $1`, [p])).n])));
   ok(await counts(P) === await counts(PN) && JSON.parse(await counts(PN)).every(([, n]) => n > 0 ), 'every row of every table comes across, none of them empty here', await counts(PN));
   // In an order of their own: rows that tie are given by id, and the copy's ids are others.

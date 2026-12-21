@@ -136,6 +136,7 @@ create or replace function public.row_put(p_table text, p_id uuid, p_from jsonb)
 language plpgsql set search_path = public as $$
 declare v_cols text;
 begin
+  if p_table is null or p_table <> all (array['graph_nodes', 'graph_edges', 'arcs', 'arc_beats', 'arc_links', 'intent_notes']) then raise exception 'A branch cannot differ in that.'; end if;
   select string_agg(format('%I', a.attname), ', ' order by a.attnum) into v_cols from pg_attribute a
    where a.attrelid = format('public.%I', p_table)::regclass and a.attnum > 0 and not a.attisdropped and a.attgenerated = ''
      and a.attname not in ('id', 'user_id', 'project_id', 'branch_id', 'supersedes_id', 'base', 'created_at', 'updated_at');

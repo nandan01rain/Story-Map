@@ -3,18 +3,19 @@
 Impact build (STORYMAP_IMPACT_BUILD_PROMPT.md). Updated after every numbered step. `last_commit` names the
 step's own commit; the commit that updates this file follows it.
 
-- **stage:** R7 (branches), on synthetic data. R2 and R3 stay open, re-review yes, until the writer's real-data steps are done
-- **step:** R7 is built and proved on synthetic data; `audits/R7_AUDIT.md` is filed
-- **status:** R7 **awaiting review**. R6 is closed. R5's `20261220b_arcs.sql` and R6's `20261220c_change_check.sql` were both **applied on 2026-12-21**, after-checks true, and the function redeployed (the writer). *Correction:* this file said R5's was applied on 2026-12-20. It was not: R6's own guard refused to run without it (`reviews/R6_AFTER_CHECK.md`). `20261221_branches.sql` is **not applied**: it waits for the reviewer's go
+- **stage:** R8 (summaries, the always-loaded set, cost control), on synthetic data. R2 and R3 stay open, re-review yes, until the writer's real-data steps are done
+- **step:** R8.0: reading what it stands on. R7 reviewed PASS WITH FIXES (no re-review), its one fix applied
+- **status:** building R8. `20261221_branches.sql` **may be pasted now** (the reviewer's go, after the fix), then its after-check, then the function deployed again; not yet reported as done. R5's `20261220b_arcs.sql` and R6's `20261220c_change_check.sql` applied 2026-12-21
 - **branch:** `impact-build`. Local `main` fast-forwarded to `6b825bb` (R1 with fixes) on 2026-12-18; `origin/main` still `63d859e`, never pushed.
-- **last_commit:** the one that files the R7 audit, after `ad0d6dc` (branches in both apps)
+- **last_commit:** R7 review fix 1
 - **uncommitted_files:** none of mine (`reviews/R1_REVIEW.md` is committed with this file). Left untracked by the reviewer's answer (R0 review §5.3):
   `STAGE_A_AUDIT.md`, `STORYMAP_ASSISTANT_BUILD_PROMPT.md`, `STORYMAP_IMPACT_BUILD_PROMPT.md`,
   `STORYMAP_NEXT_BUILD_PROMPT.md`.
 - **tests (last run 2026-12-21):** `node scripts/run-all-tests.mjs` → TOTAL 1478 passed, 0 failed; deno check and tsc exit 0. `node scripts/r7-planted-faults.mjs` → 29 of 29 (three missed at first, three tests added; the script takes ten minutes, or give it part of a fault's name). Do not run it beside the full suite: memory runs out
-- **next_action:** `node scripts/wait-for-review.mjs R7 9`. When it is PASS, or PASS WITH FIXES and they are done, go straight on to R8, then R9
+- **next_action:** R8 step by step, then its audit and `node scripts/wait-for-review.mjs R8 9`, then R9
 - **when the writer says "keys are in":** `audits/R2_AUDIT_2.md` (capability reports, test-set scores, run log exactly as returned, per model three raw passing replies), then `node scripts/wait-for-review.mjs R2 9 REVIEW_2`. When the trial is done and its file is in `audits-private/`: `audits/R3_AUDIT_2.md` (counts only), then `node scripts/wait-for-review.mjs R3 9 REVIEW_2`.
 - **decisions_taken:**
+  - **R7 review notes.** R8: decisions with `source_kind` 'branch' are labelled as branch moves (or left out) when the assistant reads decisions; the kind stays `ruling`. R9: say in the whole-system checks that only database functions set `storymap.branch_moving`; time a compare and an adopt on the real server and at the larger size.
   - **R7 design:** a thing has one id everywhere, the main row's; a branch's copy is made when first changed and remembers what the main one said (`base`); adopting swaps the two wordings in place and lists what moved, so it can be undone, last one first; branching a change moves it. Record names cannot be renamed in a branch, a model proposes arcs only in the main story, and a branch of a branch is refused. No size limit is suggested; none is set. Prose is not touched.
   - **For R8 from R7:** a summary belongs to a branch (`branch_id`, null = main) and must go stale when what it was made from changes in that branch; read through `branch_here`, write through `branch_open`; new tables join `branches` in backup and restore.
   - **The writer, 2026-12-21: continue to R7, and from now on straight to the next stage** when a stage is reviewed PASS, or PASS WITH FIXES and the fixes are applied, without waiting for them. Same rules otherwise. "The audit must have no blanks."
@@ -61,4 +62,4 @@ step's own commit; the commit that updates this file follows it.
   - For R9 (R1 review fix 3): before any multi-user release, privacy terms and overrides move from `user_metadata` to a
     server-only table the client cannot write. Record it in R9's audit and handoff.
   - The web app has no table-level backup (only index.html's old in-memory Export); not widened in R1, reported in the R1 audit.
-- **blocked_on:** the review of R7. Open with the writer: the size at which a branch is offered, and how rewritten scenes are handled in a branch (audit section 8); two or three changes whose effects they know, in `audits-private/`; keys, terms and the R2 test set; the five-scene trial
+- **blocked_on:** nothing for R8. Open with the writer: the size at which a branch is offered, and how rewritten scenes are handled in a branch (R7 audit section 8); two or three changes whose effects they know, in `audits-private/`; keys, terms and the R2 test set; the five-scene trial
